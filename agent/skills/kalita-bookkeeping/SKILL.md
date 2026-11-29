@@ -53,7 +53,9 @@ clients: the server already refreshes its own snapshot before every call, so thi
    the write; a *declined* elicitation is not recorded, so retrying after a decline asks again.
    - On a `draft`-mode connection, the write always lands in «Входящие» (the inbox) for a human to
      review and `approve_inbox`/`reject_inbox` later in the desktop app, or via `kalita inbox
-     approve|reject` — you are not blocked waiting for that, but say so.
+     approve|reject` — you are not blocked waiting for that, but say so. `list_inbox` flags every
+     draft that already looks like an operation in the journal (`possibleDuplicates`); pass that on
+     to the human, and check it before an `approve_inbox` of your own.
    - On a `write`-mode connection, it goes straight into the database (subject to the elicitation
      confirmation in step 3, when the client supports it).
    - `read-only` connections cannot call `add_operations` at all — only the read tools.

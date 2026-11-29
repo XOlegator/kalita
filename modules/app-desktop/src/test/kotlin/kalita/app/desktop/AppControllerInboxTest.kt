@@ -5,12 +5,22 @@ package kalita.app.desktop
 
 import com.sun.net.httpserver.HttpServer
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import kalita.agent.api.AddOperationsTool
 import kalita.agent.api.AgentSession
 import kalita.agent.api.WriteMode
+import kalita.core.DuplicateAction
+import kalita.core.DuplicateCandidate
+import kalita.core.DuplicatePlan
+import kalita.core.DuplicateSession
+import kalita.core.DuplicateSource
+import kalita.core.EnrichField
+import kalita.core.JournalFilter
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
 import kalita.platform.NoopSecretStore
+import kalita.presentation.Strings
+import kalita.storage.api.SubmitResult
 import kalita.storage.local.defaultDataDirectory
 import kalita.storage.mdb.createDemoFixture
 import kalita.sync.NextcloudCredentials
@@ -18,6 +28,7 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.math.BigDecimal
@@ -26,6 +37,32 @@ import java.nio.file.Path
 import java.time.LocalDate
 
 class AppControllerInboxTest {
+    /** An open database with one pending agent draft («test», 05.01) and its twin in the journal (06.01, no comment). */
+    private data class DraftWithTwin(val ctrl: AppController, val draftId: String, val twinId: Long) : AutoCloseable {
+        override fun close() = ctrl.closeDatabase()
+    }
+
+    private fun draftWithTwin(dir: Path): DraftWithTwin {
+        val file = createDemoFixture(dir.resolve("Data.mdb").toFile(), operationCount = 0)
+        val ctrl = AppController(AppSettings(dir.resolve("config")))
+        ctrl.openDatabase(file)
+        ctrl.addCurrency("RUB", "RUB")
+        ctrl.addBudgetItem(null, "Расход")
+        val dataset = (ctrl.state.value as AppState.Ready).dataset
+        val draft = OperationDraft(
+            LocalDate.of(2026, 1, 5), BigDecimal("10.00"), dataset.currencies.first().id,
+            dataset.budgetItems.first().id, dataset.operationTypes.first { it.kind == OperationKind.Expense }.id,
+            "test", null, dataset.accounts.first().id, null,
+        )
+        ctrl.addOperation(draft.copy(date = LocalDate.of(2026, 1, 6), comment = null)).shouldBeInstanceOf<SubmitResult.Applied>()
+        val twinId = (ctrl.state.value as AppState.Ready).dataset.operations.single().id
+        val draftId = AgentSession.open(file).use { agent ->
+            AddOperationsTool(agent).execute(listOf(draft), WriteMode.Draft, clientRequestId = "twin", device = "agent:test")
+                .getValue("inbox").jsonArray.single().jsonObject.getValue("id").jsonPrimitive.content
+        }
+        return DraftWithTwin(ctrl, draftId, twinId)
+    }
+
     @Test
     fun `recover interrupted approvals without writing operations`(@TempDir dir: Path) {
         val file = createDemoFixture(dir.resolve("Data.mdb").toFile(), operationCount = 0)
@@ -126,6 +163,75 @@ class AppControllerInboxTest {
             (ctrl.state.value as AppState.Ready).dataset.operations.size shouldBe 1
         } finally {
             ctrl.closeDatabase()
+        }
+    }
+
+    // The duplicate control over agent drafts (dev_plan.md «Контроль дублей»).
+
+    @Test
+    fun `the inbox list flags a draft that looks like a journal row and the report names it for the window`(@TempDir dir: Path) {
+        draftWithTwin(dir).use { (ctrl, draftId, twinId) ->
+            val entry = ctrl.agentInbox().getValue("entries").jsonArray.single().jsonObject
+            entry.getValue("possibleDuplicates").jsonArray.single().jsonObject.getValue("id").jsonPrimitive.long shouldBe twinId
+            // Interrupted approvals are listed without the flag — they are not to be confirmed again blindly.
+            ctrl.agentInboxRecovery().getValue("entries").jsonArray.size shouldBe 0
+            ctrl.agentInboxDraft(draftId)!!.comment shouldBe "test"
+            ctrl.agentInboxDraft("no-such-id") shouldBe null
+            val report = ctrl.agentInboxDuplicateReport(draftId)!!
+            report.findings.single().rows.single().operation.id shouldBe twinId
+            ctrl.agentInboxDuplicateReport("no-such-id") shouldBe null
+        }
+    }
+
+    @Test
+    fun `confirming with keep-and-enrich fills the journal row and writes no new operation`(@TempDir dir: Path) {
+        draftWithTwin(dir).use { (ctrl, draftId, twinId) ->
+            val session = DuplicateSession(
+                listOf(DuplicateCandidate(Strings.INBOX_DRAFT, ctrl.agentInboxDraft(draftId)!!)),
+                ctrl.agentInboxDuplicateReport(draftId)!!,
+                DuplicateSource.INBOX,
+            )
+            val finding = session.next()!!
+            session.changes(finding).map { it.field } shouldBe listOf(EnrichField.COMMENT)
+            session.decide(finding, DuplicateAction.KEEP_OLD)
+
+            val result = ctrl.approveAgentInbox(draftId, session.plan())
+            result.getValue("ok").jsonPrimitive.boolean shouldBe true
+            result.getValue("written").jsonPrimitive.boolean shouldBe false
+            val dataset = (ctrl.state.value as AppState.Ready).dataset
+            dataset.operations.size shouldBe 1
+            dataset.operations.single().comment shouldBe "test"
+            // The journal the window shows follows the enrichment.
+            ctrl.journal.applyFilter(JournalFilter.NONE)
+            ctrl.journal.state.value.rows.single().operation.comment shouldBe "test"
+            ctrl.agentInbox().getValue("entries").jsonArray.size shouldBe 0
+            twinId shouldBe dataset.operations.single().id
+        }
+    }
+
+    @Test
+    fun `confirming with replace deletes the old row and writes the draft in one change`(@TempDir dir: Path) {
+        draftWithTwin(dir).use { (ctrl, draftId, twinId) ->
+            val result = ctrl.approveAgentInbox(draftId, DuplicatePlan(inserts = setOf(0), softDeletes = setOf(twinId)))
+            result.getValue("ok").jsonPrimitive.boolean shouldBe true
+            result.getValue("written").jsonPrimitive.boolean shouldBe true
+            result.getValue("replacedRows").jsonArray.single().jsonPrimitive.long shouldBe twinId
+            val dataset = (ctrl.state.value as AppState.Ready).dataset
+            dataset.operations.size shouldBe 2
+            dataset.operations.single { it.id == twinId }.deleted shouldBe true
+            dataset.operations.single { it.id != twinId }.date shouldBe LocalDate.of(2026, 1, 5)
+            ctrl.readHistory().single { it.changeSet.id.toString() == result.getValue("changeSetId").jsonPrimitive.content }.changeSet.ops.size shouldBe 2
+        }
+    }
+
+    @Test
+    fun `an answer naming a row that is gone changes nothing and leaves the draft pending`(@TempDir dir: Path) {
+        draftWithTwin(dir).use { (ctrl, draftId, _) ->
+            val result = ctrl.approveAgentInbox(draftId, DuplicatePlan(inserts = setOf(0), softDeletes = setOf(Long.MAX_VALUE)))
+            result.getValue("ok").jsonPrimitive.boolean shouldBe false
+            ctrl.agentInbox().getValue("entries").jsonArray.size shouldBe 1
+            ctrl.agentInboxDraft(draftId)!!.comment shouldBe "test"
+            (ctrl.state.value as AppState.Ready).dataset.operations.count { !it.deleted } shouldBe 1
         }
     }
 }

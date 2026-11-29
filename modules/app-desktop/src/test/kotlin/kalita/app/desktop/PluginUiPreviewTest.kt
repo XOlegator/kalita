@@ -5,7 +5,15 @@ package kalita.app.desktop
 
 import io.kotest.matchers.shouldBe
 import io.qt.widgets.QApplication
+import kalita.agent.api.AddOperationsTool
+import kalita.agent.api.AgentSession
+import kalita.agent.api.WriteMode
+import kalita.core.DuplicateCandidate
+import kalita.core.DuplicateControl
+import kalita.core.DuplicateSession
+import kalita.core.DuplicateSource
 import kalita.core.OperationDraft
+import kalita.presentation.Strings
 import kalita.platform.NoopSecretStore
 import kalita.storage.mdb.createDemoFixture
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -15,6 +23,10 @@ import java.io.File
 import java.math.BigDecimal
 import java.nio.file.Path
 import java.time.LocalDate
+import java.util.UUID
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Opt-in rendering check of the plugin screens (dev_plan.md §9.11, §11.4) under Qt's offscreen
@@ -23,6 +35,14 @@ import java.time.LocalDate
  * same trick `--self-test` uses for the main window. Skipped (not failed) without the property.
  */
 class PluginUiPreviewTest {
+    /** A duplicate window laid out on its first question, as the person would see it open. */
+    private fun render(dialog: DuplicateConflictDialog, outDir: File, name: String) {
+        assumeTrue(dialog.prepare(), "$name: nothing to ask in the preview data")
+        dialog.show()
+        dialog.grab().save(File(outDir, name).path) shouldBe true
+        dialog.hide()
+    }
+
     @TempDir
     lateinit var tempDir: Path
 
@@ -102,6 +122,62 @@ class PluginUiPreviewTest {
             val currencyDialog = CurrencyEditDialog(null, "Сербский динар", "") { _, _ -> kalita.plugin.host.RateLookup.Unavailable("") }
             currencyDialog.show()
             currencyDialog.grab().save(File(outDir, "currency-add-dialog.png").path) shouldBe true
+
+            // The duplicate control (dev_plan.md «Контроль дублей»). The receipt's first two lines are
+            // already in the journal verbatim, the first of them without its comment.
+            val receiptDate = LocalDate.of(2026, 11, 9)
+            ctrl.addOperation(OperationDraft(receiptDate, BigDecimal("160.00"), rsd, food, expense, null, null, card, null))
+            ctrl.addOperation(OperationDraft(receiptDate, BigDecimal("90.00"), rsd, food, expense, "Хлеб", null, card, null))
+            dataset = (ctrl.state.value as AppState.Ready).dataset
+            val receiptModel = kalita.agent.api.ReceiptReviewModel(ctrl.pendingReceipts().single(), dataset).also { it.mergeByItem = false }
+            val receiptCandidates = receiptModel.duplicateCandidates()
+            val receiptSession = DuplicateSession(
+                receiptCandidates,
+                DuplicateControl.check(dataset, receiptCandidates, DuplicateSource.RECEIPT, sumTotal = true),
+                DuplicateSource.RECEIPT,
+            )
+            render(DuplicateConflictDialog(null, dataset, receiptSession), outDir, "duplicate-conflict-receipt.png")
+
+            // A taxi the agent drafted from the chat, entered by hand the same day from cash and without a comment.
+            ctrl.addOperation(OperationDraft(LocalDate.of(2026, 11, 12), BigDecimal("420.00"), rsd, food, expense, null, null, cash, null))
+            dataset = (ctrl.state.value as AppState.Ready).dataset
+            val drafts = AgentSession.open(tempDir.resolve("Data.mdb").toFile()).use { agent ->
+                AddOperationsTool(agent).execute(
+                    drafts = listOf(
+                        OperationDraft(LocalDate.of(2026, 11, 12), BigDecimal("420.00"), rsd, food, expense, "Такси, Белград", null, card, null),
+                        OperationDraft(LocalDate.of(2026, 11, 12), BigDecimal("300.00"), rsd, food, expense, "Обед", null, card, null),
+                    ),
+                    mode = WriteMode.Draft,
+                    clientRequestId = UUID.randomUUID().toString(),
+                    device = "agent:claude-desktop",
+                ).getValue("inbox").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+            }
+            val taxi = DuplicateCandidate(Strings.INBOX_DRAFT, ctrl.agentInboxDraft(drafts[0])!!)
+            render(
+                DuplicateConflictDialog(
+                    null, dataset,
+                    DuplicateSession(listOf(taxi), ctrl.agentInboxDuplicateReport(drafts[0])!!, DuplicateSource.INBOX),
+                ),
+                outDir,
+                "duplicate-conflict-inbox.png",
+            )
+
+            val inbox = InboxDialog(null, ctrl)
+            inbox.show()
+            inbox.grab().save(File(outDir, "inbox-dialog.png").path) shouldBe true
+            inbox.hide()
+
+            val duplicateSettings = DuplicateSettingsDialog(ctrl, null)
+            duplicateSettings.show()
+            duplicateSettings.grab().save(File(outDir, "duplicate-settings.png").path) shouldBe true
+
+            // For the period check: the rest of the receipt's lines against one bank-style line, and a repeated coffee.
+            ctrl.addOperation(OperationDraft(receiptDate, BigDecimal("1300.00"), rsd, food, expense, "Кофе капучино", null, card, null))
+            ctrl.addOperation(OperationDraft(LocalDate.of(2026, 11, 10), BigDecimal("1550.00"), rsd, food, expense, "MAXI 123, BEOGRAD", null, card, null))
+            ctrl.addOperation(OperationDraft(LocalDate.of(2026, 11, 2), BigDecimal("55.00"), rsd, food, expense, null, null, cash, null))
+            val scan = DuplicateScanDialog(ctrl, null)
+            scan.show()
+            scan.grab().save(File(outDir, "duplicate-scan.png").path) shouldBe true
             ctrl.closeDatabase()
         } finally {
             QApplication.shutdown()

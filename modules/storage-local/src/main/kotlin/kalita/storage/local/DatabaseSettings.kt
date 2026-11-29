@@ -6,6 +6,7 @@ package kalita.storage.local
 import kalita.core.Dataset
 import kalita.core.DuplicateCheckMode
 import kalita.core.DuplicateCheckOptions
+import kalita.core.DuplicateSearch
 import kalita.storage.api.DbSnapshot
 import kalita.storage.api.toDataset
 import kotlinx.serialization.json.Json
@@ -52,8 +53,10 @@ class DatabaseSettings(private val dataDirectory: File) {
         val mode = o[DUPLICATE_MODE]?.jsonPrimitive?.contentOrNull
             ?.let { name -> DuplicateCheckMode.entries.firstOrNull { it.name == name } }
             ?: DuplicateCheckOptions.DEFAULT.mode
+        // Bounded the way the search is: a larger tolerance would make every check throw.
         val tolerance = o[DUPLICATE_TOLERANCE]?.jsonPrimitive?.contentOrNull
-            ?.let { runCatching { BigDecimal(it) }.getOrNull()?.takeIf { it.signum() >= 0 } }
+            ?.let { runCatching { BigDecimal(it) }.getOrNull() }
+            ?.takeIf { it.signum() >= 0 && it <= DuplicateSearch.MAX_AMOUNT_TOLERANCE }
             ?: DuplicateCheckOptions.DEFAULT.amountTolerance
         val days = o[DUPLICATE_DAYS]?.jsonPrimitive?.longOrNull?.toInt()
             ?.takeIf { it in 0..31 }

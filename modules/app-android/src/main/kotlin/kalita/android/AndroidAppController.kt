@@ -159,14 +159,25 @@ class AndroidAppController(
         ListInboxTool(it).execute() to InboxRecovery(it).list()
     }
 
+    /** The draft of the pending «Входящие» entry [id]; `null` when there is no such pending entry. */
+    fun agentInboxDraft(id: String): OperationDraft? = withAgentSession { ApproveInboxTool(it).pendingDraft(id) }
+
+    /** What the duplicate control (dev_plan.md «Контроль дублей») asks about that draft before it is confirmed. */
+    fun agentInboxDuplicateReport(id: String): kalita.core.DuplicateReport? = withAgentSession { ApproveInboxTool(it).duplicateReport(id) }
+
+    /**
+     * One action on a draft or an interrupted approval. `approve` takes [plan] — the duplicate
+     * control's answer ([kalita.core.DuplicateSession.plan]); by default the draft is written as it
+     * is, a plan may instead replace journal rows with it or leave them, filled in, in place of it.
+     */
     @Synchronized
-    fun processAgentInbox(id: String, action: String): JsonObject {
+    fun processAgentInbox(id: String, action: String, plan: kalita.core.DuplicatePlan = kalita.core.DuplicatePlan(inserts = setOf(0))): JsonObject {
         val sess = checkNotNull(session) { "Нет открытой базы" }
         check(sess.status !is SyncStatus.ReadOnly) { "База открыта только для чтения" }
         try {
             return withAgentSession { agent ->
                 when (action) {
-                    "approve" -> ApproveInboxTool(agent).execute(id)
+                    "approve" -> ApproveInboxTool(agent).execute(id, plan)
                     "reject" -> RejectInboxTool(agent).execute(id)
                     "committed" -> InboxRecovery(agent).resolve(id, true)
                     "notCommitted" -> InboxRecovery(agent).resolve(id, false)

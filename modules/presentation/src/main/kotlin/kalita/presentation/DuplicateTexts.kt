@@ -31,17 +31,17 @@ object DuplicateTexts {
         draft.comment?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
     }
 
-    /** One journal row a finding points at. */
+    /** One journal row a finding points at. An expense has no «Счёт-Куда» and an income no «Счёт-Откуда» — the empty one is left out. */
     fun row(dataset: Dataset, d: DuplicateOperation): String = buildString {
         val op = d.operation
         append("#${op.id} · ").append(op.date?.let(Formatter::date) ?: "—").append(" · ")
         append(Formatter.amount(op.amount ?: BigDecimal.ZERO))
         op.budgetItemId?.let { append(" · ").append(nameOrId(dataset.budgetItem(it)?.name, it)) }
-        append(" · ").append(nameOrId(dataset.account(op.accountFrom)?.name, op.accountFrom))
-            .append(" → ").append(nameOrId(dataset.account(op.accountTo)?.name, op.accountTo))
+        op.accountFrom?.let { append(" · ").append(nameOrId(dataset.account(it)?.name, it)) }
+        op.accountTo?.let { append(" → ").append(nameOrId(dataset.account(it)?.name, it)) }
         op.counterpartyId?.let { append(" · ").append(nameOrId(dataset.counterparty(it)?.name, it)) }
         op.comment?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
-        if (d.accountFromMismatch || d.accountToMismatch) append("  (счета отличаются)")
+        if (d.accountFromMismatch || d.accountToMismatch) append("  (").append(Strings.DUPLICATES_ACCOUNTS_DIFFER).append(")")
     }
 
     /** One question: which draft, which journal rows, how far the amounts are apart. */

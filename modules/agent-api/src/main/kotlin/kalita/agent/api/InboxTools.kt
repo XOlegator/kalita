@@ -3,19 +3,43 @@
 
 package kalita.agent.api
 
+import kalita.core.Dataset
+import kalita.core.DuplicateCandidate
+import kalita.core.DuplicateCheckOptions
+import kalita.core.DuplicateControl
+import kalita.core.DuplicatePlan
+import kalita.core.DuplicateReport
+import kalita.core.DuplicateSource
+import kalita.core.OperationDraft
 import kalita.core.OperationRules
+import kalita.presentation.Formatter
+import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
+import kalita.storage.local.DatabaseSettings
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.LocalDate
+import java.util.UUID
+
+/** The `list_inbox` entry field naming the journal rows that look like the draft's purchase. */
+const val POSSIBLE_DUPLICATES = "possibleDuplicates"
 
 /** `list_inbox` (dev_plan.md §12.13, FR-AG4): pending drafts awaiting a human's confirmation. */
 class ListInboxTool(private val session: AgentSession) {
     fun execute(): JsonObject {
         val dataset = session.dataset
+        val options = session.duplicateOptions()
         val entries = InboxStore(session.dataDirectory).readAll().filter { it.status == INBOX_STATUS_PENDING }
         return buildJsonObject {
             put(
@@ -28,6 +52,9 @@ class ListInboxTool(private val session: AgentSession) {
                             put("device", e.device)
                             put("clientRequestId", e.clientRequestId)
                             put("preview", previewOf(dataset, e.draft))
+                            // dev_plan.md §12.14: a draft that looks like a purchase already in the journal
+                            // is flagged, for the person — or a write-mode agent — to look at before confirming.
+                            possibleDuplicates(e.draft, dataset, options)?.let { put(POSSIBLE_DUPLICATES, it) }
                         }
                     },
                 ),
@@ -37,14 +64,91 @@ class ListInboxTool(private val session: AgentSession) {
 }
 
 /**
+ * The «похожие записи» cell of one `list_inbox` entry for a shell's list: the rows of the best
+ * match as `#12 05.01.2026 · 350,00` — a day's rows as `#12 + #13 05.01.2026 · 350,00`, their total,
+ * and «счета отличаются» when a row sits on another account than the draft — or empty when nothing
+ * looks alike.
+ */
+fun inboxDuplicatesHint(entry: JsonObject): String {
+    val rows = (entry[POSSIBLE_DUPLICATES] as? JsonArray)?.map { it.jsonObject }.orEmpty()
+    if (rows.isEmpty()) return ""
+    val date = rows.first().text("date")
+    val total = rows.fold(BigDecimal.ZERO) { sum, row -> sum.add(row.text("amount").toBigDecimalOrNull() ?: BigDecimal.ZERO) }
+    return buildString {
+        append(rows.joinToString(" + ") { "#" + it.text("id") })
+        if (date.isNotEmpty()) append(" ").append(runCatching { Formatter.date(LocalDate.parse(date)) }.getOrDefault(date))
+        append(" · ").append(Formatter.amount(total))
+        if (rows.any { it["accountsDiffer"]?.jsonPrimitive?.booleanOrNull == true }) {
+            append(" (").append(Strings.DUPLICATES_ACCOUNTS_DIFFER).append(")")
+        }
+    }
+}
+
+private fun JsonObject.text(key: String): String = this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+
+/**
+ * The duplicate control's report on a pending draft before it is confirmed (dev_plan.md
+ * «Контроль дублей»): the journal rows that look like the same purchase.
+ */
+internal fun inboxDuplicateReport(draft: OperationDraft, dataset: Dataset, options: DuplicateCheckOptions): DuplicateReport =
+    DuplicateControl.check(dataset, listOf(DuplicateCandidate(Strings.INBOX_DRAFT, draft)), DuplicateSource.INBOX, options = options)
+
+/**
+ * The report's best match as `list_inbox` shows it — one object per row (`id`, `date`, `amount`,
+ * `comment`, `accountsDiffer`); `null` when nothing looks alike.
+ */
+private fun possibleDuplicates(draft: OperationDraft, dataset: Dataset, options: DuplicateCheckOptions): JsonArray? {
+    val best = inboxDuplicateReport(draft, dataset, options).findings.firstOrNull() ?: return null
+    return JsonArray(
+        best.rows.sortedBy { it.operation.id }.map { found ->
+            val op = found.operation
+            buildJsonObject {
+                put("id", op.id)
+                put("date", op.date?.toString())
+                // Money as the tools always show it: a string with two decimals.
+                put("amount", op.amount?.setScale(2, RoundingMode.HALF_UP)?.toPlainString())
+                put("comment", op.comment)
+                put("accountsDiffer", found.accountFromMismatch || found.accountToMismatch)
+            }
+        },
+    )
+}
+
+/** The database's own duplicate control settings, kept outside the `.mdb` like the base currency. */
+private fun AgentSession.duplicateOptions(): DuplicateCheckOptions = DatabaseSettings(dataDirectory).duplicateOptions()
+
+/**
  * `approve_inbox` (dev_plan.md §12.13, FR-AG4): commits one pending draft straight to the database,
  * re-validating it against the *current* dataset first — it may be stale (the person may have
  * deleted the budget item it names since the agent drafted it).
+ *
+ * The duplicate control (dev_plan.md «Контроль дублей») has its say through [execute] with a
+ * [DuplicatePlan]: the draft itself is written only while the plan still lists it, and the old rows
+ * it replaces or fills in go into the same change set.
  */
 class ApproveInboxTool(private val session: AgentSession) {
     fun execute(inboxId: String): JsonObject = executeWithHook(inboxId) {}
 
-    internal fun executeWithHook(inboxId: String, afterSubmit: () -> Unit): JsonObject {
+    /**
+     * The same confirmation with the person's answers to the duplicate control — [plan] is a
+     * [DuplicateSession.plan]. A draft answered «оставить старую» is not written at all: the journal
+     * already has the purchase, and only the plan's enrichment is written.
+     */
+    fun execute(inboxId: String, plan: DuplicatePlan): JsonObject = executeWithHook(inboxId, plan) {}
+
+    /** The draft of the pending entry [inboxId]; `null` when there is no such pending entry. */
+    fun pendingDraft(inboxId: String): OperationDraft? =
+        InboxStore(session.dataDirectory).readAll().firstOrNull { it.id == inboxId && it.status == INBOX_STATUS_PENDING }?.draft
+
+    /** What the duplicate control asks about that draft before it is confirmed; `null` when there is no such pending entry. */
+    fun duplicateReport(inboxId: String): DuplicateReport? =
+        pendingDraft(inboxId)?.let { inboxDuplicateReport(it, session.dataset, session.duplicateOptions()) }
+
+    internal fun executeWithHook(
+        inboxId: String,
+        plan: DuplicatePlan = DuplicatePlan(inserts = setOf(0)),
+        afterSubmit: () -> Unit = {},
+    ): JsonObject {
         val store = InboxStore(session.dataDirectory)
         return store.locked {
             val entry = find(inboxId) ?: return@locked errorResult("no such inbox entry: $inboxId")
@@ -60,28 +164,52 @@ class ApproveInboxTool(private val session: AgentSession) {
                 }
             }
 
+            // The answer was given against the journal as it was a moment ago: rows it names that are
+            // gone since would fail inside the commit and leave the entry «applying».
+            val known = dataset.operations.associateBy { it.id }
+            val gone = (plan.softDeletes + plan.updates.keys).distinct().filter { it !in known }.sorted()
+            if (gone.isNotEmpty()) return@locked errorResult("journal rows $gone changed since the duplicate check; review the draft again")
+
+            val writeDraft = 0 in plan.inserts
             updateStatus(inboxId, INBOX_STATUS_APPLYING)
-            val outcome = session.submit("Агент (${entry.device}): подтверждена операция из «Входящих»", entry.device) { builder ->
-                builder.insert(Table.Operations, builder.nextTempKey(), draftToColumns(entry.draft))
-            }
-            afterSubmit()
-            when (val result = outcome.result) {
-                is SubmitResult.Applied -> {
-                    updateStatus(inboxId, INBOX_STATUS_APPROVED)
-                    buildJsonObject {
-                        put("ok", true)
-                        put("id", inboxId)
-                        put("changeSetId", outcome.changeSetId.toString())
-                        put("preview", previewOf(dataset, entry.draft))
-                    }
+            var changeSetId: UUID? = null
+            if (writeDraft || plan.softDeletes.isNotEmpty() || plan.updates.isNotEmpty()) {
+                val outcome = session.submit(description(entry.device, writeDraft, plan), entry.device) { builder ->
+                    if (writeDraft) builder.insert(Table.Operations, builder.nextTempKey(), draftToColumns(entry.draft))
+                    for (row in plan.softDeletes) builder.softDelete(Table.Operations, row)
+                    for ((row, fields) in plan.updates) builder.update(Table.Operations, row, fields.mapKeys { it.key.column })
                 }
-                is SubmitResult.Conflicts -> errorResult("conflicts: ${result.conflicts.size} field(s) changed since read; inbox recovery required")
-                is SubmitResult.Failed -> errorResult("${result.reason}; inbox recovery required")
+                afterSubmit()
+                when (val result = outcome.result) {
+                    is SubmitResult.Applied -> changeSetId = outcome.changeSetId
+                    is SubmitResult.Conflicts -> return@locked errorResult("conflicts: ${result.conflicts.size} field(s) changed since read; inbox recovery required")
+                    is SubmitResult.Failed -> return@locked errorResult("${result.reason}; inbox recovery required")
+                }
+            } else {
+                // Nothing to write: the purchase is already in the journal exactly as it should be.
+                afterSubmit()
+            }
+            updateStatus(inboxId, INBOX_STATUS_APPROVED)
+            buildJsonObject {
+                put("ok", true)
+                put("id", inboxId)
+                changeSetId?.let { put("changeSetId", it.toString()) }
+                // `written` is false when the draft gave way to rows already in the journal.
+                put("written", writeDraft)
+                put("replacedRows", JsonArray(plan.softDeletes.sorted().map(::JsonPrimitive)))
+                put("enrichedRows", JsonArray(plan.updates.keys.sorted().map(::JsonPrimitive)))
+                put("preview", previewOf(dataset, entry.draft))
             }
         }
     }
-}
 
+    private fun description(device: String, writeDraft: Boolean, plan: DuplicatePlan): String = buildString {
+        append("Агент ($device): ")
+        append(if (writeDraft) "подтверждена операция из «Входящих»" else "черновик из «Входящих» уже есть в журнале")
+        if (plan.softDeletes.isNotEmpty()) append("; заменено записей ${plan.softDeletes.size}")
+        if (plan.updates.isNotEmpty()) append("; дополнено записей ${plan.updates.size}")
+    }
+}
 /** `reject_inbox` — not named separately in §12.13's table, but cheap and obviously needed next to
  * [ApproveInboxTool]: leaves a draft's `.mdb` untouched, just marks it rejected so it stops showing
  * up in [ListInboxTool]. */

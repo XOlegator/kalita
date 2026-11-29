@@ -60,8 +60,13 @@ object ToolCatalog {
             "read",
             listOf("dateFrom (optional)", "dateTo (optional)", "reductionCurrencyId (optional)"),
         ),
-        ToolDescriptor("list_inbox", "Pending drafts awaiting a human's confirmation.", "read", emptyList()),
-        ToolDescriptor("approve_inbox", "Commit one pending draft straight to the database.", "write", listOf("inboxId")),
+        ToolDescriptor(
+            "list_inbox",
+            "Pending drafts awaiting a human's confirmation. An entry's `possibleDuplicates` lists journal rows that may already be the same purchase — show them to the person before it is confirmed.",
+            "read",
+            emptyList(),
+        ),
+        ToolDescriptor("approve_inbox", "Commit one pending draft straight to the database. Check the entry's `possibleDuplicates` from `list_inbox` first, and tell the person when a draft looks like an operation already in the journal.", "write", listOf("inboxId")),
         ToolDescriptor("reject_inbox", "Mark one pending draft as rejected, without touching the database.", "write", listOf("inboxId")),
         ToolDescriptor(
             "update_operation",

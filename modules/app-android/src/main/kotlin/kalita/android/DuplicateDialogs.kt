@@ -22,6 +22,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,9 +63,12 @@ internal fun DuplicateResolveDialog(
     onFinished: (DuplicateSessionResult) -> Unit,
 ) {
     var finding by remember { mutableStateOf(session.next()) }
+    // Nothing left to ask (or everything already answered elsewhere): finish without showing an empty
+    // window. Only at first composition — after the last answer the button handler finishes the pass itself.
+    LaunchedEffect(Unit) { if (finding == null) onFinished(DuplicateSessionResult.APPLIED) }
     AlertDialog(
         onDismissRequest = { onFinished(DuplicateSessionResult.CANCELLED) },
-        title = { Text(Strings.DUPLICATES_TITLE) },
+        title = { Text(Strings.DUPLICATES_TITLE + if (session.total > 1) " · ${Strings.duplicatesProgress(session.number, session.total)}" else "") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 val current = finding
@@ -91,6 +95,7 @@ internal fun DuplicateResolveDialog(
                     TextButton(onClick = {
                         val current = finding ?: return@TextButton
                         session.decide(current, action)
+                        // The pass is over once the next question is handed out as «none».
                         finding = session.next()
                         if (finding == null) onFinished(DuplicateSessionResult.APPLIED)
                     }) { Text(Strings.duplicateActionLabel(action)) }
@@ -120,8 +125,6 @@ internal fun DuplicateCheckScreen(controller: AndroidAppController, dataset: Dat
 
     var from by remember { mutableStateOf(LocalDate.now().minusMonths(1)) }
     var to by remember { mutableStateOf(LocalDate.now()) }
-    var pickingFrom by remember { mutableStateOf(false) }
-    var pickingTo by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var scan by remember { mutableStateOf<DuplicateScan?>(null) }
     var hiddenGroups by remember { mutableStateOf(setOf<Int>()) }
@@ -156,10 +159,11 @@ internal fun DuplicateCheckScreen(controller: AndroidAppController, dataset: Dat
             modifier = Modifier.fillMaxWidth(),
         )
         Button(onClick = {
-            val parsedTolerance = tolerance.replace(',', '.').trim().toBigDecimalOrNull()?.takeIf { it.signum() >= 0 }
+            val parsedTolerance = tolerance.replace(',', '.').trim().toBigDecimalOrNull()
+                ?.takeIf { it.signum() >= 0 && it <= kalita.core.DuplicateSearch.MAX_AMOUNT_TOLERANCE }
             val parsedDays = days.trim().toIntOrNull()?.takeIf { it in 0..31 }
             if (parsedTolerance == null || parsedDays == null) {
-                settingsMessage = "Допуск — число от 0; окно — дни от 0 до 31"
+                settingsMessage = "Допуск — число от 0 до ${kalita.core.DuplicateSearch.MAX_AMOUNT_TOLERANCE.toPlainString()}; окно — дни от 0 до 31"
             } else {
                 runCatching { controller.setDuplicateOptions(DuplicateCheckOptions(mode, parsedTolerance, parsedDays)) }
                     .onSuccess { settingsMessage = "Настройки сохранены" }
@@ -188,7 +192,9 @@ internal fun DuplicateCheckScreen(controller: AndroidAppController, dataset: Dat
         if (result != null) {
             val shown = result.groups.withIndex().filter { it.index !in hiddenGroups }
             if (shown.isEmpty()) {
-                Text(Strings.DUPLICATES_NONE + if (result.truncated) " " + Strings.DUPLICATES_TRUNCATED else "", modifier = Modifier.padding(vertical = 8.dp))
+                // Nothing found, or every group put aside with «Оставить» — not the same thing to say.
+                val said = if (result.groups.isEmpty()) Strings.DUPLICATES_NONE else Strings.DUPLICATES_ALL_REVIEWED
+                Text(said + if (result.truncated) " " + Strings.DUPLICATES_TRUNCATED else "", modifier = Modifier.padding(vertical = 8.dp))
             } else {
                 Text(Strings.duplicatesFound(shown.size) + if (result.truncated) " " + Strings.DUPLICATES_TRUNCATED else "", modifier = Modifier.padding(vertical = 8.dp))
             }
@@ -229,9 +235,6 @@ internal fun DuplicateCheckScreen(controller: AndroidAppController, dataset: Dat
             }
         }
     }
-
-    if (pickingFrom) DuplicateDateDialog(from, { pickingFrom = false }) { from = it }
-    if (pickingTo) DuplicateDateDialog(to, { pickingTo = false }) { to = it }
 }
 
 /** A read-only date field with the Material date picker — the same shape the receipt window uses. */

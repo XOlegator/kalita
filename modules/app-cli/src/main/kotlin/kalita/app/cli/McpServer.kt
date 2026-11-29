@@ -331,7 +331,7 @@ private fun registerReadTools(server: Server, session: AgentSession) {
 
     server.addTool(
         name = "list_inbox",
-        description = "Pending drafts awaiting a human's confirmation.",
+        description = "Pending drafts awaiting a human's confirmation. An entry's `possibleDuplicates` lists journal rows that may already be the same purchase — show them to the person before it is confirmed.",
         inputSchema = ToolSchema(),
         toolAnnotations = ToolAnnotations(readOnlyHint = true),
     ) { _ ->
@@ -742,7 +742,7 @@ private fun registerProposeReceiptTool(server: Server, session: AgentSession, mo
 private fun registerInboxWriteTools(server: Server, session: AgentSession) {
     server.addTool(
         name = "approve_inbox",
-        description = "Commit one pending draft straight to the database.",
+        description = "Commit one pending draft straight to the database. Check the entry's `possibleDuplicates` from `list_inbox` first, and tell the person when a draft looks like an operation already in the journal.",
         inputSchema = ToolSchema(properties = buildJsonObject { put("inboxId", typeSchema("string")) }, required = listOf("inboxId")),
     ) { request ->
         session.refresh()

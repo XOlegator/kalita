@@ -4,6 +4,7 @@
 package kalita.app.desktop
 
 import io.kotest.matchers.shouldBe
+import kalita.presentation.Strings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Test
@@ -17,8 +18,25 @@ class InboxRowsTest {
             """{"entries":[{"id":"draft-1","createdAt":"2026-01-01T00:00:00Z","device":"agent:test","clientRequestId":"req-1","preview":{"date":"2026-01-02","amount":"10.00","currency":"RUB","operationType":"Expense","budgetItem":"Food","counterparty":null,"accountFrom":"Card","accountTo":null,"comment":"Lunch"}}]}""",
         ).jsonObject
         agentInboxRows(result, Locale.US, ZoneId.of("America/New_York")) shouldBe listOf(
-            listOf("Dec 31, 2025, 7:00:00\u202fPM", "Jan 2, 2026", "10.00", "RUB", "Expense", "Food", "", "Card", "", "Lunch", "agent:test", "req-1", "draft-1"),
+            listOf(
+                "Dec 31, 2025, 7:00:00\u202fPM", "Jan 2, 2026", "10.00", "RUB", "Expense", "Food", "", "Card", "", "Lunch",
+                "", "agent:test", "req-1", "draft-1",
+            ),
         )
+    }
+
+    @Test
+    fun `a draft that looks like a journal purchase names the rows in its own column`() {
+        val result = Json.parseToJsonElement(
+            """{"entries":[{"id":"draft-1","createdAt":"2026-01-01T00:00:00Z","device":"agent:test","clientRequestId":"req-1","preview":{"date":"2026-01-02","amount":"10.00"},"possibleDuplicates":[{"id":12,"date":"2026-01-02","amount":"10.00","comment":"Lunch"}]},
+                {"id":"draft-2","createdAt":"2026-01-01T00:00:00Z","device":"agent:test","clientRequestId":"req-2","preview":{"date":"2026-01-02","amount":"10.00"},"possibleDuplicates":[{"id":13,"date":"2026-01-02","amount":"4.00","comment":null},{"id":14,"date":"2026-01-02","amount":"6.00","comment":null}]}]}""",
+        ).jsonObject
+        val rows = agentInboxRows(result, Locale.US, ZoneId.of("UTC"))
+        agentHeaders.indexOf(Strings.INBOX_POSSIBLE_DUPLICATES) shouldBe 10
+        rows.map { it[10] } shouldBe listOf("#12 02.01.2026 · 10,00", "#13 + #14 02.01.2026 · 10,00")
+        // The rest of the row is untouched by the new column.
+        rows[0].takeLast(3) shouldBe listOf("agent:test", "req-1", "draft-1")
+        rows[0].dropLast(3).takeLast(1) shouldBe listOf("#12 02.01.2026 · 10,00")
     }
 
     @Test

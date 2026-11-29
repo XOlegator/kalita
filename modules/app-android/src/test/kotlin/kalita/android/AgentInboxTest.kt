@@ -4,14 +4,28 @@
 package kalita.android
 
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
+import kalita.agent.api.inboxDuplicatesHint
+import kalita.core.DuplicateAction
+import kalita.core.DuplicateCandidate
+import kalita.core.DuplicatePlan
+import kalita.core.DuplicateSession
+import kalita.core.DuplicateSource
+import kalita.core.OperationDraft
+import kalita.presentation.Strings
+import kalita.storage.api.SubmitResult
 import kalita.storage.local.defaultDataDirectory
 import kalita.storage.mdb.createDemoFixture
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.math.BigDecimal
 import java.nio.file.Path
+import java.time.LocalDate
 
 class AgentInboxTest {
     @Test
@@ -39,5 +53,97 @@ class AgentInboxTest {
         controller.agentInbox().first.getValue("entries").jsonArray.size shouldBe 1
         controller.processAgentInbox("c", "reject").getValue("ok").jsonPrimitive.boolean shouldBe true
         controller.closeDatabase()
+    }
+
+    /** An open database, the agent draft «из чека» (150, 07.11) pending as `a`, and its twin in the journal (09.11, no comment). */
+    private data class DraftWithTwin(val controller: AndroidAppController, val draft: OperationDraft, val twinId: Long)
+
+    private fun draftWithTwin(dir: Path): DraftWithTwin {
+        val privateDir = dir.resolve("private").toFile().apply { mkdirs() }
+        val fixture = createDemoFixture(dir.resolve("picked.mdb").toFile(), operationCount = 0)
+        val controller = AndroidAppController(privateDir)
+        fixture.inputStream().use { controller.importAndOpen(it) }
+        controller.addCurrency("Рубль", null)
+        controller.addBudgetItem(null, "Статья")
+        val dataset = (controller.state.value as AndroidAppState.Ready).dataset
+        val draft = OperationDraft(
+            date = LocalDate.of(2026, 11, 7), amount = BigDecimal("150"), typeId = 2,
+            currencyId = dataset.currencies.first().id, budgetItemId = dataset.budgetItems.first().id, accountFrom = 1, comment = "из чека",
+        )
+        controller.addOperation(draft.copy(date = LocalDate.of(2026, 11, 9), comment = null)).shouldBeInstanceOf<SubmitResult.Applied>()
+        val twinId = (controller.state.value as AndroidAppState.Ready).dataset.operations.single().id
+        val inbox = defaultDataDirectory(privateDir.resolve("Data.mdb")).resolve("inbox.jsonl")
+        inbox.parentFile!!.mkdirs()
+        inbox.writeText(
+            """{"id":"a","createdAt":"2026-01-01T00:00:00Z","device":"agent:test","clientRequestId":"r","status":"pending",""" +
+                """"draft":{"date":"2026-11-07","amount":"150","typeId":2,"currencyId":${draft.currencyId},"budgetItemId":${draft.budgetItemId},"accountFrom":1,"comment":"из чека"}}""",
+        )
+        return DraftWithTwin(controller, draft, twinId)
+    }
+
+    @Test
+    fun `the inbox flags a pending draft that looks like a journal row`(@TempDir dir: Path) {
+        val (controller, draft, twinId) = draftWithTwin(dir)
+        try {
+            val entry = controller.agentInbox().first.getValue("entries").jsonArray.single().jsonObject
+            entry.getValue("possibleDuplicates").jsonArray.single().jsonObject.getValue("id").jsonPrimitive.long shouldBe twinId
+            inboxDuplicatesHint(entry) shouldBe "#$twinId 09.11.2026 · 150,00"
+            controller.agentInboxDraft("a") shouldBe draft
+            controller.agentInboxDraft("missing") shouldBe null
+            val report = controller.agentInboxDuplicateReport("a")!!
+            report.findings.single().rows.single().operation.id shouldBe twinId
+            controller.agentInboxDuplicateReport("missing") shouldBe null
+        } finally {
+            controller.closeDatabase()
+        }
+    }
+
+    @Test
+    fun `confirming with keep-and-enrich fills the journal row instead of writing the draft`(@TempDir dir: Path) {
+        val (controller, draft, twinId) = draftWithTwin(dir)
+        try {
+            val session = DuplicateSession(
+                listOf(DuplicateCandidate(Strings.INBOX_DRAFT, draft)), controller.agentInboxDuplicateReport("a")!!, DuplicateSource.INBOX,
+            )
+            session.decide(session.next()!!, DuplicateAction.KEEP_OLD)
+            val result = controller.processAgentInbox("a", "approve", session.plan())
+            check(result.getValue("ok").jsonPrimitive.boolean) { result.toString() }
+            result.getValue("written").jsonPrimitive.boolean shouldBe false
+            val after = (controller.state.value as AndroidAppState.Ready).dataset
+            after.operations.single().id shouldBe twinId
+            after.operations.single().comment shouldBe "из чека"
+            controller.agentInbox().first.getValue("entries").jsonArray.size shouldBe 0
+        } finally {
+            controller.closeDatabase()
+        }
+    }
+
+    @Test
+    fun `confirming with replace deletes the old row and writes the draft`(@TempDir dir: Path) {
+        val (controller, _, twinId) = draftWithTwin(dir)
+        try {
+            val result = controller.processAgentInbox("a", "approve", DuplicatePlan(inserts = setOf(0), softDeletes = setOf(twinId)))
+            check(result.getValue("ok").jsonPrimitive.boolean) { result.toString() }
+            result.getValue("written").jsonPrimitive.boolean shouldBe true
+            val after = (controller.state.value as AndroidAppState.Ready).dataset
+            after.operations.size shouldBe 2
+            after.operations.single { it.id == twinId }.deleted shouldBe true
+            after.operations.single { it.id != twinId }.comment shouldBe "из чека"
+        } finally {
+            controller.closeDatabase()
+        }
+    }
+
+    @Test
+    fun `an answer naming a row that is gone leaves the draft pending`(@TempDir dir: Path) {
+        val (controller, _, _) = draftWithTwin(dir)
+        try {
+            val result = controller.processAgentInbox("a", "approve", DuplicatePlan(inserts = setOf(0), softDeletes = setOf(Long.MAX_VALUE)))
+            result.getValue("ok").jsonPrimitive.boolean shouldBe false
+            controller.agentInbox().first.getValue("entries").jsonArray.size shouldBe 1
+            (controller.state.value as AndroidAppState.Ready).dataset.operations.count { !it.deleted } shouldBe 1
+        } finally {
+            controller.closeDatabase()
+        }
     }
 }

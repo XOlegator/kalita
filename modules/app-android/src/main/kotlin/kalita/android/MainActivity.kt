@@ -497,7 +497,7 @@ private fun KalitaApp(controller: AndroidAppController) {
                     val wide = isWideScreen()
                     when {
                         showingStatement -> StatementImportScreen(state.dataset, controller, statementPendingOnly) { showingStatement = false }
-                        showingInbox -> InboxScreen(controller, state.readOnly, onBack = { showingInbox = false }, onReconcile = { statementPendingOnly = true; showingStatement = true })
+                        showingInbox -> InboxScreen(controller, state.dataset, state.readOnly, onBack = { showingInbox = false }, onReconcile = { statementPendingOnly = true; showingStatement = true })
                         showingRules -> CategoryRulesScreen(state.dataset, controller) { showingRules = false }
                         showingMappings -> BankMappingsScreen(state.dataset, controller) { showingMappings = false }
                         showingReceiptRules -> ReceiptCategorizationScreen(state.dataset, controller, state.readOnly) { showingReceiptRules = false }

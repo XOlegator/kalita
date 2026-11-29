@@ -12,7 +12,15 @@ import io.qt.widgets.QPushButton
 import io.qt.widgets.QTabWidget
 import io.qt.widgets.QTableWidget
 import io.qt.widgets.QTableWidgetItem
+import io.qt.widgets.QWidget
 import io.qt.widgets.QVBoxLayout
+import kalita.agent.api.inboxDuplicatesHint
+import kalita.core.DuplicateCandidate
+import kalita.core.DuplicateCheckMode
+import kalita.core.DuplicatePlan
+import kalita.core.DuplicateSession
+import kalita.core.DuplicateSource
+import kalita.presentation.Strings
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
@@ -26,7 +34,10 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
-private val agentHeaders = listOf("Создано", "Дата", "Сумма", "Валюта", "Тип", "Статья", "Контрагент", "Со счёта", "На счёт", "Комментарий", "Агент", "Запрос", "ID")
+internal val agentHeaders = listOf(
+    "Создано", "Дата", "Сумма", "Валюта", "Тип", "Статья", "Контрагент", "Со счёта", "На счёт", "Комментарий",
+    Strings.INBOX_POSSIBLE_DUPLICATES, "Агент", "Запрос", "ID",
+)
 private val agentIdColumn = agentHeaders.indexOf("ID")
 
 internal fun agentInboxRows(
@@ -48,7 +59,10 @@ internal fun agentInboxRows(
         }.getOrDefault(date)
         listOf(formattedCreated, formattedDate) +
             listOf("amount", "currency", "operationType", "budgetItem", "counterparty", "accountFrom", "accountTo", "comment")
-                .map { preview.text(it) } + listOf(entry.text("device"), entry.text("clientRequestId"), entry.text("id"))
+                .map { preview.text(it) } +
+            // The journal rows that look like this draft's purchase (dev_plan.md «Контроль дублей»).
+            inboxDuplicatesHint(entry) +
+            listOf(entry.text("device"), entry.text("clientRequestId"), entry.text("id"))
     }
 
 internal fun installInboxMenu(window: MainWindow, controller: AppController) {
@@ -57,16 +71,18 @@ internal fun installInboxMenu(window: MainWindow, controller: AppController) {
         if (controller.state.value !is AppState.Ready) {
             QMessageBox.information(window, "Входящие", "Сначала откройте базу.")
         } else {
-            InboxDialog(window, controller).exec()
+            InboxDialog(window, controller, onChanged = window::updateFromState).exec()
             window.updateFromState()
         }
     })
 }
 
 internal class InboxDialog(
-    private val window: MainWindow,
+    parent: QWidget?,
     private val controller: AppController,
-) : QDialog(window) {
+    /** Runs after a confirmation changed something — the main window's views follow it. */
+    private val onChanged: () -> Unit = {},
+) : QDialog(parent) {
     private val agents = table(agentHeaders)
     private val recovery = table(agentHeaders)
     private val banks = table(listOf("Источник", "ID", "Счёт", "Дата", "Сумма", "Валюта", "Описание", "Продавец", "MCC"))
@@ -84,10 +100,14 @@ internal class InboxDialog(
         agentLayout.addWidget(agentStatus)
         agentLayout.addWidget(agents, 1)
         val approve = QPushButton("Подтвердить")
-        approve.clicked.connect(QMetaObject.Slot0 { decideAgent(true) })
+        approve.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = true) })
         agentLayout.addWidget(approve)
+        // The duplicate control on demand, whatever the check mode (dev_plan.md «Контроль дублей»).
+        val check = QPushButton(Strings.DUPLICATES_CHECK_BUTTON)
+        check.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = true, checkDuplicates = true) })
+        agentLayout.addWidget(check)
         val reject = QPushButton("Отклонить")
-        reject.clicked.connect(QMetaObject.Slot0 { decideAgent(false) })
+        reject.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = false) })
         agentLayout.addWidget(reject)
         tabs.addTab(agentPage, "Черновики агентов")
         val recoveryPage = io.qt.widgets.QWidget()
@@ -108,7 +128,7 @@ internal class InboxDialog(
         val process = QPushButton("Обработать банковские строки…")
         process.clicked.connect(QMetaObject.Slot0 {
             runPendingStatements(this, controller)
-            window.updateFromState()
+            onChanged()
             refresh()
         })
         bankLayout.addWidget(process)
@@ -142,23 +162,54 @@ internal class InboxDialog(
         }.onFailure { bankStatus.setText("Не удалось прочитать банковские строки: ${it.message ?: it}") }
     }
 
-    private fun decideAgent(approve: Boolean) {
+    private fun decideAgent(approve: Boolean, checkDuplicates: Boolean = false) {
         val row = agents.currentRow()
         val id = if (row >= 0) agents.item(row, agentIdColumn)?.text() else null
         if (id.isNullOrEmpty()) {
             QMessageBox.information(this, "Входящие", "Выберите черновик.")
             return
         }
-        val action = if (approve) "Подтвердить" else "Отклонить"
-        if (QMessageBox.question(this, "Входящие", "$action черновик $id?") != QMessageBox.StandardButton.Yes) return
-        runCatching { if (approve) controller.approveAgentInbox(id) else controller.rejectAgentInbox(id) }
-            .onSuccess { result ->
-                if (result["ok"]?.jsonPrimitive?.booleanOrNull != true) {
-                    QMessageBox.warning(this, "Входящие", "Не удалось обработать черновик: $result")
+        val result = if (approve) {
+            val plan = approvePlan(id, checkDuplicates) ?: return
+            runCatching { controller.approveAgentInbox(id, plan) }
+        } else {
+            if (QMessageBox.question(this, "Входящие", "Отклонить черновик $id?") != QMessageBox.StandardButton.Yes) return
+            runCatching { controller.rejectAgentInbox(id) }
+        }
+        result
+            .onSuccess {
+                if (it["ok"]?.jsonPrimitive?.booleanOrNull != true) {
+                    QMessageBox.warning(this, "Входящие", "Не удалось обработать черновик: $it")
                 }
             }.onFailure { QMessageBox.warning(this, "Входящие", "Не удалось обработать черновик: ${it.message ?: it}") }
-        window.updateFromState()
+        onChanged()
         refresh()
+    }
+
+    /**
+     * How the selected draft is confirmed. A draft that looks like a purchase already in the journal
+     * goes through the universal window (dev_plan.md «Контроль дублей»), and the answers become the
+     * plan the confirmation is written with — the draft gives way to the old rows, or they to it, or
+     * it is written beside them. The check runs by itself in the mode that checks every save, and
+     * from «Проверить дубли» in either mode. `null` when the person stepped back: the draft stays
+     * pending and nothing is written.
+     */
+    private fun approvePlan(id: String, checkDuplicates: Boolean): DuplicatePlan? {
+        val write = DuplicatePlan(inserts = setOf(0))
+        if (checkDuplicates || controller.duplicateOptions().mode == DuplicateCheckMode.ON_SAVE) {
+            val dataset = (controller.state.value as? AppState.Ready)?.dataset
+            val draft = controller.agentInboxDraft(id)
+            val report = controller.agentInboxDuplicateReport(id)
+            if (dataset != null && draft != null && report != null && !report.clean) {
+                val session = DuplicateSession(listOf(DuplicateCandidate(Strings.INBOX_DRAFT, draft)), report, DuplicateSource.INBOX)
+                return when (DuplicateConflictDialog(this, dataset, session).run()) {
+                    DuplicateConflictDialog.Result.Applied -> session.plan()
+                    DuplicateConflictDialog.Result.Later, DuplicateConflictDialog.Result.Cancelled -> null
+                }
+            }
+            if (checkDuplicates) QMessageBox.information(this, Strings.DUPLICATES_TITLE, Strings.DUPLICATES_NONE)
+        }
+        return if (QMessageBox.question(this, "Входящие", "Подтвердить черновик $id?") == QMessageBox.StandardButton.Yes) write else null
     }
 
     private fun resolveAgent(committed: Boolean) {

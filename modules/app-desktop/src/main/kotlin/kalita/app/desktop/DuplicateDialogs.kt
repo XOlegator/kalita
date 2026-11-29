@@ -52,47 +52,68 @@ internal class DuplicateConflictDialog(
     private var outcome = Result.Cancelled
     private val info = QLabel()
     private val actionsLayout = QVBoxLayout()
-    private val actionsWidget = QWidget()
     private val enrichHint = QLabel(Strings.DUPLICATES_ENRICH)
     private val enrichLayout = QVBoxLayout()
-    private val enrichWidget = QWidget()
-    private val okButton = QPushButton(Strings.APPLY)
-    private val laterButton = QPushButton(Strings.RECEIPT_LATER)
-    private val buttons = QHBoxLayout()
-    private var changes = listOf<EnrichChange>()
+    // What the window shows for the current question — left open for its test to drive it like a person would.
+    internal val progress = QLabel()
+    internal val okButton = QPushButton(Strings.APPLY)
+    internal val laterButton = QPushButton(Strings.RECEIPT_LATER)
+    internal var radios = listOf<Pair<QRadioButton, DuplicateAction>>()
+        private set
+    internal var checks = listOf<Pair<QCheckBox, EnrichChange>>()
+        private set
     private var current: DuplicateFinding? = null
 
     init {
         setWindowTitle(Strings.DUPLICATES_TITLE)
-        resize(780, 600)
+        resize(780, 480)
         val layout = QVBoxLayout(this)
+        // Everything the person reads sits in one scroll area, so a long group of rows or many
+        // fields to fill in never pushes the buttons off the screen.
+        val content = QWidget()
+        val body = QVBoxLayout(content)
+        body.addWidget(progress)
         info.setWordWrap(true)
         info.setTextFormat(Qt.TextFormat.PlainText)
-        layout.addWidget(info)
-        layout.addWidget(QLabel(Strings.DUPLICATES_QUESTION))
-        actionsWidget.setLayout(actionsLayout)
-        layout.addWidget(actionsWidget)
+        body.addWidget(info)
+        body.addWidget(QLabel(Strings.DUPLICATES_QUESTION))
+        body.addLayout(actionsLayout)
         enrichHint.setWordWrap(true)
-        layout.addWidget(enrichHint)
-        enrichWidget.setLayout(enrichLayout)
-        layout.addWidget(enrichWidget)
-        layout.addStretch(1)
+        body.addWidget(enrichHint)
+        body.addLayout(enrichLayout)
+        body.addStretch(1)
+        val scroll = QScrollArea()
+        scroll.setWidgetResizable(true)
+        scroll.setWidget(content)
+        layout.addWidget(scroll, 1)
+        okButton.setDefault(true)
         okButton.clicked.connect(QMetaObject.Slot1<Boolean> { onOk() })
         laterButton.clicked.connect(QMetaObject.Slot1<Boolean> { outcome = Result.Later; accept() })
+        val cancel = QPushButton(Strings.CANCEL)
+        cancel.clicked.connect(QMetaObject.Slot1<Boolean> { outcome = Result.Cancelled; accept() })
+        val buttons = QHBoxLayout()
         buttons.addWidget(okButton)
         buttons.addWidget(laterButton)
         buttons.addStretch(1)
-        val cancel = QPushButton(Strings.CANCEL)
-        cancel.clicked.connect(QMetaObject.Slot1<Boolean> { outcome = Result.Cancelled; accept() })
         buttons.addWidget(cancel)
         layout.addLayout(buttons)
     }
 
-    /** Shows the findings one by one; [Result.Applied] means every answer is in [session]. */
+    /**
+     * Shows the findings one by one; [Result.Applied] means every answer is in [session] — also
+     * when there was nothing left to ask, in which case the window never opens.
+     */
     fun run(): Result {
-        showFinding(session.next())
+        if (!prepare()) return Result.Applied
         exec()
         return outcome
+    }
+
+    /** Lays the first finding out without running the window; `false` when there is nothing to ask. */
+    internal fun prepare(): Boolean {
+        val first = session.next() ?: return false
+        showFinding(first)
+        return true
     }
 
     private fun showFinding(finding: DuplicateFinding?) {
@@ -102,41 +123,36 @@ internal class DuplicateConflictDialog(
             return
         }
         current = finding
+        progress.setText(if (session.total > 1) Strings.duplicatesProgress(session.number, session.total) else "")
+        progress.setVisible(session.total > 1)
         info.setText(DuplicateTexts.finding(dataset, session.candidates, finding))
         val actions = session.actions(finding).filterNot { it == DuplicateAction.DISCARD }
         clearLayout(actionsLayout)
-        val radios = actions.map { it to QRadioButton(Strings.duplicateActionLabel(it)) }
+        // «Оставить и дополнить» is the cautious answer — nothing new reaches the journal — so it is the default.
         val default = actions.firstOrNull { it == DuplicateAction.KEEP_OLD }
             ?: actions.firstOrNull { it == DuplicateAction.KEEP_BOTH }
             ?: actions.firstOrNull()
-        radios.firstOrNull { it.first == default }?.second?.setChecked(true)
-        radios.forEach { actionsLayout.addWidget(it.second) }
-        changes = session.changes(finding)
-        clearLayout(enrichLayout)
-        if (changes.isEmpty()) {
-            enrichHint.setVisible(false)
-            enrichWidget.setVisible(false)
-        } else {
-            enrichHint.setVisible(true)
-            enrichWidget.setVisible(true)
-            for (change in changes) {
-                val check = QCheckBox(DuplicateTexts.change(dataset, change))
+        radios = actions.map { action ->
+            QRadioButton(Strings.duplicateActionLabel(action)).also { radio ->
+                radio.setChecked(action == default)
+                actionsLayout.addWidget(radio)
+            } to action
+        }
+        // Each box keeps its own change: two rows may well take the same text and must still be ticked apart.
+        checks = session.changes(finding).map { change ->
+            QCheckBox(DuplicateTexts.change(dataset, change)).also { check ->
                 check.setChecked(change.suggested)
                 enrichLayout.addWidget(check)
-            }
+            } to change
         }
+        enrichHint.setVisible(checks.isNotEmpty())
         laterButton.setVisible(actions.contains(DuplicateAction.LATER))
     }
 
     private fun onOk() {
         val finding = current ?: return
-        val chosen = (0 until actionsLayout.count()).mapNotNull { actionsLayout.itemAt(it)?.widget() as? QRadioButton }
-            .firstOrNull { it.isChecked } ?: return
-        val action = session.actions(finding).firstOrNull { Strings.duplicateActionLabel(it) == chosen.text() } ?: return
-        val checked = (0 until enrichLayout.count()).mapNotNull { enrichLayout.itemAt(it)?.widget() as? QCheckBox }
-            .filter { it.isChecked }
-            .mapNotNull { check -> changes.firstOrNull { DuplicateTexts.change(dataset, it) == check.text() } }
-        session.decide(finding, action, checked)
+        val action = radios.firstOrNull { it.first.isChecked }?.second ?: return
+        session.decide(finding, action, checks.filter { it.first.isChecked }.map { it.second })
         showFinding(session.next())
     }
 
@@ -148,6 +164,9 @@ internal class DuplicateConflictDialog(
         }
     }
 }
+
+/** The period the journal check opens on: the last month by the calendar, whatever today's day of month is. */
+internal fun initialScanPeriod(today: LocalDate): ClosedRange<LocalDate> = today.minusMonths(1)..today
 
 /** The «Контроль дублей…» settings: the check mode and how far amounts and dates may drift. */
 internal class DuplicateSettingsDialog(
@@ -170,7 +189,7 @@ internal class DuplicateSettingsDialog(
         form.addRow(onSave)
         form.addRow(manual)
         tolerance.setDecimals(2)
-        tolerance.setRange(0.0, 10000.0)
+        tolerance.setRange(0.0, kalita.core.DuplicateSearch.MAX_AMOUNT_TOLERANCE.toDouble())
         tolerance.setSingleStep(1.0)
         tolerance.setValue(options.amountTolerance.toDouble())
         form.addRow(Strings.DUPLICATES_TOLERANCE, tolerance)
@@ -203,15 +222,20 @@ internal class DuplicateScanDialog(
     private val status = QLabel()
     private val results = QVBoxLayout()
     private val resultsWidget = QWidget()
+    /** One box per group of look-alike rows; «Оставить» hides a box and the count line follows. */
+    private val boxes = ArrayList<QGroupBox>()
+    private var truncated = false
 
     init {
         setWindowTitle(Strings.DUPLICATES_SCAN_MENU.removeSuffix("…"))
         resize(860, 620)
-        val today = LocalDate.now()
+        // The last month by the calendar, not «this day of the previous one»: on the 29th–31st that
+        // would name a day the previous month does not have.
+        val initial = initialScanPeriod(LocalDate.now())
         from.setCalendarPopup(true)
-        from.setDate(QDate(today.minusMonths(1).year, today.minusMonths(1).monthValue, today.dayOfMonth))
+        from.setDate(QDate(initial.start.year, initial.start.monthValue, initial.start.dayOfMonth))
         to.setCalendarPopup(true)
-        to.setDate(QDate(today.year, today.monthValue, today.dayOfMonth))
+        to.setDate(QDate(initial.endInclusive.year, initial.endInclusive.monthValue, initial.endInclusive.dayOfMonth))
         val period = QHBoxLayout()
         period.addWidget(QLabel(Strings.DUPLICATES_PERIOD))
         period.addWidget(from)
@@ -237,6 +261,11 @@ internal class DuplicateScanDialog(
         val f = from.date().let { LocalDate.of(it.year(), it.month(), it.day()) }
         val t = to.date().let { LocalDate.of(it.year(), it.month(), it.day()) }
         clearLayout(results)
+        boxes.clear()
+        if (f.isAfter(t)) {
+            status.setText(Strings.DUPLICATES_PERIOD_REVERSED)
+            return
+        }
         val scan = try {
             controller.scanDuplicates(f, t)
         } catch (e: Exception) {
@@ -247,7 +276,7 @@ internal class DuplicateScanDialog(
             status.setText(if (scan.truncated) Strings.DUPLICATES_NONE + " " + Strings.DUPLICATES_TRUNCATED else Strings.DUPLICATES_NONE)
             return
         }
-        status.setText(Strings.duplicatesFound(scan.groups.size) + if (scan.truncated) " " + Strings.DUPLICATES_TRUNCATED else "")
+        truncated = scan.truncated
         val dataset = controller.currentDatabase() ?: return
         for (group in scan.groups) {
             val box = QGroupBox(
@@ -285,13 +314,25 @@ internal class DuplicateScanDialog(
                 buttons.addWidget(delete)
             }
             val keep = QPushButton(Strings.DUPLICATES_KEEP)
-            keep.clicked.connect(QMetaObject.Slot1<Boolean> { box.setVisible(false) })
+            keep.clicked.connect(QMetaObject.Slot1<Boolean> { box.setVisible(false); updateStatus() })
             buttons.addWidget(keep)
             buttons.addStretch(1)
             layout.addLayout(buttons)
             results.addWidget(box)
+            boxes += box
         }
         results.addStretch(1)
+        updateStatus()
+    }
+
+    private fun updateStatus() {
+        val left = boxes.count { !it.isHidden }
+        val text = when {
+            left > 0 -> Strings.duplicatesFound(left)
+            boxes.isEmpty() -> Strings.DUPLICATES_NONE
+            else -> Strings.DUPLICATES_ALL_REVIEWED
+        }
+        status.setText(text + if (truncated) " " + Strings.DUPLICATES_TRUNCATED else "")
     }
 
     private fun clearLayout(layout: QLayout) {

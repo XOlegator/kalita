@@ -21,6 +21,7 @@ import kalita.core.DateCondition
 import kalita.core.DuplicateCheckOptions
 import kalita.core.DuplicateControl
 import kalita.core.DuplicatePlan
+import kalita.core.DuplicateReport
 import kalita.core.FilterCondition
 import kalita.core.JournalFilter
 import kalita.core.MoveResult
@@ -412,11 +413,22 @@ class AppController(
         InboxRecovery(it).resolve(id, committed)
     }
 
-    fun approveAgentInbox(id: String): JsonObject {
+    /** The draft of the pending «Входящие» entry [id]; `null` when there is no such pending entry. */
+    fun agentInboxDraft(id: String): OperationDraft? = withAgentSession { ApproveInboxTool(it).pendingDraft(id) }
+
+    /** What the duplicate control (dev_plan.md «Контроль дублей») asks about that draft before it is confirmed. */
+    fun agentInboxDuplicateReport(id: String): DuplicateReport? = withAgentSession { ApproveInboxTool(it).duplicateReport(id) }
+
+    /**
+     * «Подтвердить»: commits the pending draft [id]. [plan] is the duplicate control's answer
+     * ([kalita.core.DuplicateSession.plan]) — by default the draft as it is; a plan may instead
+     * replace journal rows with it or leave them, filled in, in place of it.
+     */
+    fun approveAgentInbox(id: String, plan: DuplicatePlan = DuplicatePlan(inserts = setOf(0))): JsonObject {
         return withAgentSession { agent ->
             check(!agent.readOnly) { "База открыта только для чтения" }
             try {
-                ApproveInboxTool(agent).execute(id)
+                ApproveInboxTool(agent).execute(id, plan)
             } finally {
                 synchronized(this) {
                     val sess = session

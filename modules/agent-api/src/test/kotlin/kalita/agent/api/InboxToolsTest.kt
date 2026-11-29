@@ -5,15 +5,28 @@ package kalita.agent.api
 
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import kalita.core.DuplicateAction
+import kalita.core.DuplicateCandidate
+import kalita.core.DuplicatePlan
+import kalita.core.DuplicateSession
+import kalita.core.DuplicateSource
+import kalita.core.EnrichField
+import kalita.core.Operation
+import kalita.presentation.Strings
 import kalita.core.OperationDraft
 import kalita.storage.api.DbLocation
+import kalita.storage.api.Table
+import kalita.storage.local.ChangeHistory
 import kalita.storage.local.LocalStorageProvider
 import kalita.storage.local.defaultDataDirectory
 import kalita.storage.local.toDataset
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -35,6 +48,25 @@ class InboxToolsTest {
         accountFrom = ids.accountCard,
         comment = "coffee",
     )
+
+    /** A journal row written straight away — what the duplicate control compares a draft with. */
+    private fun AgentSession.journalRow(
+        ids: DemoIds, amount: String, comment: String?, day: LocalDate = LocalDate.of(2026, 1, 5), account: Long = ids.accountCard,
+    ): Operation {
+        val before = dataset.operations.mapTo(HashSet()) { it.id }
+        val row = OperationDraft(date = day, amount = BigDecimal(amount), currencyId = ids.currencyRub, budgetItemId = ids.budgetCafe,
+            typeId = ids.typeExpense, comment = comment, accountFrom = account)
+        submit("journal row", "test") { it.insert(Table.Operations, it.nextTempKey(), draftToColumns(row)) }
+        return dataset.operations.single { it.id !in before }
+    }
+
+    /** The twin of a draft already in the journal (without its comment) and the draft itself, pending. */
+    private fun AgentSession.twinAndDraft(ids: DemoIds, twinComment: String? = null): Pair<Operation, InboxEntry> =
+        journalRow(ids, "350.00", twinComment) to InboxStore(dataDirectory).add(draft(ids), "agent:test", "request")
+
+    private fun AgentSession.live() = dataset.operations.count { !it.deleted }
+
+    private fun AgentSession.history() = ChangeHistory(java.io.File(dataDirectory, "history.jsonl")).read()
 
     @Test
     fun `borrowed session commits through existing storage without closing it`(@TempDir dir: Path) {
@@ -169,9 +201,157 @@ class InboxToolsTest {
 
             val approved = ApproveInboxTool(session).execute(inboxId)
             approved.getValue("ok").jsonPrimitive.boolean shouldBe true
+            approved.getValue("written").jsonPrimitive.boolean shouldBe true
+            approved.getValue("replacedRows").jsonArray.shouldBeEmpty()
 
             ListInboxTool(session).execute().getValue("entries").jsonArray.shouldBeEmpty()
             session.dataset.operations.size shouldBe 1
+        }
+    }
+
+    // The duplicate control over «Входящие» (dev_plan.md «Контроль дублей», §12.14).
+
+    /** A database of its own per scenario: every one starts with an empty journal. */
+    private fun withSession(dir: Path, name: String, block: (AgentSession, DemoIds) -> Unit) {
+        val file = dir.resolve("$name.mdb").toFile()
+        val ids = buildDemoFixture(file)
+        AgentSession.open(file).use { block(it, ids) }
+    }
+
+    /** The person's pass over [entry]'s report, answered with [action] throughout. */
+    private fun answered(session: AgentSession, entry: InboxEntry, action: DuplicateAction): DuplicatePlan {
+        val tool = ApproveInboxTool(session)
+        val duplicates = DuplicateSession(listOf(DuplicateCandidate(Strings.INBOX_DRAFT, tool.pendingDraft(entry.id)!!)), tool.duplicateReport(entry.id)!!, DuplicateSource.INBOX)
+        var finding = duplicates.next()
+        while (finding != null) {
+            duplicates.decide(finding, action)
+            finding = duplicates.next()
+        }
+        return duplicates.plan()
+    }
+
+    @Test
+    fun `list_inbox flags a draft that looks like a purchase already in the journal`(@TempDir dir: Path) {
+        withSession(dir, "list") { session, ids ->
+            val twin = session.journalRow(ids, "350.00", "already here")
+            // The day's rows were entered from cash — the draft says card.
+            session.journalRow(ids, "150.00", null, LocalDate.of(2026, 1, 6), account = ids.accountCash)
+            session.journalRow(ids, "160.00", null, LocalDate.of(2026, 1, 6), account = ids.accountCash)
+            val store = InboxStore(session.dataDirectory)
+            val alike = store.add(draft(ids), "agent:test", "alike")
+            val split = store.add(draft(ids).copy(date = LocalDate.of(2026, 1, 6), amount = BigDecimal("310.00")), "agent:test", "split")
+            val other = store.add(draft(ids).copy(amount = BigDecimal("420.00")), "agent:test", "other")
+
+            val entries = ListInboxTool(session).execute().getValue("entries").jsonArray.map { it.jsonObject }
+            entries.map { it.getValue("id").jsonPrimitive.content } shouldBe listOf(alike.id, split.id, other.id)
+            val flagged = entries[0].getValue(POSSIBLE_DUPLICATES).jsonArray.single().jsonObject
+            flagged.getValue("id").jsonPrimitive.long shouldBe twin.id
+            flagged.getValue("date").jsonPrimitive.content shouldBe "2026-01-05"
+            flagged.getValue("amount").jsonPrimitive.content shouldBe "350.00"
+            flagged.getValue("comment").jsonPrimitive.content shouldBe "already here"
+            flagged.getValue("accountsDiffer").jsonPrimitive.boolean shouldBe false
+            inboxDuplicatesHint(entries[0]) shouldBe "#${twin.id} 05.01.2026 · 350,00"
+            // A day's rows adding up to the draft are named together, with their total — and the
+            // person learns at a glance that they sit on another account.
+            val group = entries[1].getValue(POSSIBLE_DUPLICATES).jsonArray.map { it.jsonObject }
+            group.map { it.getValue("id").jsonPrimitive.long }.sorted().let { ids ->
+                inboxDuplicatesHint(entries[1]) shouldBe "${ids.joinToString(" + ") { "#$it" }} 06.01.2026 · 310,00 (счета отличаются)"
+            }
+            group.forEach { it.getValue("accountsDiffer").jsonPrimitive.boolean shouldBe true }
+            entries[2].containsKey(POSSIBLE_DUPLICATES) shouldBe false
+            inboxDuplicatesHint(entries[2]) shouldBe ""
+            inboxDuplicatesHint(buildJsonObject {}) shouldBe ""
+        }
+    }
+
+    @Test
+    fun `approve replaces the rows the person gave way to the draft, in one change set`(@TempDir dir: Path) {
+        withSession(dir, "replace") { session, ids ->
+            val (twin, entry) = session.twinAndDraft(ids)
+            ApproveInboxTool(session).pendingDraft(entry.id) shouldBe draft(ids)
+            val report = ApproveInboxTool(session).duplicateReport(entry.id)!!
+            report.clean shouldBe false
+            report.findings.single().rows.single().operation.id shouldBe twin.id
+            val duplicates = DuplicateSession(listOf(DuplicateCandidate(Strings.INBOX_DRAFT, draft(ids))), report, DuplicateSource.INBOX)
+            duplicates.actions(report.findings.single()) shouldBe listOf(
+                DuplicateAction.REPLACE, DuplicateAction.KEEP_OLD, DuplicateAction.KEEP_BOTH, DuplicateAction.LATER, DuplicateAction.DISCARD,
+            )
+
+            val result = ApproveInboxTool(session).execute(entry.id, answered(session, entry, DuplicateAction.REPLACE))
+            result.getValue("ok").jsonPrimitive.boolean shouldBe true
+            result.getValue("written").jsonPrimitive.boolean shouldBe true
+            result.getValue("replacedRows").jsonArray.single().jsonPrimitive.long shouldBe twin.id
+            result.getValue("enrichedRows").jsonArray.shouldBeEmpty()
+            val change = session.history().last().changeSet
+            result.getValue("changeSetId").jsonPrimitive.content shouldBe change.id.toString()
+            change.ops.size shouldBe 2
+            change.description shouldBe "Агент (agent:test): подтверждена операция из «Входящих»; заменено записей 1"
+            session.dataset.operations.single { it.id == twin.id }.deleted shouldBe true
+            session.live() shouldBe 1
+            session.dataset.operations.single { !it.deleted }.comment shouldBe "coffee"
+            ApproveInboxTool(session).pendingDraft(entry.id) shouldBe null
+            ListInboxTool(session).execute().getValue("entries").jsonArray.shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `approve keeps the journal row and fills it in instead of writing the draft`(@TempDir dir: Path) {
+        withSession(dir, "enrich") { session, ids ->
+            val (twin, entry) = session.twinAndDraft(ids)
+            val result = ApproveInboxTool(session).execute(entry.id, answered(session, entry, DuplicateAction.KEEP_OLD))
+            result.getValue("ok").jsonPrimitive.boolean shouldBe true
+            result.getValue("written").jsonPrimitive.boolean shouldBe false
+            result.getValue("enrichedRows").jsonArray.single().jsonPrimitive.long shouldBe twin.id
+            result.getValue("replacedRows").jsonArray.shouldBeEmpty()
+            session.history().last().changeSet.let { change ->
+                change.ops.size shouldBe 1
+                result.getValue("changeSetId").jsonPrimitive.content shouldBe change.id.toString()
+            }
+            session.dataset.operations.single().comment shouldBe "coffee"
+            session.dataset.operations.single().accountFrom shouldBe ids.accountCard
+            session.live() shouldBe 1
+            ApproveInboxTool(session).pendingDraft(entry.id) shouldBe null
+        }
+    }
+
+    @Test
+    fun `approve with nothing to add resolves the draft without any change set`(@TempDir dir: Path) {
+        withSession(dir, "nothing") { session, ids ->
+            val (_, entry) = session.twinAndDraft(ids, twinComment = "coffee")
+            val history = session.history().size // only the twin's own insertion
+            val result = ApproveInboxTool(session).execute(entry.id, answered(session, entry, DuplicateAction.KEEP_OLD))
+            result.getValue("ok").jsonPrimitive.boolean shouldBe true
+            result.getValue("written").jsonPrimitive.boolean shouldBe false
+            result.containsKey("changeSetId") shouldBe false
+            session.history().size shouldBe history
+            session.dataset.operations.single().deleted shouldBe false
+            ApproveInboxTool(session).pendingDraft(entry.id) shouldBe null
+        }
+    }
+
+    @Test
+    fun `approve writes the draft and leaves the journal alone when it is another purchase`(@TempDir dir: Path) {
+        withSession(dir, "another") { session, ids ->
+            val (twin, entry) = session.twinAndDraft(ids)
+            val result = ApproveInboxTool(session).execute(entry.id, answered(session, entry, DuplicateAction.KEEP_BOTH))
+            result.getValue("written").jsonPrimitive.boolean shouldBe true
+            result.getValue("replacedRows").jsonArray.shouldBeEmpty()
+            result.getValue("enrichedRows").jsonArray.shouldBeEmpty()
+            session.dataset.operations.single { it.id == twin.id }.deleted shouldBe false
+            session.live() shouldBe 2
+        }
+    }
+
+    @Test
+    fun `approve refuses an answer naming rows that are gone and leaves the draft pending`(@TempDir dir: Path) {
+        withSession(dir, "stale") { session, ids ->
+            val entry = InboxStore(session.dataDirectory).add(draft(ids), "agent:test", "request")
+            val stale = ApproveInboxTool(session).execute(entry.id, DuplicatePlan(inserts = setOf(0), softDeletes = setOf(999_999L)))
+            stale.getValue("ok").jsonPrimitive.boolean shouldBe false
+            ApproveInboxTool(session).pendingDraft(entry.id) shouldBe draft(ids)
+            session.dataset.operations.shouldBeEmpty()
+            session.history().shouldBeEmpty()
+            ApproveInboxTool(session).duplicateReport("no-such-id") shouldBe null
         }
     }
 

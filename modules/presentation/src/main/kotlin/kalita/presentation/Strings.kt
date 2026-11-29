@@ -393,6 +393,15 @@ object Strings {
     const val DUPLICATES_KEEP = "Оставить"
     const val DUPLICATES_LESS_DETAIL = "менее подробная запись"
     const val DUPLICATES_ENRICH = "Дополнить при выборе «Оставить и дополнить»:"
+    const val DUPLICATES_PERIOD_REVERSED = "Период заканчивается раньше, чем начинается."
+    const val DUPLICATES_ACCOUNTS_DIFFER = "счета отличаются"
+    const val DUPLICATES_ALL_REVIEWED = "Все похожие записи просмотрены."
+
+    fun duplicatesProgress(number: Int, total: Int): String = "Вопрос $number из $total"
+
+    // Agent drafts in «Входящие» (FR-AG4) and the duplicate control over them
+    const val INBOX_POSSIBLE_DUPLICATES = "Похожие записи"
+    const val INBOX_DRAFT = "Черновик агента"
     const val DUPLICATES_QUESTION = "Что сделать с новыми операциями?"
 
     fun duplicateDiff(difference: java.math.BigDecimal): String =

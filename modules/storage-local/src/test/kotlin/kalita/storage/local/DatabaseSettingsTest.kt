@@ -50,9 +50,14 @@ class DatabaseSettingsTest {
         DatabaseSettings(data).setDuplicateOptions(DuplicateCheckOptions(DuplicateCheckMode.MANUAL, BigDecimal("12.5"), 7))
         DatabaseSettings(data).duplicateOptions() shouldBe DuplicateCheckOptions(DuplicateCheckMode.MANUAL, BigDecimal("12.5"), 7)
 
-        // A damaged file is "no settings", never a failure; so are unknown values.
+        // A damaged file is "no settings", never a failure; so are unknown values — and a tolerance
+        // past the search's cap, which would make every check throw.
         File(data, "database-settings.json").writeText("""{"duplicateCheckMode":"nope","duplicateAmountTolerance":"-5","duplicateDaysWindow":99}""")
         DatabaseSettings(data).duplicateOptions() shouldBe DuplicateCheckOptions.DEFAULT
+        DatabaseSettings(data).setDuplicateOptions(DuplicateCheckOptions(amountTolerance = BigDecimal("150")))
+        DatabaseSettings(data).duplicateOptions() shouldBe DuplicateCheckOptions.DEFAULT
+        DatabaseSettings(data).setDuplicateOptions(DuplicateCheckOptions(amountTolerance = BigDecimal("100")))
+        DatabaseSettings(data).duplicateOptions()!!.amountTolerance.compareTo(BigDecimal("100")) shouldBe 0
 
         DatabaseSettings(data).baseCurrencyId = 3L
         DatabaseSettings(data).setDuplicateOptions(DuplicateCheckOptions(DuplicateCheckMode.ON_SAVE, BigDecimal("0"), 3))

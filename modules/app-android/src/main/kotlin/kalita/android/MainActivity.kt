@@ -14,6 +14,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -37,6 +47,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -254,6 +266,7 @@ private fun KalitaApp(controller: AndroidAppController) {
                     // newly opened database starts from the default chips, not the previous one's.
                     var chips by remember(state) { mutableStateOf(JournalChipSelection()) }
                     var formMode by remember(state) { mutableStateOf<OperationFormMode?>(null) }
+                    var detailRow by remember(state) { mutableStateOf<JournalRow?>(null) }
                     var showingSaldo by remember(state) { mutableStateOf(false) }
                     // Not keyed on `state`: every write publishes a fresh Ready, and adding a currency,
                     // choosing the base currency or loading rates must leave the user where they are.
@@ -343,6 +356,8 @@ private fun KalitaApp(controller: AndroidAppController) {
                     BackHandler(enabled = !showingReceipts && !showingDictionary && showingSaldo) { showingSaldo = false }
                     BackHandler(enabled = !showingReceipts && !showingDictionary && !showingSaldo && mode != null) { formMode = null }
 
+                    BackHandler(enabled = !showingReceipts && !showingDictionary && !showingSaldo && detailRow != null && mode == null) { detailRow = null }
+
                     // Double-press-to-exit at the true root screen: the first "назад" arms a
                     // 2-second window (and warns via Toast) instead of exiting immediately; a
                     // second press inside that window actually closes the app.
@@ -353,7 +368,7 @@ private fun KalitaApp(controller: AndroidAppController) {
                             exitArmed = false
                         }
                     }
-                    BackHandler(enabled = !showingReceipts && !showingDictionary && !showingSaldo && mode == null) {
+                    BackHandler(enabled = !showingReceipts && !showingDictionary && !showingSaldo && mode == null && detailRow == null) {
                         if (exitArmed) {
                             (context as ComponentActivity).finish()
                         } else {
@@ -389,7 +404,9 @@ private fun KalitaApp(controller: AndroidAppController) {
                                 controller.operationForm.newOperation()
                                 formMode = OperationFormMode()
                             },
+                            onOpenDetails = { row -> detailRow = row },
                             onEditOperation = { row ->
+                                detailRow = null
                                 controller.operationForm.editOperation(draftFromOperation(row.operation))
                                 formMode = OperationFormMode(editId = row.operation.id, title = Strings.EDIT_OPERATION)
                             },
@@ -599,6 +616,16 @@ private fun KalitaApp(controller: AndroidAppController) {
                             val saldoState by controller.saldo.state.collectAsState()
                             SaldoScreen(dataset = state.dataset, saldoState = saldoState, onBack = { showingSaldo = false })
                         }
+                        mode == null && detailRow != null -> OperationDetailsScreen(
+                            dataset = state.dataset, row = detailRow!!, readOnly = state.readOnly,
+                            onBack = { detailRow = null },
+                            onEdit = {
+                                val row = detailRow!!
+                                detailRow = null
+                                controller.operationForm.editOperation(draftFromOperation(row.operation))
+                                formMode = OperationFormMode(editId = row.operation.id, title = Strings.EDIT_OPERATION)
+                            },
+                        )
                         wide && mode != null -> Row(Modifier.fillMaxSize()) {
                             Box(Modifier.weight(1f)) { journalContent() }
                             VerticalDivider()
@@ -706,6 +733,7 @@ private fun JournalScreen(
     readOnly: Boolean,
     onExport: () -> Unit,
     onAddOperation: () -> Unit,
+    onOpenDetails: (JournalRow) -> Unit,
     onEditOperation: (JournalRow) -> Unit,
     onCopyOperation: (JournalRow) -> Unit,
     onDeleteOperation: (Long) -> Unit,
@@ -731,7 +759,36 @@ private fun JournalScreen(
     // Confirms before a destructive soft-delete (FR-A4), same as the desktop grid's own
     // QMessageBox — restore has no equivalent confirmation there either, so none here.
     var confirmDelete by remember { mutableStateOf<JournalRow?>(null) }
-    Column(modifier = Modifier.fillMaxSize()) {
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    var showSummary by rememberSaveable { mutableStateOf(false) }
+    val olderRows = remember(dataset, journalState.filter, journalState.textFilter, journalState.showDeleted, journalState.reductionCurrencyId) { olderJournalRows(dataset, journalState) }
+    var olderCount by remember(journalState.filter, journalState.textFilter, journalState.showDeleted, dataset) { mutableIntStateOf(0) }
+    val listState = rememberLazyListState()
+    LaunchedEffect(journalState.filter, journalState.textFilter) { listState.scrollToItem(0) }
+    LaunchedEffect(listState, olderRows.size) {
+        snapshotFlow { Triple(listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1, olderCount, listState.isScrollInProgress) }
+            .collect { (last, count, scrolling) ->
+                if (scrolling && last >= 0 && last >= listState.layoutInfo.totalItemsCount - 3 && count < olderRows.size) {
+                    olderCount = (count + 50).coerceAtMost(olderRows.size)
+                }
+            }
+    }
+    val darkJournal = isSystemInDarkTheme()
+    val journalBackground = if (darkJournal) Color(0xFF24272C) else MaterialTheme.colorScheme.background
+    Column(modifier = Modifier.fillMaxSize().background(journalBackground).drawBehind {
+        if (darkJournal) {
+            val step = 16.dp.toPx()
+            var y = step / 2
+            while (y < size.height) {
+                var x = step / 2
+                while (x < size.width) {
+                    drawCircle(Color.White.copy(alpha = 0.06f), radius = 0.4.dp.toPx(), center = Offset(x, y))
+                    x += step
+                }
+                y += step
+            }
+        }
+    }) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -743,8 +800,8 @@ private fun JournalScreen(
                 // (AndroidAppController.submitChange already refuses it, this just avoids the
                 // round trip through a form the user couldn't save anyway).
                 if (!readOnly) {
-                    FilledTonalButton(onClick = onCaptureReceipt) { Text("📷 Чек") }
-                    Button(onClick = onAddOperation) { Text(Strings.ADD) }
+                    FilledTonalButton(onClick = onCaptureReceipt) { Icon(painterResource(R.drawable.material_photo_camera), contentDescription = null); Text(" Чек") }
+                    IconButton(onClick = onAddOperation) { Icon(painterResource(R.drawable.material_add), contentDescription = Strings.ADD) }
                 }
                 // Остатки/Справочники/Экспорт — FR-A5/FR-A6/FR-A1's read-only screens, so unlike
                 // Добавить they stay available in read-only mode too. Collapsed into an overflow
@@ -752,10 +809,12 @@ private fun JournalScreen(
                 // overflowed on a phone-width screen — the excess was pushed off-screen and clipped
                 // by the parent's fillMaxWidth, leaving just a sliver of the last button's filled
                 // background visible at the right edge (reported as "a vertical blue stripe").
+                IconButton(onClick = { filtersOpen = !filtersOpen }) { Icon(painterResource(R.drawable.material_settings), contentDescription = "Фильтры") }
                 var menuExpanded by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { menuExpanded = true }) { Text("⋮") }
+                    IconButton(onClick = { menuExpanded = true }) { Icon(painterResource(R.drawable.material_menu), contentDescription = "Меню") }
                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(text = { Text(if (showSummary) "Скрыть итоги за период" else "Показать итоги за период") }, onClick = { showSummary = !showSummary; menuExpanded = false })
                         DropdownMenuItem(
                             text = { Text("Входящие") },
                             onClick = { menuExpanded = false; onOpenInbox() },
@@ -830,24 +889,31 @@ private fun JournalScreen(
                 TextButton(onClick = onSync, enabled = !syncing) { Text("Синхронизировать") }
             }
         }
-        OutlinedTextField(
-            value = journalState.textFilter,
-            onValueChange = onSearchChange,
-            placeholder = { Text(Strings.SEARCH) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        )
-        FilterChipsRow(dataset = dataset, chips = chips, onChipsChange = onChipsChange)
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FilterChip(
-                selected = journalState.showDeleted,
-                onClick = { onShowDeletedChange(!journalState.showDeleted) },
-                label = { Text(Strings.SHOW_DELETED) },
-            )
+        AnimatedVisibility(visible = filtersOpen) {
+            Column {
+                OutlinedTextField(
+                    value = journalState.textFilter,
+                    onValueChange = onSearchChange,
+                    placeholder = { Text(Strings.SEARCH) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                )
+                FilterChipsRow(dataset = dataset, chips = chips, onChipsChange = onChipsChange)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = journalState.showDeleted,
+                        onClick = { onShowDeletedChange(!journalState.showDeleted) },
+                        label = { Text(Strings.SHOW_DELETED) },
+                    )
+                }
+            }
         }
+        Text("Доходы и расходы", modifier = Modifier.padding(start = 16.dp, top = 8.dp), style = MaterialTheme.typography.titleLarge)
+        Text(periodLabel(chips.period), modifier = Modifier.padding(start = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.labelMedium)
+        if (showSummary) PeriodSummaryPanel(dataset, journalState)
         HorizontalDivider()
         if (readOnly) {
             Text(
@@ -857,8 +923,9 @@ private fun JournalScreen(
             )
             HorizontalDivider()
         }
-        val groups = remember(journalState.rows) { groupByDay(journalState.rows) }
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
+        val visibleRows = remember(journalState.rows, olderRows, olderCount) { journalState.rows + olderRows.take(olderCount) }
+        val groups = remember(visibleRows) { groupByDay(visibleRows) }
+        LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
             groups.forEach { group ->
                 item(key = "header-${group.date}") { DayHeader(group) }
                 items(group.rows, key = { it.operation.id }) { row ->
@@ -866,12 +933,20 @@ private fun JournalScreen(
                         dataset = dataset,
                         row = row,
                         readOnly = readOnly,
+                        onOpen = { onOpenDetails(row) },
                         onEdit = { onEditOperation(row) },
                         onCopy = { onCopyOperation(row) },
                         onDelete = { confirmDelete = row },
                         onRestore = { onRestoreOperation(row.operation.id) },
                     )
                     HorizontalDivider()
+                }
+            }
+            if (olderCount < olderRows.size) {
+                item(key = "older-operations") {
+                    TextButton(onClick = { olderCount = (olderCount + 50).coerceAtMost(olderRows.size) }) {
+                        Text("Показать более ранние операции")
+                    }
                 }
             }
         }
@@ -1012,26 +1087,38 @@ private fun JournalRowItem(
     dataset: Dataset,
     row: JournalRow,
     readOnly: Boolean,
+    onOpen: () -> Unit,
     onEdit: () -> Unit,
     onCopy: () -> Unit,
     onDelete: () -> Unit,
     onRestore: () -> Unit,
 ) {
     val deleted = row.operation.deleted
-    val rowModifier = Modifier.fillMaxWidth().let {
-        if (!readOnly && !deleted) it.clickable(onClick = onEdit) else it
+    val tint = when (dataset.operationType(row.operation.typeId)?.kind) {
+        kalita.core.OperationKind.Income -> if (isSystemInDarkTheme()) Color(0xFF264526) else Color(0xFFD6F5D6)
+        kalita.core.OperationKind.Transfer -> if (isSystemInDarkTheme()) Color(0xFF3E3052) else Color(0xFFE6DCFA)
+        kalita.core.OperationKind.Expense -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.32f)
+        null -> Color.Transparent
     }
+    val rowModifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(tint).clickable(onClick = onOpen)
     Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(
-                JournalRowFormatter.cellText(dataset, row, JournalColumn.BudgetItem),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                JournalRowFormatter.cellText(dataset, row, JournalColumn.Amount),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            val comment = JournalRowFormatter.cellText(dataset, row, JournalColumn.Comment)
+            dataset.operationType(row.operation.typeId)?.name?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    JournalRowFormatter.cellText(dataset, row, JournalColumn.BudgetItem),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    JournalRowFormatter.cellText(dataset, row, JournalColumn.Amount),
+                    modifier = Modifier.padding(start = 8.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            val comment = if (dataset.operationType(row.operation.typeId)?.kind == kalita.core.OperationKind.Transfer) {
+                listOf(dataset.account(row.operation.accountFrom)?.name ?: "—", dataset.account(row.operation.accountTo)?.name ?: "—").joinToString(" — ")
+            } else JournalRowFormatter.cellText(dataset, row, JournalColumn.Comment)
             if (comment.isNotEmpty()) {
                 Text(comment, style = MaterialTheme.typography.bodySmall)
             }
@@ -1039,7 +1126,7 @@ private fun JournalRowItem(
         if (!readOnly) {
             var menuExpanded by remember { mutableStateOf(false) }
             Box {
-                IconButton(onClick = { menuExpanded = true }) { Text("⋮") }
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.padding(4.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))) { Icon(painterResource(R.drawable.material_more_vert), contentDescription = "Действия с операцией") }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     if (deleted) {
                         DropdownMenuItem(
@@ -1047,6 +1134,7 @@ private fun JournalRowItem(
                             onClick = { menuExpanded = false; onRestore() },
                         )
                     } else {
+                        DropdownMenuItem(text = { Text(Strings.EDIT) }, onClick = { menuExpanded = false; onEdit() })
                         DropdownMenuItem(
                             text = { Text(Strings.COPY) },
                             onClick = { menuExpanded = false; onCopy() },

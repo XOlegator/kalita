@@ -53,6 +53,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -75,6 +76,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kalita.agent.api.RECEIPT_STATUS_PENDING
@@ -801,7 +804,7 @@ private fun JournalScreen(
                 // round trip through a form the user couldn't save anyway).
                 if (!readOnly) {
                     FilledTonalButton(onClick = onCaptureReceipt) { Icon(painterResource(R.drawable.material_photo_camera), contentDescription = null); Text(" Чек") }
-                    IconButton(onClick = onAddOperation) { Icon(painterResource(R.drawable.material_add), contentDescription = Strings.ADD) }
+                    IconButton(onClick = onAddOperation) { Icon(painterResource(R.drawable.material_add_circle), contentDescription = Strings.ADD) }
                 }
                 // Остатки/Справочники/Экспорт — FR-A5/FR-A6/FR-A1's read-only screens, so unlike
                 // Добавить they stay available in read-only mode too. Collapsed into an overflow
@@ -809,12 +812,17 @@ private fun JournalScreen(
                 // overflowed on a phone-width screen — the excess was pushed off-screen and clipped
                 // by the parent's fillMaxWidth, leaving just a sliver of the last button's filled
                 // background visible at the right edge (reported as "a vertical blue stripe").
-                IconButton(onClick = { filtersOpen = !filtersOpen }) { Icon(painterResource(R.drawable.material_settings), contentDescription = "Фильтры") }
+                IconButton(onClick = { filtersOpen = !filtersOpen }) { Icon(painterResource(R.drawable.material_filter_list), contentDescription = "Фильтры") }
                 var menuExpanded by remember { mutableStateOf(false) }
                 Box {
-                    IconButton(onClick = { menuExpanded = true }) { Icon(painterResource(R.drawable.material_menu), contentDescription = "Меню") }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(text = { Text(if (showSummary) "Скрыть итоги за период" else "Показать итоги за период") }, onClick = { showSummary = !showSummary; menuExpanded = false })
+                    IconButton(onClick = { menuExpanded = true }) { Icon(painterResource(R.drawable.material_menu_open), contentDescription = "Меню") }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, shape = RoundedCornerShape(16.dp), containerColor = if (darkJournal) Color(0xFF353A41) else MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        DropdownMenuItem(
+                            text = { Text("Итоги за период") },
+                            trailingIcon = { Switch(checked = showSummary, onCheckedChange = null) },
+                            modifier = Modifier.semantics { stateDescription = if (showSummary) "Включено" else "Выключено" },
+                            onClick = { showSummary = !showSummary; menuExpanded = false },
+                        )
                         DropdownMenuItem(
                             text = { Text("Входящие") },
                             onClick = { menuExpanded = false; onOpenInbox() },
@@ -1127,22 +1135,18 @@ private fun JournalRowItem(
             var menuExpanded by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.padding(4.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))) { Icon(painterResource(R.drawable.material_more_vert), contentDescription = "Действия с операцией") }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, shape = RoundedCornerShape(16.dp), containerColor = if (isSystemInDarkTheme()) Color(0xFF3A4048) else MaterialTheme.colorScheme.surfaceContainerHigh) {
                     if (deleted) {
                         DropdownMenuItem(
                             text = { Text(Strings.RESTORE) },
                             onClick = { menuExpanded = false; onRestore() },
                         )
                     } else {
-                        DropdownMenuItem(text = { Text(Strings.EDIT) }, onClick = { menuExpanded = false; onEdit() })
-                        DropdownMenuItem(
-                            text = { Text(Strings.COPY) },
-                            onClick = { menuExpanded = false; onCopy() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(Strings.DELETE) },
-                            onClick = { menuExpanded = false; onDelete() },
-                        )
+                        Column(modifier = Modifier.padding(horizontal = 8.dp)) {
+                            IconButton(onClick = { menuExpanded = false; onEdit() }) { Icon(painterResource(R.drawable.material_edit_document), contentDescription = Strings.EDIT) }
+                            IconButton(onClick = { menuExpanded = false; onCopy() }) { Icon(painterResource(R.drawable.material_stack), contentDescription = Strings.COPY) }
+                            IconButton(onClick = { menuExpanded = false; onDelete() }) { Icon(painterResource(R.drawable.material_delete_forever), contentDescription = Strings.DELETE, tint = MaterialTheme.colorScheme.error) }
+                        }
                     }
                 }
             }

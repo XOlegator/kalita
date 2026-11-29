@@ -21,9 +21,11 @@ import androidx.compose.ui.text.style.TextAlign
 import kalita.presentation.Formatter
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import kalita.core.DateCondition
 import kalita.core.Dataset
 import kalita.core.JournalRow
@@ -82,14 +84,14 @@ internal fun PeriodSummaryPanel(dataset: Dataset, state: JournalState) {
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp)).padding(12.dp),
     ) {
-        Text("Итоги за выбранный период", style = MaterialTheme.typography.titleSmall)
+        Text("Итоги за выбранный период", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         Text("$currency · курс и остаток на конец периода", style = MaterialTheme.typography.labelSmall)
         if (lines.isEmpty()) {
             Text("Нет движений за период", modifier = Modifier.padding(top = 8.dp))
         } else {
             val horizontalScroll = rememberScrollState()
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                SummaryRow("Счёт", "Приход", "Расход", "Остаток", horizontalScroll, header = true)
+                SummaryRow("Счёт", "Приход", "Расход", "Остаток", horizontalScroll, header = true, columnHeader = true)
                 Column(Modifier.heightIn(max = 100.dp).verticalScroll(rememberScrollState())) {
                     lines.forEach { line ->
                         val name = dataset.account(line.accountId)?.name ?: "id:${line.accountId}"
@@ -125,7 +127,8 @@ internal fun PeriodSummaryPanel(dataset: Dataset, state: JournalState) {
 }
 
 @Composable
-private fun SummaryRow(name: String, received: String, spent: String, closing: String, scroll: ScrollState, header: Boolean = false) {
+private fun SummaryRow(name: String, received: String, spent: String, closing: String, scroll: ScrollState, header: Boolean = false, columnHeader: Boolean = false) {
+    val dark = isSystemInDarkTheme()
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(
             name,
@@ -135,11 +138,16 @@ private fun SummaryRow(name: String, received: String, spent: String, closing: S
             maxLines = 2,
         )
         Row(Modifier.horizontalScroll(scroll)) {
-            listOf(received, spent, closing).forEach { value ->
+            listOf(received, spent, closing).forEachIndexed { index, value ->
                 Text(
                     value,
                     modifier = Modifier.width(120.dp).padding(end = 8.dp),
                     style = MaterialTheme.typography.bodySmall,
+                    color = when {
+                        columnHeader && index == 0 -> if (dark) Color(0xFF9ADB9A) else Color(0xFF246B29)
+                        columnHeader && index == 1 -> if (dark) Color(0xFFFFB4AB) else Color(0xFFB3261E)
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
                     textAlign = TextAlign.End,
                     maxLines = 1,

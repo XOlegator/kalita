@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/XOlegator/kalita/compare/v0.19.0...v0.20.0) (2026-11-29)
+
+
+### Features
+
+* **android:** redesign journal and add period totals ([#170](https://github.com/XOlegator/kalita/issues/170)) ([78a853e](https://github.com/XOlegator/kalita/commit/78a853e6304536c097be4bd0fa4fac75fc93a58b))
+
 ## [0.19.0](https://github.com/XOlegator/kalita/compare/v0.18.0...v0.19.0) (2026-11-29)
 
 

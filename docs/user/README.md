@@ -67,6 +67,9 @@ show period totals for accounts with matching movements, including the closing b
 at the end of the period. Amounts are converted using the period-end exchange rate;
 a dash indicates incomplete data. Scroll the totals table sideways to see every column.
 Scrolling past the selected period reveals older operations without changing the totals.
+Day headings stay visible while their operations scroll and are replaced by the next day.
+The journal and period totals show whole amounts rounded away from zero; the operation
+details retain the exact amount. Each operation also shows its currency below the amount.
 
 ## Главное окно
 

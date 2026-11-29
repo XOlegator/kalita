@@ -25,6 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +80,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kalita.agent.api.RECEIPT_STATUS_PENDING
 import kalita.core.Dataset
@@ -725,6 +727,7 @@ private fun OpenPrompt(onOpen: () -> Unit, error: String? = null) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun JournalScreen(
     dataset: Dataset,
@@ -935,7 +938,7 @@ private fun JournalScreen(
         val groups = remember(visibleRows) { groupByDay(visibleRows) }
         LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
             groups.forEach { group ->
-                item(key = "header-${group.date}") { DayHeader(group) }
+                stickyHeader(key = "header-${group.date}") { DayHeader(group, journalBackground) }
                 items(group.rows, key = { it.operation.id }) { row ->
                     JournalRowItem(
                         dataset = dataset,
@@ -1071,9 +1074,9 @@ private fun <T> MultiSelectFilterChip(
 }
 
 @Composable
-private fun DayHeader(group: JournalDayGroup) {
+private fun DayHeader(group: JournalDayGroup, background: Color) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().background(background).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
@@ -1081,7 +1084,7 @@ private fun DayHeader(group: JournalDayGroup) {
             style = MaterialTheme.typography.labelLarge,
         )
         Text(
-            group.total?.let(Formatter::amount) ?: "—",
+            group.total?.let(::journalAmount) ?: "—",
             style = MaterialTheme.typography.labelLarge,
         )
     }
@@ -1102,13 +1105,22 @@ private fun JournalRowItem(
     onRestore: () -> Unit,
 ) {
     val deleted = row.operation.deleted
-    val tint = when (dataset.operationType(row.operation.typeId)?.kind) {
+    val kind = dataset.operationType(row.operation.typeId)?.kind
+    val dark = isSystemInDarkTheme()
+    val tint = when (kind) {
         kalita.core.OperationKind.Income -> if (isSystemInDarkTheme()) Color(0xFF264526) else Color(0xFFD6F5D6)
         kalita.core.OperationKind.Transfer -> if (isSystemInDarkTheme()) Color(0xFF3E3052) else Color(0xFFE6DCFA)
         kalita.core.OperationKind.Expense -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.32f)
         null -> Color.Transparent
     }
-    val rowModifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(tint).clickable(onClick = onOpen)
+    val marker = when (kind) {
+        kalita.core.OperationKind.Income -> if (dark) Color(0xFF9ADB9A) else Color(0xFF246B29)
+        kalita.core.OperationKind.Expense -> if (dark) Color(0xFFFFB4AB) else Color(0xFFB3261E)
+        kalita.core.OperationKind.Transfer -> if (dark) Color(0xFFD4B8FF) else Color(0xFF69459B)
+        null -> MaterialTheme.colorScheme.outline
+    }
+    val rowModifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(12.dp)).background(tint)
+        .drawBehind { drawRect(marker, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }.clickable(onClick = onOpen)
     Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp)) {
             dataset.operationType(row.operation.typeId)?.name?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
@@ -1117,12 +1129,12 @@ private fun JournalRowItem(
                     JournalRowFormatter.cellText(dataset, row, JournalColumn.BudgetItem),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
                 )
-                Text(
-                    JournalRowFormatter.cellText(dataset, row, JournalColumn.Amount),
-                    modifier = Modifier.padding(start = 8.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                Column(modifier = Modifier.padding(start = 8.dp), horizontalAlignment = Alignment.End) {
+                    Text(row.values.signedAmount?.let(::journalAmount) ?: "—", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
+                    Text(dataset.currency(row.operation.currencyId)?.name ?: "—", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End)
+                }
             }
             val comment = if (dataset.operationType(row.operation.typeId)?.kind == kalita.core.OperationKind.Transfer) {
                 listOf(dataset.account(row.operation.accountFrom)?.name ?: "—", dataset.account(row.operation.accountTo)?.name ?: "—").joinToString(" — ")

@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import kalita.presentation.Formatter
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -97,9 +96,9 @@ internal fun PeriodSummaryPanel(dataset: Dataset, state: JournalState) {
                         val name = dataset.account(line.accountId)?.name ?: "id:${line.accountId}"
                         SummaryRow(
                             name,
-                            if (line.incomplete) "—" else Formatter.amount(line.received),
-                            if (line.incomplete) "—" else Formatter.amount(line.spent),
-                            if (line.incomplete) "—" else Formatter.amount(line.closing),
+                            if (line.incomplete) "—" else journalAmount(line.received),
+                            if (line.incomplete) "—" else journalAmount(line.spent),
+                            if (line.incomplete) "—" else journalAmount(line.closing),
                             horizontalScroll,
                         )
                     }
@@ -110,9 +109,9 @@ internal fun PeriodSummaryPanel(dataset: Dataset, state: JournalState) {
                 val closing = lines.fold(BigDecimal.ZERO) { total, line -> total + line.closing }
                 SummaryRow(
                     "Все счета",
-                    if (incomplete) "—" else Formatter.amount(received),
-                    if (incomplete) "—" else Formatter.amount(spent),
-                    if (incomplete) "—" else Formatter.amount(closing),
+                    if (incomplete) "—" else journalAmount(received),
+                    if (incomplete) "—" else journalAmount(spent),
+                    if (incomplete) "—" else journalAmount(closing),
                     horizontalScroll,
                     header = true,
                 )

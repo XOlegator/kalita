@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/XOlegator/kalita/compare/v0.18.0...v0.19.0) (2026-11-29)
+
+
+### Features
+
+* run the duplicate control over agent drafts in the inbox ([#168](https://github.com/XOlegator/kalita/issues/168)) ([7674fbe](https://github.com/XOlegator/kalita/commit/7674fbe5bf65431a5ae70e3ab9a97d8bdb8853ff))
+
 ## [0.18.0](https://github.com/XOlegator/kalita/compare/v0.17.1...v0.18.0) (2026-11-28)
 
 

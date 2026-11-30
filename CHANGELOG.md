@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/XOlegator/kalita/compare/v0.20.0...v0.20.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **agent:** improve receipt review and duplicate handling ([#172](https://github.com/XOlegator/kalita/issues/172)) ([a409cbf](https://github.com/XOlegator/kalita/commit/a409cbff2a5274748039421010a68724206be8dd))
+
 ## [0.20.0](https://github.com/XOlegator/kalita/compare/v0.19.0...v0.20.0) (2026-11-29)
 
 

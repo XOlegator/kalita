@@ -4,9 +4,11 @@
 package kalita.app.cli
 
 import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.PrintMessage
 import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.options.default
+import com.github.ajalt.clikt.parameters.options.eagerOption
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
@@ -54,11 +56,26 @@ import kotlinx.serialization.json.put
 private const val DEVICE = "agent:cli"
 
 internal class RootCommand(private val err: PrintStream) : CliktCommand(name = "kalita") {
+    init {
+        // `kalita --version`: the number alone on its own line, nothing else — what a person, a
+        // script or an agent that only wants to know what is installed compares. (The installed
+        // `kalita` is the GUI launcher too, and used to open a second window for this.) Eager, so
+        // that it runs before Clikt notices no subcommand was given — [run] is never reached then.
+        eagerOption("-V", "--version", help = "Show the version and exit") { throw PrintMessage(KalitaVersion.current()) }
+    }
+
     override fun run() {
         if (currentContext.invokedSubcommand == null) {
             err.println(getFormattedHelp())
             throw ProgramResult(2)
         }
+    }
+}
+
+/** `kalita version`: the same number as `--version`, for the person who types it as a command. */
+internal class VersionCommand(private val out: PrintStream) : CliktCommand(name = "version") {
+    override fun run() {
+        out.println(KalitaVersion.current())
     }
 }
 

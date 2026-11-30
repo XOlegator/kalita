@@ -27,6 +27,9 @@ named agent connection set up first (`kalita agent add --db <path> --name ... --
 desktop app's «Агенты» settings dialog) so the write mode and limits are not re-typed into every
 client's config — see dev_plan.md §12.14/§12.15.
 
+`kalita --version` prints the installed version — the number alone, nothing is started — to confirm
+the CLI is on `PATH` before a client is configured.
+
 ## Using agents alongside the desktop app
 
 You can leave a local MCP connection running and open the same database in Kalita in either

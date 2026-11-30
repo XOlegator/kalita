@@ -163,26 +163,28 @@ class AndroidAppControllerReceiptTest {
     }
 
     @Test
-    fun `group matches cover the receipt total and truncation is flagged`(@TempDir tempDir: Path) {
+    fun `group matches cover the receipt total, whole documents only`(@TempDir tempDir: Path) {
         val controller = open(tempDir)
         val imported = proposalFile(tempDir, controller).inputStream().use { controller.importReceipt(it) }!!
         val dataset = (controller.state.value as AndroidAppState.Ready).dataset
         val model = ReceiptReviewModel(imported, dataset).also { it.mergeByItem = false }
         val draft = model.drafts().first()
-        val operations = (1L..21L).map { id ->
-            kalita.core.Operation(id, draft.date, BigDecimal(if (id == 1L) "20" else "40"), draft.currencyId, draft.budgetItemId, draft.typeId, accountFrom = draft.accountFrom)
-        } + kalita.core.Operation(22, draft.date, BigDecimal("20"), draft.currencyId, draft.budgetItemId, draft.typeId, accountFrom = draft.accountFrom)
-        val searchDataset = kalita.core.Dataset(operations = operations)
+        fun row(id: Long, amount: String, source: String = "Магазин") = kalita.core.Operation(
+            id, draft.date, BigDecimal(amount), draft.currencyId, draft.budgetItemId, draft.typeId, accountFrom = draft.accountFrom, comment = "$source: позиция $id",
+        )
         val candidates = model.duplicateCandidates()
+        // The same receipt entered earlier as four lines of one document: no line of it equals a
+        // new line, together they are the receipt's total (300).
+        val searchDataset = kalita.core.Dataset(operations = listOf(row(1, "20"), row(2, "40"), row(3, "40"), row(4, "200")))
         val report = kalita.core.DuplicateControl.check(searchDataset, candidates, DuplicateSource.RECEIPT, sumTotal = true)
-        // The lines meet their own day-groups (20+40+40=100, 40×5=200) and the total (300) is one
-        // 20 plus seven 40s.
-        report.clean shouldBe false
-        report.findings.any { it.candidates == listOf(0, 1) && it.rows.size == 8 } shouldBe true
-        report.truncated shouldBe true
+        report.findings.any { it.candidates == listOf(0, 1) && it.rows.size == 4 } shouldBe true
+        report.truncated shouldBe false
         val text = kalita.presentation.DuplicateTexts.report(searchDataset, candidates, report)
         text.contains("#1") shouldBe true
         text.contains("счета отличаются") shouldBe false
+        // Parts of another receipt never add up to a line or to the total of the new one.
+        val other = kalita.core.Dataset(operations = listOf(row(11, "20", "Другой магазин"), row(12, "80", "Другой магазин"), row(13, "250", "Другой магазин")))
+        kalita.core.DuplicateControl.check(other, candidates, DuplicateSource.RECEIPT, sumTotal = true).clean shouldBe true
         kalita.core.DuplicateControl.check(kalita.core.Dataset(), candidates, DuplicateSource.RECEIPT, sumTotal = true).clean shouldBe true
         controller.closeDatabase()
     }

@@ -331,7 +331,7 @@ private fun registerReadTools(server: Server, session: AgentSession) {
 
     server.addTool(
         name = "list_inbox",
-        description = "Pending drafts awaiting a human's confirmation. An entry's `possibleDuplicates` lists journal rows that may already be the same purchase — show them to the person before it is confirmed.",
+        description = "Pending drafts awaiting a human's confirmation. An entry's `possibleDuplicates` lists journal rows that may already be the same purchase — show them to the person before it is confirmed; with `wholeReceipt: true` those rows are the whole receipt the draft belongs to (all drafts of one `clientRequestId` added up), not the line itself.",
         inputSchema = ToolSchema(),
         toolAnnotations = ToolAnnotations(readOnlyHint = true),
     ) { _ ->
@@ -634,8 +634,11 @@ private fun registerReceiptReadTools(server: Server, session: AgentSession) {
     server.addTool(
         name = "get_receipt_hints",
         description = "What earlier receipts taught: for each receipt line text, the budget item the person " +
-            "finally chose for the same or a similar line (with evidence count and confidence). Call it BEFORE " +
-            "propose_receipt and prefer a high-confidence hint over a fresh guess.",
+            "finally chose for the same or a similar line, or else what the dictionaries suggest — with evidence " +
+            "count, confidence and basis. Call it BEFORE propose_receipt and prefer a hint backed by the person's " +
+            "own choices (basis exact, similar, rule, journal) over a fresh guess; basis dictionary is a match by " +
+            "name, not by habit — below confidence 0.7 it is a starting point to check against the journal or with " +
+            "the person.",
         inputSchema = ToolSchema(
             properties = buildJsonObject {
                 put("texts", arraySchema("string"))

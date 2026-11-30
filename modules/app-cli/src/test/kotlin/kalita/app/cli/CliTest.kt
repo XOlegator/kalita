@@ -327,6 +327,35 @@ class CliTest {
     }
 
     @Test
+    fun `--version, -V and version print the version number alone`() {
+        // Every shipped `kalita` is a jpackage image, which passes its --app-version as this property.
+        withAppVersion("0.20.0") {
+            for (args in listOf(listOf("--version"), listOf("-V"), listOf("version"))) {
+                val r = cli(*args.toTypedArray())
+                r.code shouldBe 0
+                r.out.trim() shouldBe "0.20.0"
+                r.err shouldBe ""
+            }
+        }
+        cli("--help").out shouldContain "--version"
+    }
+
+    @Test
+    fun `without a launcher version the CLI says dev, as the desktop's About does`() {
+        withAppVersion(null) { cli("--version").out.trim() shouldBe "dev" }
+    }
+
+    private fun withAppVersion(version: String?, block: () -> Unit) {
+        val previous = System.getProperty("jpackage.app-version")
+        try {
+            if (version == null) System.clearProperty("jpackage.app-version") else System.setProperty("jpackage.app-version", version)
+            block()
+        } finally {
+            if (previous == null) System.clearProperty("jpackage.app-version") else System.setProperty("jpackage.app-version", previous)
+        }
+    }
+
+    @Test
     fun `no arguments also prints real usage text`() {
         val r = cli()
         r.out shouldContain "Usage: kalita"

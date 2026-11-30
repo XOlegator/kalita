@@ -33,21 +33,90 @@ class DuplicateSearchTest {
         result.truncated.shouldBeFalse()
     }
 
+    /** A journal row with a «источник: позиция» comment — a line of a receipt or of another entered document. */
+    private fun line(id: Long, amount: String, source: String, day: LocalDate = date, accountFrom: Long? = 3, accountTo: Long? = 4) =
+        op(id, amount, day).copy(comment = "$source: позиция", accountFrom = accountFrom, accountTo = accountTo)
+
     @Test
-    fun `groups of any size sum within one day and report the difference`() {
-        val a = op(1, "20")
-        val b = op(2, "30").copy(accountFrom = 7)
-        val c = op(3, "50.00").copy(accountTo = 8)
+    fun `a document of any size sums up and reports the difference and both account differences`() {
+        // One receipt: same day, accounts and source («Магазин: позиции», case and blanks ignored).
+        val a = op(1, "20").copy(comment = "Магазин: хлеб", accountFrom = 7, accountTo = 8)
+        val b = op(2, "30").copy(comment = "Магазин : молоко", accountFrom = 7, accountTo = 8)
+        val c = op(3, "50.00").copy(comment = "магазин: сыр", accountFrom = 7, accountTo = 8)
+        // Another receipt the next day, its lines without any source.
         val d = op(4, "0.01", date.plusDays(1))
         val e = op(5, "99.99", date.plusDays(1))
         val result = DuplicateSearch.find(draft, listOf(a, b, c, d, e))
         val three = result.matches.first { it.operations.size == 3 }
         three.operations.map { it.operation.id } shouldBe listOf(1L, 2L, 3L)
         three.amountDifference shouldBe BigDecimal.ZERO
+        three.operations.forEach {
+            it.accountFromMismatch.shouldBeTrue()
+            it.accountToMismatch.shouldBeTrue()
+        }
         val pair = result.matches.first { it.operations.size == 2 }
         pair.operations.map { it.operation.id } shouldBe listOf(4L, 5L)
         pair.amountDifference shouldBe BigDecimal.ZERO
         result.matches shouldHaveSize 2
+        result.truncated.shouldBeFalse()
+    }
+
+    @Test
+    fun `a document shares one day accounts type and source`() {
+        fun matches(other: Operation) = DuplicateSearch.find(draft, listOf(line(1, "40", "Maxi"), other)).matches
+
+        matches(line(2, "60", "Maxi")) shouldHaveSize 1
+        // Another receipt of the same day and account is another document.
+        matches(line(2, "60", "Idea Market doo")).shouldBeEmpty()
+        // A line without a source is not known to belong to the one with it.
+        matches(op(2, "60").copy(comment = "сыр")).shouldBeEmpty()
+        matches(op(2, "60")).shouldBeEmpty()
+        matches(line(2, "60", "Maxi", accountFrom = 9)).shouldBeEmpty()
+        matches(line(2, "60", "Maxi", accountTo = 8)).shouldBeEmpty()
+        matches(line(2, "60", "Maxi", day = date.minusDays(1))).shouldBeEmpty()
+        // Lines without any source are one document with each other.
+        DuplicateSearch.find(draft, listOf(op(1, "40"), op(2, "60"), op(3, "60").copy(accountFrom = 9))).matches shouldHaveSize 1
+    }
+
+    @Test
+    fun `two receipts of one shop are two documents, and lines entered at different times are still one`() {
+        // The same shop twice on one day, some time apart (another receipt's line in between):
+        // each receipt was entered in one go, so its lines have neighbouring IDs.
+        val twice = listOf(line(1, "40", "Maxi"), line(2, "60", "Maxi"), line(5, "10", "Idea"), line(8, "40", "Maxi"), line(9, "60", "Maxi"))
+        val separate = DuplicateSearch.find(draft, twice)
+        separate.matches.map { match -> match.operations.map { it.operation.id } }.toSet() shouldBe setOf(listOf(1L, 2L), listOf(8L, 9L))
+        // Drafts of one receipt confirmed one by one, interleaved with another receipt's: no neighbours.
+        val interleaved = listOf(line(1, "40", "Lidl"), line(2, "10", "Idea"), line(3, "60", "Lidl"), line(4, "90", "Idea"))
+        val together = DuplicateSearch.find(draft, interleaved)
+        together.matches.map { match -> match.operations.map { it.operation.id } } shouldBe listOf(listOf(1L, 3L), listOf(2L, 4L))
+    }
+
+    @Test
+    fun `an edited row is not a duplicate of the rest of its own receipt`() {
+        // 20 + 30 = 50: editing the 50 of this receipt must not find its own first two lines.
+        val receipt = listOf(line(1, "20", "Maxi"), line(2, "30", "Maxi"), line(3, "50", "Maxi"))
+        DuplicateSearch.find(draft.copy(amount = BigDecimal("50")), receipt, editingId = 3).matches.shouldBeEmpty()
+        // The same rows seen by a new draft are a receipt of 100, not a duplicate of a line.
+        DuplicateSearch.find(draft, receipt).matches.single().operations shouldHaveSize 3
+        // And another receipt's lines still add up for the edit.
+        val both = receipt + line(4, "20", "Idea") + line(5, "30", "Idea")
+        DuplicateSearch.find(draft.copy(amount = BigDecimal("50")), both, editingId = 3)
+            .matches.single().operations.map { it.operation.id } shouldBe listOf(4L, 5L)
+    }
+
+    @Test
+    fun `a document is compared whole and never recombined`() {
+        // Regression: a receipt's lines used to be tried in every combination, so a new receipt's
+        // line equal to a few lines of another receipt was reported as a duplicate.
+        val receipt = listOf(line(1, "20", "Микромаркет"), line(2, "30", "Микромаркет"), line(3, "150", "Микромаркет"))
+        val part = DuplicateSearch.find(draft.copy(amount = BigDecimal("50")), receipt, amountTolerance = BigDecimal("5"))
+        part.matches.shouldBeEmpty()
+        // The same three lines without a source are still one document, not three.
+        val anonymous = receipt.map { it.copy(comment = null) }
+        DuplicateSearch.find(draft.copy(amount = BigDecimal("50")), anonymous, amountTolerance = BigDecimal("5")).matches.shouldBeEmpty()
+        // The whole receipt does meet its own total.
+        val whole = DuplicateSearch.find(draft.copy(amount = BigDecimal("200")), receipt)
+        whole.matches.single().operations.map { it.operation.id } shouldBe listOf(1L, 2L, 3L)
     }
 
     @Test
@@ -58,8 +127,9 @@ class DuplicateSearchTest {
     }
 
     @Test
-    fun `amount tolerance widens singles and groups`() {
-        val result = DuplicateSearch.find(draft, listOf(op(1, "99.50"), op(2, "40"), op(3, "59.50")), amountTolerance = BigDecimal("1"))
+    fun `amount tolerance widens singles and documents`() {
+        // A bank line off by half a unit, and a receipt whose lines add up to the same half-unit miss.
+        val result = DuplicateSearch.find(draft, listOf(op(1, "99.50").copy(comment = "с карты"), op(2, "40"), op(3, "59.50")), amountTolerance = BigDecimal("1"))
         result.matches shouldHaveSize 2
         // Best first: the nearer single, then the group; both half a unit off.
         result.matches[0].operations.map { it.operation.id } shouldBe listOf(1L)
@@ -114,17 +184,21 @@ class DuplicateSearchTest {
     }
 
     @Test
-    fun `search is bounded and reports what it could not look at`() {
-        val small = (1L..30L).map { op(it, "1") }
-        // More rows of one day than candidatesPerDay allows: some rows were left out, singles still work.
-        val candidateTruncated = DuplicateSearch.find(draft, small + op(31), limits = DuplicateLimits(candidatesPerDay = 5, maxVisitsPerDay = 10_000))
-        candidateTruncated.truncated.shouldBeTrue()
-        candidateTruncated.matches.map { it.operations.size } shouldBe listOf(1)
-        // Enough rows that could pair up to the target exhausts the visit budget.
-        val pairs = (1L..12L).map { op(it, "40") } + (13L..24L).map { op(it, "60") }
-        val visitsTruncated = DuplicateSearch.find(draft, pairs, limits = DuplicateLimits(candidatesPerDay = 24, maxVisitsPerDay = 10, maxMatches = 5))
-        visitsTruncated.truncated.shouldBeTrue()
-        DuplicateSearch.find(draft, pairs, limits = DuplicateLimits(candidatesPerDay = 24, maxVisitsPerDay = 10_000, maxMatches = 200)).truncated.shouldBeFalse()
+    fun `more matches than the limit are reported as truncated`() {
+        // Four receipts, each 40 + 60, in whatever order they come.
+        val documents = (1L..4L).flatMap { n -> listOf(line(n * 2 - 1, "40", "Магазин $n"), line(n * 2, "60", "Магазин $n")) }
+        val full = DuplicateSearch.find(draft, documents.shuffled())
+        full.matches shouldHaveSize 4
+        full.truncated.shouldBeFalse()
+        // A long day is no work at all any more: every row is looked at, however many there are.
+        val longDay = (1L..60L).map { op(it, "2").copy(comment = "Магазин: позиция $it") }
+        val itsTotal = DuplicateSearch.find(draft.copy(amount = BigDecimal("120")), longDay)
+        itsTotal.truncated.shouldBeFalse()
+        itsTotal.matches.single().operations shouldHaveSize 60
+        val cut = DuplicateSearch.find(draft, documents, limits = DuplicateLimits(maxMatches = 2))
+        cut.truncated.shouldBeTrue()
+        cut.matches shouldHaveSize 2
+        assertThrows<IllegalArgumentException> { DuplicateLimits(maxMatches = 0) }
     }
 
     @Test

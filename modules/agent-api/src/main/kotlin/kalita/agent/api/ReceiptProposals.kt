@@ -378,7 +378,12 @@ data class ReceiptHint(
     val evidence: Int,
     /** Share of the evidence (corrections weigh double) that points at [budgetItemId], 0…1. */
     val confidence: Double,
-    /** `exact` (same normalized text), `similar` (shared words) or `none`. */
+    /**
+     * What backs the suggestion: `exact` (the person chose for the same normalized text), `similar`
+     * (for a line sharing words), `rule` (their own rule), `journal` (the item their earlier
+     * operations file this product under), `dictionary` (a name match — their own entry or the
+     * built-in vocabulary) or `none`.
+     */
     val basis: String,
     /** The item the agent proposed earlier and the person changed away from, if that happened for this text. */
     val oftenCorrectedFrom: String?,

@@ -62,7 +62,7 @@ object ToolCatalog {
         ),
         ToolDescriptor(
             "list_inbox",
-            "Pending drafts awaiting a human's confirmation. An entry's `possibleDuplicates` lists journal rows that may already be the same purchase — show them to the person before it is confirmed.",
+            "Pending drafts awaiting a human's confirmation. An entry's `possibleDuplicates` lists journal rows that may already be the same purchase — show them to the person before it is confirmed; with `wholeReceipt: true` those rows are the whole receipt the draft belongs to (all drafts of one `clientRequestId` added up), not the line itself.",
             "read",
             emptyList(),
         ),
@@ -110,7 +110,7 @@ object ToolCatalog {
         ),
         ToolDescriptor(
             "get_receipt_hints",
-            "Budget items the person chose for the same or similar receipt lines before (the learning layer).",
+            "Budget items for each receipt line: the person's own earlier choices first (same or similar lines, their rules, the item their journal files this product under — with evidence and confidence), else a dictionary match by name.",
             "read",
             listOf("texts", "merchant (optional)"),
         ),

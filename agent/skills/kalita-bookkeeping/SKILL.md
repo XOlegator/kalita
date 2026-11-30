@@ -55,7 +55,10 @@ clients: the server already refreshes its own snapshot before every call, so thi
      review and `approve_inbox`/`reject_inbox` later in the desktop app, or via `kalita inbox
      approve|reject` — you are not blocked waiting for that, but say so. `list_inbox` flags every
      draft that already looks like an operation in the journal (`possibleDuplicates`); pass that on
-     to the human, and check it before an `approve_inbox` of your own.
+     to the human, and check it before an `approve_inbox` of your own. A flag with `wholeReceipt:
+     true` is about the receipt, not the line: the drafts of one `clientRequestId` added up meet
+     journal rows that are that whole receipt already — say so, and expect the human to reject the
+     drafts rather than confirm them one by one.
    - On a `write`-mode connection, it goes straight into the database (subject to the elicitation
      confirmation in step 3, when the client supports it).
    - `read-only` connections cannot call `add_operations` at all — only the read tools.
@@ -107,8 +110,13 @@ yourself with `add_operations`. Send the receipt to the person's review window i
 2. `get_context` / `resolve` — the paying account, currency and a budget item for each line (never
    create items; use the closest existing one).
 3. `get_receipt_hints` with the line texts and the merchant. It returns what the person chose for
-   the same or similar lines before. With `confidence` ≥ 0.6 prefer the hint over your own guess;
-   `oftenCorrectedFrom` names the item you (or a previous agent) kept choosing wrongly — avoid it.
+   the same or similar lines before — and, failing that, what the dictionaries suggest; `basis`
+   says which: `exact`/`similar` (their earlier lines), `rule`, `journal` (the item their earlier
+   operations file this product under) or `dictionary` (a match by name — their own entry or the
+   built-in vocabulary). Prefer a hint backed by their choices over your own guess. A `dictionary`
+   hint below `confidence` 0.7 is a starting point, not evidence — check it against
+   `list_operations` or ask. `oftenCorrectedFrom` names the item you (or a previous agent) kept
+   choosing wrongly — avoid it.
 4. `propose_receipt` (CLI: `kalita receipt propose --file receipt.json --request-id … --json`) with
    `merchant`, `date`, `currencyId`, `accountFromId`, `total` (the printed total, so the window can
    show whether the lines add up), `imagePath` (if you know the file's path) and `lines`

@@ -23,8 +23,44 @@ import kotlin.system.exitProcess
  * up a file-open dialog, which is what plainly ignoring unknown args used to do here.
  */
 private val CLI_SUBCOMMANDS = setOf(
-    "context", "resolve", "op", "balance", "summary", "inbox", "dict", "undo", "receipt", "agent", "schema", "mcp", "xcash", "rates",
+    "context", "resolve", "op", "balance", "summary", "inbox", "dict", "undo", "receipt", "agent", "schema", "mcp", "xcash", "rates", "version",
 )
+
+/** The CLI's options that work without a subcommand. */
+private val CLI_OPTIONS = setOf("--help", "-h", "--version", "-V")
+
+/** Long options the GUI itself understands; every other one is refused (see [launchOf]). */
+private val GUI_OPTIONS = setOf("--self-test")
+
+/** What [main] does with its arguments before Qt is initialized. */
+internal sealed interface Launch {
+    /** The CLI handles them; [exitCode] is what it returned. */
+    data class Cli(val exitCode: Int) : Launch
+
+    /** An option nobody knows: refused instead of opening a window the person did not ask for. */
+    data class Refused(val message: String) : Launch
+
+    /** Start the desktop program. */
+    data object Gui : Launch
+}
+
+/**
+ * The decision [main] acts on, without Qt so that it can be tested: a recognized CLI subcommand or
+ * option goes to [cli] whole; a `--long` option that is neither the CLI's nor the GUI's is an
+ * error — before, `kalita --version` started a second instance of the window, which opened the
+ * last database and blocked on a warning while the shell that called it waited; anything else
+ * (no args, Qt's own single-dash flags, `--self-test`) starts the GUI.
+ */
+internal fun launchOf(args: List<String>, cli: (List<String>) -> Int): Launch {
+    val first = args.firstOrNull()
+    if (first in CLI_SUBCOMMANDS || first in CLI_OPTIONS) return Launch.Cli(cli(args))
+    val unknown = args.firstOrNull { it.startsWith("--") && it !in GUI_OPTIONS }
+        ?: return Launch.Gui
+    return Launch.Refused(
+        "Неизвестный параметр «$unknown».\n" +
+            "`kalita --help` — команды для терминала и агентов (в том числе --version); без параметров — запуск программы.",
+    )
+}
 
 /**
  * Entry point of the desktop shell (dev_plan.md §9.9, stage 3).
@@ -36,14 +72,19 @@ private val CLI_SUBCOMMANDS = setOf(
  * 3. If both of those fail or neither applies → show the open-file dialog.
  * 4. `--self-test`: open a generated fixture, verify, and exit without the event loop.
  *
- * A recognized CLI subcommand (or `--help`/`-h`) dispatches to the CLI entirely before Qt is even
+ * A recognized CLI subcommand or option dispatches to the CLI entirely before Qt is even
  * initialized — no display/QT_PLUGIN_PATH is needed to run `kalita mcp` or `kalita context --json`
- * headlessly. Anything else (typically no args, or a Qt flag like `-platform`) falls through to the
- * GUI exactly as before.
+ * headlessly. An unknown `--long` option is refused with a message (see [launchOf]). Anything else
+ * (typically no args, or a Qt flag like `-platform`) falls through to the GUI exactly as before.
  */
 fun main(args: Array<String>) {
-    if (args.firstOrNull() in CLI_SUBCOMMANDS || args.firstOrNull() in setOf("--help", "-h")) {
-        exitProcess(kalita.app.cli.run(args.toList(), System.out, System.err))
+    when (val launch = launchOf(args.toList()) { kalita.app.cli.run(it, System.out, System.err) }) {
+        is Launch.Cli -> exitProcess(launch.exitCode)
+        is Launch.Refused -> {
+            System.err.println(launch.message)
+            exitProcess(2)
+        }
+        Launch.Gui -> Unit
     }
 
     QApplication.initialize(args)

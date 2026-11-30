@@ -106,8 +106,13 @@ jobs:
 
       - name: Smoke test the CLI app-image
         run: |
-          out=$(modules/app-cli/build/jpackage/kalita/bin/kalita --help)
+          bin=modules/app-cli/build/jpackage/kalita/bin/kalita
+          out=$($bin --help)
           echo "$out" | grep -q "^Usage: kalita" || { echo "::error::kalita --help did not print usage text"; exit 1; }
+          # The number alone: jpackage's --app-version, what agents and scripts compare.
+          version=$(jq -r '."."' .release-please-manifest.json)
+          out=$($bin --version)
+          [ "$out" = "$version" ] || { echo "::error::kalita --version printed '$out', expected '$version'"; exit 1; }
 
       - name: Assemble kalita.mcpb
         # §12.16: a double-click-installable MCP Bundle for Claude Desktop — bundles the CLI

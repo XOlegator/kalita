@@ -22,6 +22,7 @@ fun main(args: Array<String>) {
  */
 fun run(args: List<String>, out: PrintStream, err: PrintStream): Int {
     val root = RootCommand(err).subcommands(
+        VersionCommand(out),
         ContextCommand(out, err),
         ResolveCommand(out, err),
         OpCommand().subcommands(

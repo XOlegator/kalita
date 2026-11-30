@@ -7,6 +7,7 @@ import kalita.core.Dataset
 import kalita.core.DuplicateCandidate
 import kalita.core.DuplicateCheckOptions
 import kalita.core.DuplicateControl
+import kalita.core.DuplicateOperation
 import kalita.core.DuplicatePlan
 import kalita.core.DuplicateReport
 import kalita.core.DuplicateSource
@@ -35,12 +36,24 @@ import java.util.UUID
 /** The `list_inbox` entry field naming the journal rows that look like the draft's purchase. */
 const val POSSIBLE_DUPLICATES = "possibleDuplicates"
 
-/** `list_inbox` (dev_plan.md §12.13, FR-AG4): pending drafts awaiting a human's confirmation. */
+/** The `list_inbox` entry field that is `true` when [POSSIBLE_DUPLICATES] matches the receipt the draft belongs to, not the line itself. */
+const val WHOLE_RECEIPT = "wholeReceipt"
+
+/**
+ * `list_inbox` (dev_plan.md §12.13, FR-AG4): pending drafts awaiting a human's confirmation.
+ *
+ * dev_plan.md §12.14 / «Контроль дублей»: a draft that looks like a purchase already in the journal
+ * is flagged, for the person — or a write-mode agent — to look at before confirming. The drafts an
+ * agent made of one receipt share a `clientRequestId`, and line by line each is only a line: the
+ * receipt as a whole is what may already sit in the journal, so their total is compared too, and a
+ * draft without a match of its own is flagged with [WHOLE_RECEIPT].
+ */
 class ListInboxTool(private val session: AgentSession) {
     fun execute(): JsonObject {
         val dataset = session.dataset
         val options = session.duplicateOptions()
         val entries = InboxStore(session.dataDirectory).readAll().filter { it.status == INBOX_STATUS_PENDING }
+        val receipts = receiptMatches(entries, dataset, options)
         return buildJsonObject {
             put(
                 "entries",
@@ -52,9 +65,11 @@ class ListInboxTool(private val session: AgentSession) {
                             put("device", e.device)
                             put("clientRequestId", e.clientRequestId)
                             put("preview", previewOf(dataset, e.draft))
-                            // dev_plan.md §12.14: a draft that looks like a purchase already in the journal
-                            // is flagged, for the person — or a write-mode agent — to look at before confirming.
                             possibleDuplicates(e.draft, dataset, options)?.let { put(POSSIBLE_DUPLICATES, it) }
+                            receipts[e.id]?.let {
+                                put(POSSIBLE_DUPLICATES, it)
+                                put(WHOLE_RECEIPT, true)
+                            }
                         }
                     },
                 ),
@@ -64,10 +79,28 @@ class ListInboxTool(private val session: AgentSession) {
 }
 
 /**
+ * The journal rows that look like the receipt the drafts of one request add up to, for every draft
+ * of that request that has no match of its own — `#id` to the rows. Only a request with two or more
+ * complete drafts is a receipt; a single draft is compared as it is.
+ */
+private fun receiptMatches(entries: List<InboxEntry>, dataset: Dataset, options: DuplicateCheckOptions): Map<String, JsonArray> {
+    val out = HashMap<String, JsonArray>()
+    for (receipt in entries.groupBy { it.clientRequestId }.values) {
+        if (receipt.size < 2) continue
+        val candidates = receipt.map { DuplicateCandidate(Strings.INBOX_DRAFT, it.draft) }
+        val report = DuplicateControl.check(dataset, candidates, DuplicateSource.INBOX, options = options, sumTotal = true)
+        val whole = report.findings.firstOrNull { it.candidates.size > 1 } ?: continue
+        val askedAbout = report.findings.filter { it.candidates.size == 1 }.flatMap { it.candidates }.toSet()
+        receipt.indices.filter { it !in askedAbout }.forEach { out[receipt[it].id] = rows(whole.rows) }
+    }
+    return out
+}
+
+/**
  * The «похожие записи» cell of one `list_inbox` entry for a shell's list: the rows of the best
- * match as `#12 05.01.2026 · 350,00` — a day's rows as `#12 + #13 05.01.2026 · 350,00`, their total,
- * and «счета отличаются» when a row sits on another account than the draft — or empty when nothing
- * looks alike.
+ * match as `#12 05.01.2026 · 350,00` — a receipt's rows as `#12 + #13 05.01.2026 · 350,00`, their
+ * total, and «счета отличаются» when a row sits on another account than the draft; «Чек целиком:»
+ * in front when it is the draft's whole receipt that matches — or empty when nothing looks alike.
  */
 fun inboxDuplicatesHint(entry: JsonObject): String {
     val rows = (entry[POSSIBLE_DUPLICATES] as? JsonArray)?.map { it.jsonObject }.orEmpty()
@@ -75,6 +108,7 @@ fun inboxDuplicatesHint(entry: JsonObject): String {
     val date = rows.first().text("date")
     val total = rows.fold(BigDecimal.ZERO) { sum, row -> sum.add(row.text("amount").toBigDecimalOrNull() ?: BigDecimal.ZERO) }
     return buildString {
+        if (entry[WHOLE_RECEIPT]?.jsonPrimitive?.booleanOrNull == true) append(Strings.INBOX_WHOLE_RECEIPT).append(": ")
         append(rows.joinToString(" + ") { "#" + it.text("id") })
         if (date.isNotEmpty()) append(" ").append(runCatching { Formatter.date(LocalDate.parse(date)) }.getOrDefault(date))
         append(" · ").append(Formatter.amount(total))
@@ -97,22 +131,23 @@ internal fun inboxDuplicateReport(draft: OperationDraft, dataset: Dataset, optio
  * The report's best match as `list_inbox` shows it — one object per row (`id`, `date`, `amount`,
  * `comment`, `accountsDiffer`); `null` when nothing looks alike.
  */
-private fun possibleDuplicates(draft: OperationDraft, dataset: Dataset, options: DuplicateCheckOptions): JsonArray? {
-    val best = inboxDuplicateReport(draft, dataset, options).findings.firstOrNull() ?: return null
-    return JsonArray(
-        best.rows.sortedBy { it.operation.id }.map { found ->
-            val op = found.operation
-            buildJsonObject {
-                put("id", op.id)
-                put("date", op.date?.toString())
-                // Money as the tools always show it: a string with two decimals.
-                put("amount", op.amount?.setScale(2, RoundingMode.HALF_UP)?.toPlainString())
-                put("comment", op.comment)
-                put("accountsDiffer", found.accountFromMismatch || found.accountToMismatch)
-            }
-        },
-    )
-}
+private fun possibleDuplicates(draft: OperationDraft, dataset: Dataset, options: DuplicateCheckOptions): JsonArray? =
+    inboxDuplicateReport(draft, dataset, options).findings.firstOrNull()?.let { rows(it.rows) }
+
+/** Matched journal rows as `list_inbox` names them, by ID. */
+private fun rows(found: List<DuplicateOperation>): JsonArray = JsonArray(
+    found.sortedBy { it.operation.id }.map { matched ->
+        val op = matched.operation
+        buildJsonObject {
+            put("id", op.id)
+            put("date", op.date?.toString())
+            // Money as the tools always show it: a string with two decimals.
+            put("amount", op.amount?.setScale(2, RoundingMode.HALF_UP)?.toPlainString())
+            put("comment", op.comment)
+            put("accountsDiffer", matched.accountFromMismatch || matched.accountToMismatch)
+        }
+    },
+)
 
 /** The database's own duplicate control settings, kept outside the `.mdb` like the base currency. */
 private fun AgentSession.duplicateOptions(): DuplicateCheckOptions = DatabaseSettings(dataDirectory).duplicateOptions()

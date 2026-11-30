@@ -22,6 +22,13 @@ internal object SerbianReceiptDictionary {
         "jogurt" to "йогурт", "puter" to "масло", "testenina" to "макароны",
         "deterdžent" to "бытовая химия", "omekšivač" to "бытовая химия",
         "izbeljivač" to "бытовая химия", "sredstvo za čišćenje" to "бытовая химия",
+        // What shop receipts name most, after the first real ones: with and without diacritics.
+        "pavlaka" to "сметана", "pavl" to "сметана", "pav" to "сметана", "maslac" to "масло", "teletina" to "говядина",
+        "pileći" to "курица", "pileci" to "курица", "pileće" to "курица", "pilece" to "курица", "pileća" to "курица", "pileca" to "курица",
+        "borovnica" to "черника", "malina" to "малина",
+        "čips" to "чипсы", "cips" to "чипсы",
+        "kroasan" to "выпечка", "kroasani" to "выпечка", "kroazan" to "выпечка", "kroazani" to "выпечка", "burek" to "выпечка",
+        "keks" to "печенье", "čokolada" to "шоколад", "čokolado" to "шоколад", "cokolada" to "шоколад",
     )
     private val words = Regex("[\\p{L}\\p{M}\\p{N}]+")
     private val cyrillic = mapOf(
@@ -32,22 +39,62 @@ internal object SerbianReceiptDictionary {
         'џ' to "dž", 'ш' to "š",
     )
 
+    /**
+     * Where the person files such a product in a usual tree, tried before an item named exactly
+     * like the meaning: that exact name is often a narrower thing — in the tree X-Cash ships,
+     * «Молоко» is a baby-food leaf under «Детское питание», while milk from a shop goes to
+     * «Молочные продукты».
+     */
+    private val groups = mapOf(
+        "молоко" to "Молочные продукты", "йогурт" to "Молочные продукты", "сметана" to "Молочные продукты",
+        "хлеб" to "Хлебные изделия", "сыр" to "Сырные изделия", "рис" to "Крупы",
+        "картофель" to "Овощи", "помидоры" to "Овощи", "огурцы" to "Овощи", "овощи" to "Овощи",
+        "яблоки" to "Фрукты", "бананы" to "Фрукты", "фрукты" to "Фрукты", "черника" to "Фрукты", "малина" to "Фрукты",
+        "курица" to "Мясные продукты", "свинина" to "Мясные продукты", "говядина" to "Мясные продукты", "мясо" to "Мясные продукты",
+        "макароны" to "Макаронные изделия",
+        "выпечка" to "Булочки/пирожки", "печенье" to "Печенья, вафли, пирожные и сушки", "шоколад" to "Сладости",
+        "бытовая химия" to "Хозтовары",
+    )
+
     /** Returns the sole matching active expense item, or null if either meaning or item is ambiguous. */
     fun suggest(text: String, dataset: Dataset, entries: Map<String, String> = vocabulary): BudgetItem? {
-        val tokens = words.findAll(transliterate(text)).map { it.value }.toList()
-        val matches = entries.filterKeys { phrase ->
-            val parts = phrase.split(' ')
-            tokens.windowed(parts.size).any { it == parts }
-        }
-        val meaning = matches.values.toSet().singleOrNull() ?: return null
-        val exact = dataset.budgetItems.filter {
-            it.name?.trim()?.lowercase(Locale.ROOT) == meaning && activeExpenseItem(dataset, it.id)
-        }
-        if (exact.isNotEmpty()) return exact.singleOrNull()
-        if (meaning == "бытовая химия" || matches.any { (phrase, value) -> vocabulary[phrase] != value }) return null
-        return dataset.budgetItems.filter {
-            it.name?.trim()?.lowercase(Locale.ROOT) == "продукты" && activeExpenseItem(dataset, it.id)
-        }.singleOrNull()
+        val matches = phrases(text, entries)
+        val meaning = matches.map { it.second }.toSet().singleOrNull() ?: return null
+        // A meaning the person changed is theirs exactly: it does not fall back to the generic item.
+        val overridden = matches.any { (phrase, value) -> vocabulary[phrase] != value }
+        return resolve(meaning, dataset, allowGeneric = meaning != "бытовая химия" && !overridden)
+    }
+
+    /**
+     * The item a [meaning] names: the group the product is filed under in a usual tree, else an
+     * item named exactly so, else — when [allowGeneric] — the one active «Продукты». `null` when
+     * nothing is named so, or two things are.
+     */
+    fun resolve(meaning: String, dataset: Dataset, allowGeneric: Boolean): BudgetItem? {
+        groups[meaning]?.let { group -> named(dataset, group)?.let { return it.singleOrNull() } }
+        named(dataset, meaning)?.let { return it.singleOrNull() }
+        if (!allowGeneric) return null
+        return named(dataset, "продукты")?.singleOrNull()
+    }
+
+    /** The entries of [entries] whose phrase occurs in [text] as whole words, in either script. */
+    fun phrases(text: String, entries: Map<String, String> = vocabulary): List<Pair<String, String>> =
+        entries.filter { (phrase, _) -> containsPhrase(tokens(text), phrase) }.toList()
+
+    /** True when the words of [phrase] follow each other in [tokens]. */
+    fun containsPhrase(tokens: List<String>, phrase: String): Boolean {
+        val parts = phrase.split(' ')
+        return tokens.windowed(parts.size).any { it == parts }
+    }
+
+    /** The words of [text] in lower-case Serbian Latin: digits kept, punctuation dropped. */
+    fun tokens(text: String): List<String> = words.findAll(transliterate(text)).map { it.value }.toList()
+
+    /** The active expense items named exactly [name]; `null` when there are none. */
+    private fun named(dataset: Dataset, name: String): List<BudgetItem>? {
+        val wanted = name.trim().lowercase(Locale.ROOT)
+        return dataset.budgetItems.filter { it.name?.trim()?.lowercase(Locale.ROOT) == wanted && activeExpenseItem(dataset, it.id) }
+            .takeIf { it.isNotEmpty() }
     }
 
     fun key(text: String): String = words.findAll(transliterate(text)).joinToString(" ") { it.value }

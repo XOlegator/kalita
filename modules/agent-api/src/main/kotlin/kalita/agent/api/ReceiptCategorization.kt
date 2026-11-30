@@ -114,27 +114,72 @@ class ReceiptCategorizationStore(dataDirectory: File) {
             (it.contains == null || key(text).contains(key(it.contains)))
     }?.budgetItemId
 
-    internal fun dictionaryHint(text: String, dataset: Dataset): Long? {
-        val matches = dictionary().filter { activeExpenseItem(dataset, it.budgetItemId) && key(text).contains(key(it.text)) }
+    internal fun dictionaryHint(text: String, dataset: Dataset): Long? = dictionaryGuess(text, dataset)?.budgetItemId
+
+    /**
+     * What the dictionaries alone suggest for [text] — no rules, no learning. The person's own
+     * entry first; else the built-in vocabulary, and within it whatever the journal already says
+     * about such a product ([basis] `journal`), else the group or the exact name the meaning
+     * resolves to, and, last, the generic «Продукты». `null` when nothing applies, or two things do.
+     */
+    internal fun dictionaryGuess(text: String, dataset: Dataset, journal: JournalEvidence? = null): ReceiptGuess? {
+        val mine = dictionary().filter { activeExpenseItem(dataset, it.budgetItemId) && key(text).contains(key(it.text)) }
             .map { it.budgetItemId }.distinct()
+        if (mine.isNotEmpty()) return mine.singleOrNull()?.let { ReceiptGuess(it, "dictionary", OWN_ENTRY, 0) }
         val builtIn = builtInDictionary().mapNotNull { entry -> entry.meaning?.let { entry.text to it.trim().lowercase(java.util.Locale.ROOT) } }.toMap()
-        return matches.singleOrNull() ?: if (matches.isEmpty()) SerbianReceiptDictionary.suggest(text, dataset, builtIn)?.id else null
+        val phrases = SerbianReceiptDictionary.phrases(text, builtIn)
+        // The journal speaks first — and settles words that point two ways («Burek meso» is pastry
+        // and meat) when the person plainly files such lines under one item.
+        journal?.answer(phrases.map { it.first })?.let { return ReceiptGuess(it.itemId, "journal", it.share, it.rows) }
+        val meaning = phrases.map { it.second }.toSet().singleOrNull() ?: return null
+        // A meaning the person changed is theirs exactly: it does not fall back to the generic item.
+        val overridden = phrases.any { (phrase, value) -> SerbianReceiptDictionary.vocabulary[phrase] != value }
+        val item = SerbianReceiptDictionary.resolve(meaning, dataset, allowGeneric = meaning != "бытовая химия" && !overridden) ?: return null
+        val generic = item.name?.trim()?.equals("продукты", ignoreCase = true) == true
+        return ReceiptGuess(item.id, "dictionary", if (generic) GENERIC else BUILT_IN, 0)
     }
 
     private fun key(value: String) = SerbianReceiptDictionary.key(value)
 }
 
+/** A suggestion without evidence of its own for this very text: where it comes from and how far to trust it. */
+internal data class ReceiptGuess(val budgetItemId: Long, val basis: String, val confidence: Double, val evidence: Int)
+
+/*
+ * How far a guess is trusted. The built-in vocabulary matches names, not the person's habits: it
+ * is a starting point, kept under the 0.7 that lets a hint apply by itself. An entry the person
+ * wrote is nearly a rule; the generic «Продукты» is only better than nothing.
+ */
+private const val OWN_ENTRY = 0.9
+private const val BUILT_IN = 0.6
+private const val GENERIC = 0.5
+
+/**
+ * One hint per receipt line: the person's rule; else what they chose before for this or a similar
+ * line (the learning layer); else what the dictionaries say — [ReceiptGuess]. The learning layer
+ * and the dictionaries are compared by confidence, so a weak learning (one line in two) gives way
+ * to a dictionary entry the person wrote themselves, and a guess by name never silences a habit.
+ */
 internal fun categorizationHints(texts: List<String>, merchant: String?, dataset: Dataset, directory: File): List<ReceiptHint> {
     val store = ReceiptCategorizationStore(directory)
     val learned = ReceiptLearningStore(directory).hints(texts, merchant, dataset)
+    val journal = JournalEvidence(dataset)
     return texts.mapIndexed { i, text ->
         val rule = store.rule(text, merchant, dataset)
-        val learning = learned[i].takeIf { it.budgetItemId != null && it.confidence >= 0.7 }
-        val dictionary = if (rule == null && learning == null) store.dictionaryHint(text, dataset) else null
-        val id = rule ?: learning?.budgetItemId ?: dictionary
-        if (rule == null && learning != null) learning else if (id == null) learned[i] else ReceiptHint(
-            text, id, dataset.budgetItem(id)?.name, budgetPath(dataset, id), 0,
-            if (id == null) 0.0 else 1.0, if (rule != null) "rule" else if (dictionary != null) "dictionary" else "none", null,
-        )
+        if (rule != null) {
+            ReceiptHint(text, rule, dataset.budgetItem(rule)?.name, budgetPath(dataset, rule), 0, 1.0, "rule", null)
+        } else {
+            val learning = learned[i]
+            val guess = store.dictionaryGuess(text, dataset, journal)
+            val guessWins = guess != null && learning.budgetItemId != guess.budgetItemId && learning.confidence < guess.confidence
+            if (guessWins) {
+                ReceiptHint(
+                    text, guess!!.budgetItemId, dataset.budgetItem(guess.budgetItemId)?.name, budgetPath(dataset, guess.budgetItemId),
+                    guess.evidence, guess.confidence, guess.basis, learning.oftenCorrectedFrom,
+                )
+            } else {
+                learning
+            }
+        }
     }
 }

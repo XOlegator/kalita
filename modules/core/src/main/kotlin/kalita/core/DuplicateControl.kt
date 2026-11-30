@@ -252,8 +252,8 @@ object DuplicateControl {
         private val parent = HashMap<Long, Long>()
         fun root(id: Long): Long = parent.getOrPut(id) { id }.let { if (it == id) id else root(it) }
         fun join(a: Long, b: Long) {
-            parent[a] = a
-            parent[b] = b
+            // No reset of a's and b's pointers here: that undid the joins made before, and the rows
+            // of one purchase came out as a handful of separate groups.
             val ra = root(a)
             val rb = root(b)
             if (ra != rb) parent[maxOf(ra, rb)] = minOf(ra, rb)

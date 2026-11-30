@@ -109,6 +109,50 @@ class SerbianReceiptDictionaryTest {
     }
 
     @Test
+    fun `a product goes under its group before an item named exactly like it`() {
+        val dairy = BudgetItem(6, 1, "Молочные продукты", null)
+        val groceries = BudgetItem(7, 1, "Продукты", null)
+        // In the tree X-Cash ships, «Молоко» is a baby-food leaf — not where shop milk goes.
+        val babyMilk = BudgetItem(8, 1, "Молоко", null)
+        val vegetables = BudgetItem(9, 1, "Овощи", null)
+        val breads = BudgetItem(10, 1, "Хлебные изделия", null)
+        val household = BudgetItem(11, 1, "Хозтовары", null)
+        val data = dataset(babyMilk, dairy, groceries, vegetables, breads, household)
+        SerbianReceiptDictionary.suggest("Sv.mleko Moja Kravica XXL 1,75l", data) shouldBe dairy
+        SerbianReceiptDictionary.suggest("Krompir slatki batat", data) shouldBe vegetables
+        SerbianReceiptDictionary.suggest("Hleb beli sec.sa susamom", data) shouldBe breads
+        SerbianReceiptDictionary.suggest("deterdžent", data) shouldBe household
+        // Without the group: the exact name; without either: the generic item; two of a name: no guess.
+        SerbianReceiptDictionary.suggest("MLEKO", dataset(babyMilk, groceries)) shouldBe babyMilk
+        SerbianReceiptDictionary.suggest("MLEKO", dataset(groceries)) shouldBe groceries
+        SerbianReceiptDictionary.suggest("MLEKO", dataset(babyMilk, dairy, dairy.copy(id = 12), groceries)) shouldBe null
+    }
+
+    @Test
+    fun `common shop lines are known, with and without diacritics, and do not guess past a conflict`() {
+        val dairy = BudgetItem(6, 1, "Молочные продукты", null)
+        val fruit = BudgetItem(7, 1, "Фрукты", null)
+        val meat = BudgetItem(8, 1, "Мясные продукты", null)
+        val pastry = BudgetItem(9, 1, "Булочки/пирожки", null)
+        val sweets = BudgetItem(10, 1, "Сладости", null)
+        val chips = BudgetItem(11, 1, "Чипсы", null)
+        val data = dataset(dairy, fruit, meat, pastry, sweets, chips)
+        // Shop lines abbreviate: «Kis.pavl.20%», «Kisela pav.20%mm».
+        SerbianReceiptDictionary.suggest("Kis.pavl.20% Moja Kravica 400g", data) shouldBe dairy
+        SerbianReceiptDictionary.suggest("Kisela pav.20%mm Granice 400g", data) shouldBe dairy
+        SerbianReceiptDictionary.suggest("Domaci pileci file/KG", data) shouldBe meat
+        SerbianReceiptDictionary.suggest("Pileća zadnja četvrt/KG", data) shouldBe meat
+        SerbianReceiptDictionary.suggest("Borovnica 125g/KOM", data) shouldBe fruit
+        SerbianReceiptDictionary.suggest("Cips slani Chipsy 210g", data) shouldBe chips
+        SerbianReceiptDictionary.suggest("Kroasan 7Days Max kakao 110g", data) shouldBe pastry
+        SerbianReceiptDictionary.suggest("Cok.sa les.Ritter Sport 100g", data) shouldBe null
+        // «Burek meso» is both pastry and meat, «Kroazani sa čokolado» pastry and sweets: no guess.
+        SerbianReceiptDictionary.suggest("Burek meso /KOM/0225627", data) shouldBe null
+        SerbianReceiptDictionary.suggest("Kroazani sa čokolado/KOM", data) shouldBe null
+        SerbianReceiptDictionary.suggest("pileci file/KG", dataset(dairy, fruit)) shouldBe null
+    }
+
+    @Test
     fun `requires an active unambiguous expense branch`() {
         SerbianReceiptDictionary.suggest("mleko", dataset(milk.copy(deleted = true))) shouldBe null
         SerbianReceiptDictionary.suggest("mleko", dataset(milk, types = listOf(expense.copy(deleted = true)))) shouldBe null

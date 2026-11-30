@@ -100,4 +100,118 @@ class ReceiptCategorizationTest {
             categorizationHints(listOf("MLEKO"), "Pekara", session.dataset, session.dataDirectory).single().budgetItemId shouldBe ids.budgetFood
         }
     }
+
+    // What a hint is worth (rules → the person's choices → the journal → a guess by name).
+
+    private val hintRoot = kalita.core.BudgetItem(1, null, "Расход", null)
+    private val hintDairy = kalita.core.BudgetItem(2, 1, "Молочные продукты", null)
+    private val hintCafe = kalita.core.BudgetItem(3, 1, "Кафе", null)
+    private val hintTransport = kalita.core.BudgetItem(4, 1, "Транспорт", null)
+
+    private fun journalOf(vararg ops: kalita.core.Operation) = kalita.core.Dataset(
+        operationTypes = listOf(kalita.core.OperationType(1, "Расход", 1, -1)),
+        budgetItems = listOf(hintRoot, hintDairy, hintCafe, hintTransport),
+        operations = ops.toList(),
+    )
+
+    private fun journalRow(id: Long, item: kalita.core.BudgetItem, comment: String) =
+        kalita.core.Operation(id, java.time.LocalDate.of(2026, 11, 20), BigDecimal.ONE, 1, item.id, 1, comment = comment, accountFrom = 1)
+
+    @Test
+    fun `a guess by name is honest about its confidence`(@TempDir dir: Path) {
+        // Nothing and nobody: the built-in vocabulary, which matches names, not habits — kept
+        // below the 0.7 that lets a hint stand on its own.
+        val byName = categorizationHints(listOf("Sv.mleko Moja Kravica XXL 1,75l"), null, journalOf(), dir.toFile()).single()
+        byName.budgetItemId shouldBe hintDairy.id
+        byName.basis shouldBe "dictionary"
+        byName.evidence shouldBe 0
+        byName.confidence shouldBe 0.6
+    }
+
+    @Test
+    fun `what the journal files a product under is heard before the names`(@TempDir dir: Path) {
+        val journal = journalOf(
+            journalRow(1, hintTransport, "Idea: MLEKO SVEZE 2.8% 1.75L"),
+            journalRow(2, hintTransport, "Lidl: Sv.mleko Moja Kravica XXL1,75l"),
+        )
+        val heard = categorizationHints(listOf("MLEKO SVEZE 2.8%"), null, journal, dir.toFile()).single()
+        heard.budgetItemId shouldBe hintTransport.id
+        heard.basis shouldBe "journal"
+        heard.evidence shouldBe 2
+        heard.confidence shouldBe 1.0
+        // One row alone is not a habit: the name is all there is.
+        val once = categorizationHints(listOf("MLEKO SVEZE 2.8%"), null, journalOf(journalRow(1, hintTransport, "Idea: MLEKO SVEZE 2.8% 1.75L")), dir.toFile()).single()
+        once.budgetItemId shouldBe hintDairy.id
+        once.confidence shouldBe 0.6
+    }
+
+    @Test
+    fun `words that point two ways are settled by the journal when the habit is plain`(@TempDir dir: Path) {
+        val pastry = kalita.core.BudgetItem(5, 1, "Булочки/пирожки", null)
+        val journal = kalita.core.Dataset(
+            operationTypes = listOf(kalita.core.OperationType(1, "Расход", 1, -1)),
+            budgetItems = listOf(hintRoot, hintDairy, hintCafe, hintTransport, pastry),
+            operations = listOf(
+                journalRow(1, pastry, "Lidl (Нови Сад): Burek meso (бурек с мясом)"),
+                journalRow(2, pastry, "Maxi (Нови Сад): Pita meso Maxi pekara 90g (пита с мясом)"),
+                journalRow(3, pastry, "Lidl (Нови Сад): Rol hot dog (ролл хот-дог); Burek meso (бурек с мясом)"),
+            ),
+        )
+        // Pastry and meat in one line: the vocabulary alone gives up, the journal knows where such lines go.
+        categorizationHints(listOf("Burek meso /KOM/0225627"), null, journal, dir.toFile()).single().let {
+            it.budgetItemId shouldBe pastry.id
+            it.basis shouldBe "journal"
+            it.evidence shouldBe 3
+        }
+        categorizationHints(listOf("Burek meso /KOM/0225627"), null, journalOf(), dir.toFile()).single().budgetItemId shouldBe null
+    }
+
+    @Test
+    fun `a rule and the person's own entry outrank the journal, and their earlier lines outrank a guess by name`(@TempDir dir: Path) {
+        val directory = dir.toFile()
+        val journal = journalOf(journalRow(1, hintTransport, "Idea: MLEKO SVEZE 2.8% 1.75L"), journalRow(2, hintTransport, "Idea: MLEKO 1L"))
+        ReceiptCategorizationStore(directory).replaceRules(listOf(ReceiptCategoryRule(null, "mleko", hintCafe.id)))
+        categorizationHints(listOf("MLEKO"), null, journal, directory).single().let {
+            it.budgetItemId shouldBe hintCafe.id
+            it.basis shouldBe "rule"
+            it.confidence shouldBe 1.0
+        }
+        ReceiptCategorizationStore(directory).replaceRules(emptyList())
+        ReceiptCategorizationStore(directory).replaceDictionary(listOf(ReceiptDictionaryEntry("mleko", hintCafe.id)))
+        categorizationHints(listOf("MLEKO"), null, journal, directory).single().let {
+            it.budgetItemId shouldBe hintCafe.id
+            it.basis shouldBe "dictionary"
+            it.confidence shouldBe 0.9
+        }
+        ReceiptCategorizationStore(directory).replaceDictionary(emptyList())
+        // Their decision for this very text, learned from a saved receipt.
+        ReceiptLearningStore(directory).append(
+            Json.parseToJsonElement("""{"status":"saved","lines":[{"text":"MLEKO SVEZE 2.8%","finalItemId":${hintCafe.id}}]}""").jsonObject,
+        )
+        categorizationHints(listOf("MLEKO SVEZE 2.8%"), null, journal, directory).single().let {
+            it.budgetItemId shouldBe hintCafe.id
+            it.basis shouldBe "exact"
+            it.evidence shouldBe 1
+        }
+    }
+
+    @Test
+    fun `a weak habit for the text beats a guess by name and gives way to an entry the person wrote`(@TempDir dir: Path) {
+        ReceiptLearningStore(dir.toFile()).append(
+            Json.parseToJsonElement(
+                """{"status":"saved","lines":[{"text":"JOGURT KLASIK","finalItemId":${hintCafe.id}},{"text":"JOGURT VOĆNI","finalItemId":${hintTransport.id}},{"text":"JOGURT MED","finalItemId":${hintCafe.id}}]}""",
+            ).jsonObject,
+        )
+        val habit = categorizationHints(listOf("JOGURT"), null, journalOf(), dir.toFile()).single()
+        habit.budgetItemId shouldBe hintCafe.id
+        habit.basis shouldBe "similar"
+        habit.evidence shouldBe 2
+        habit.confidence shouldBe 2.0 / 3.0
+        ReceiptCategorizationStore(dir.toFile()).replaceDictionary(listOf(ReceiptDictionaryEntry("jogurt", hintTransport.id)))
+        categorizationHints(listOf("JOGURT"), null, journalOf(), dir.toFile()).single().let {
+            it.budgetItemId shouldBe hintTransport.id
+            it.basis shouldBe "dictionary"
+            it.confidence shouldBe 0.9
+        }
+    }
 }

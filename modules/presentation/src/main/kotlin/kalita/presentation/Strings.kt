@@ -402,6 +402,7 @@ object Strings {
     // Agent drafts in «Входящие» (FR-AG4) and the duplicate control over them
     const val INBOX_POSSIBLE_DUPLICATES = "Похожие записи"
     const val INBOX_DRAFT = "Черновик агента"
+    const val INBOX_WHOLE_RECEIPT = "Чек целиком"
     const val DUPLICATES_QUESTION = "Что сделать с новыми операциями?"
 
     fun duplicateDiff(difference: java.math.BigDecimal): String =

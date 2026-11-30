@@ -265,6 +265,53 @@ class InboxToolsTest {
     }
 
     @Test
+    fun `list_inbox flags the drafts of a receipt that is already in the journal as a whole`(@TempDir dir: Path) {
+        withSession(dir, "whole") { session, ids ->
+            // The receipt as it was entered before, in other lines: 60 + 240 is the agent's 100 + 200.
+            val first = session.journalRow(ids, "60.00", "Магазин: а")
+            val second = session.journalRow(ids, "240.00", "Магазин: б")
+            val store = InboxStore(session.dataDirectory)
+            val lines = listOf(
+                store.add(draft(ids).copy(amount = BigDecimal("100.00"), comment = "Maxi: а"), "agent:test", "receipt"),
+                store.add(draft(ids).copy(amount = BigDecimal("200.00"), comment = "Maxi: б"), "agent:test", "receipt"),
+            )
+            // A line of another receipt: no line of the journal equals it, and it is not a receipt of its own.
+            val stray = store.add(draft(ids).copy(amount = BigDecimal("150.00"), comment = "Idea: а"), "agent:test", "another")
+
+            val entries = ListInboxTool(session).execute().getValue("entries").jsonArray.map { it.jsonObject }
+            entries.map { it.getValue("id").jsonPrimitive.content } shouldBe lines.map { it.id } + stray.id
+            entries.take(2).forEach { entry ->
+                entry.getValue(WHOLE_RECEIPT).jsonPrimitive.boolean shouldBe true
+                entry.getValue(POSSIBLE_DUPLICATES).jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.long } shouldBe listOf(first.id, second.id)
+                inboxDuplicatesHint(entry) shouldBe "Чек целиком: #${first.id} + #${second.id} 05.01.2026 · 300,00"
+            }
+            val alone = entries.last()
+            alone.getValue("id").jsonPrimitive.content shouldBe stray.id
+            alone.containsKey(POSSIBLE_DUPLICATES) shouldBe false
+            alone.containsKey(WHOLE_RECEIPT) shouldBe false
+        }
+    }
+
+    @Test
+    fun `a line's own match is not repeated as the receipt's`(@TempDir dir: Path) {
+        withSession(dir, "own") { session, ids ->
+            // The receipt as it was entered before, line for line: each draft meets its own row.
+            session.journalRow(ids, "100.00", "Магазин: а")
+            val second = session.journalRow(ids, "200.00", "Магазин: б")
+            val store = InboxStore(session.dataDirectory)
+            store.add(draft(ids).copy(amount = BigDecimal("100.00"), comment = "Maxi: а"), "agent:test", "receipt")
+            store.add(draft(ids).copy(amount = BigDecimal("200.00"), comment = "Maxi: б"), "agent:test", "receipt")
+
+            val entries = ListInboxTool(session).execute().getValue("entries").jsonArray.map { it.jsonObject }
+            entries.forEach { entry ->
+                entry.getValue(POSSIBLE_DUPLICATES).jsonArray.size shouldBe 1
+                entry.containsKey(WHOLE_RECEIPT) shouldBe false
+            }
+            inboxDuplicatesHint(entries[1]) shouldBe "#${second.id} 05.01.2026 · 200,00"
+        }
+    }
+
+    @Test
     fun `approve replaces the rows the person gave way to the draft, in one change set`(@TempDir dir: Path) {
         withSession(dir, "replace") { session, ids ->
             val (twin, entry) = session.twinAndDraft(ids)

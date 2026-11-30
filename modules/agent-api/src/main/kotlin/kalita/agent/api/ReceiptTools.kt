@@ -77,9 +77,10 @@ class ProposeReceiptTool(private val session: AgentSession) {
             }
         }
         val hints = categorizationHints(input.lines.map { it.text }, input.merchant, dataset, session.dataDirectory)
-        val lines = input.lines.mapIndexed { i, line ->
-            line.copy(budgetItemId = line.budgetItemId ?: hints[i].takeIf { it.confidence >= 0.7 }?.budgetItemId)
-        }
+        // A line without an item takes the best suggestion there is — a guess by name included: the
+        // window shows it as the agent's, and the person confirms or changes it (the hint's own
+        // confidence is what `get_receipt_hints` reports to the agent).
+        val lines = input.lines.mapIndexed { i, line -> line.copy(budgetItemId = line.budgetItemId ?: hints[i].budgetItemId) }
         val proposal = store.add(
             ReceiptProposal(
                 id = store.newId(), createdAt = Instant.now(), device = device, clientRequestId = clientRequestId,
@@ -153,8 +154,12 @@ class GetReceiptProposalTool(private val session: AgentSession) {
 
 /**
  * `get_receipt_hints`: what earlier receipts taught — for each line text, the budget item the person
- * finally chose for the same or a similar line (corrections weigh more, the same shop a bit more).
- * Call it **before** `propose_receipt` and prefer these over a fresh guess when `confidence` is high.
+ * finally chose for the same or a similar line (corrections weigh more, the same shop a bit more),
+ * or, failing that, what the dictionaries suggest. Call it **before** `propose_receipt` and prefer
+ * the person's own choices (`basis` `exact`, `similar`, `rule`, `journal`; `evidence` says how many
+ * earlier lines back them) over a fresh guess. `basis: dictionary` matches names, not habits — a
+ * starting point below the 0.7 that lets a hint stand on its own: check it against the journal
+ * (`list_operations`) or ask.
  */
 class GetReceiptHintsTool(private val session: AgentSession) {
     fun execute(texts: List<String>, merchant: String?): JsonObject {

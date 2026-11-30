@@ -261,11 +261,33 @@ class DuplicateControlTest {
     }
 
     @Test
-    fun `scan reports truncation from tight limits`() {
+    fun `scan keeps equal rows apart and never pairs a day's rows up by sums`() {
+        // Twenty equal rows and twenty more: every one is a twin of its likes, and the day as a
+        // whole is one document of 2000 — no row is the sum of some of the others.
         val ds = datasetOf((1L..20L).map { op(it, "60") } + (21L..40L).map { op(it, "40") })
         val scan = DuplicateControl.scan(ds, DAY, DAY, DuplicateCheckOptions(daysWindow = 0))
-        scan.truncated.shouldBeTrue()
-        scan.groups.isNotEmpty().shouldBeTrue()
+        scan.truncated.shouldBeFalse()
+        scan.groups shouldHaveSize 2
+        scan.groups.flatMap { it.links }.all { it.right.size == 1 }.shouldBeTrue()
+    }
+
+    @Test
+    fun `scan finds a receipt entered twice by its total and not by parts of other receipts`() {
+        val ds = dataset(
+            op(1, "20", comment = "Maxi: хлеб"), op(2, "30", comment = "Maxi: молоко"), op(3, "50", comment = "Maxi: сыр"),
+            // Another receipt the same day, in between: 20 + 30 would add up to the first line's 50.
+            op(4, "50", comment = "Idea: бананы"), op(5, "20", comment = "Idea: хлеб"), op(6, "30", comment = "Idea: молоко"),
+            // The first receipt a second time, later.
+            op(9, "20", comment = "Maxi: хлеб"), op(10, "30", comment = "Maxi: молоко"), op(11, "50", comment = "Maxi: сыр"),
+            // A single line that paid for the first receipt: its total.
+            op(12, "100", comment = "с карты"),
+        )
+        val scan = DuplicateControl.scan(ds, DAY, DAY)
+        scan.truncated.shouldBeFalse()
+        val sums = scan.groups.flatMap { it.links }.filter { it.right.size > 1 }.map { it.left to it.right.sorted() }.toSet()
+        // Row 12 against the whole of each copy of the receipt, and against the other receipt of the same total;
+        // nothing else: no line is a run of the others, and the two Maxi copies together are 200.
+        sums shouldBe setOf(12L to listOf(1L, 2L, 3L), 12L to listOf(4L, 5L, 6L), 12L to listOf(9L, 10L, 11L))
     }
 
     @Test

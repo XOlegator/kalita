@@ -25,6 +25,7 @@ import kalita.storage.local.defaultDataDirectory
 import kalita.storage.mdb.createDemoFixture
 import kalita.sync.NextcloudCredentials
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -232,6 +233,43 @@ class AppControllerInboxTest {
             ctrl.agentInbox().getValue("entries").jsonArray.size shouldBe 1
             ctrl.agentInboxDraft(draftId)!!.comment shouldBe "test"
             (ctrl.state.value as AppState.Ready).dataset.operations.count { !it.deleted } shouldBe 1
+        }
+    }
+
+    @Test
+    fun `batch approve and reject handle multiple selected drafts together`(@TempDir dir: Path) {
+        val file = createDemoFixture(dir.resolve("Data.mdb").toFile(), operationCount = 0)
+        val ctrl = AppController(AppSettings(dir.resolve("config")))
+        ctrl.openDatabase(file)
+        try {
+            ctrl.addCurrency("RUB", "RUB")
+            ctrl.addBudgetItem(null, "Расход")
+            val dataset = (ctrl.state.value as AppState.Ready).dataset
+            val base = OperationDraft(
+                LocalDate.of(2026, 1, 5), BigDecimal("10.00"), dataset.currencies.first().id,
+                dataset.budgetItems.first().id, dataset.operationTypes.first { it.kind == OperationKind.Expense }.id,
+                "test", null, dataset.accounts.first().id, null,
+            )
+            val ids = AgentSession.open(file).use { agent ->
+                AddOperationsTool(agent).execute(
+                    listOf(base.copy(comment = "a"), base.copy(comment = "b"), base.copy(comment = "c")),
+                    WriteMode.Draft,
+                    clientRequestId = "batch",
+                    device = "agent:test",
+                ).getValue("inbox").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+            }
+            val approved = ctrl.approveAgentInbox(ids.take(2))
+            approved.getValue("ok").jsonPrimitive.boolean shouldBe true
+            approved.getValue("count").jsonPrimitive.int shouldBe 2
+            (ctrl.state.value as AppState.Ready).dataset.operations.size shouldBe 2
+            ctrl.agentInbox().getValue("entries").jsonArray.size shouldBe 1
+
+            val rejected = ctrl.rejectAgentInbox(listOf(ids[2]))
+            rejected.getValue("ok").jsonPrimitive.boolean shouldBe true
+            ctrl.agentInbox().getValue("entries").jsonArray.size shouldBe 0
+            (ctrl.state.value as AppState.Ready).dataset.operations.size shouldBe 2
+        } finally {
+            ctrl.closeDatabase()
         }
     }
 }

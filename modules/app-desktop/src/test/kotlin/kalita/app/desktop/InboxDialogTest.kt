@@ -18,6 +18,7 @@ import kalita.core.DuplicateAction
 import kalita.core.DuplicateCheckMode
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
+import kalita.presentation.Strings
 import kalita.storage.mdb.createDemoFixture
 import kotlinx.serialization.json.jsonArray
 import org.junit.jupiter.api.AfterAll
@@ -171,5 +172,19 @@ class InboxDialogTest {
         } finally {
             ctrl.closeDatabase()
         }
+    }
+
+    @Test
+    fun `inbox menu item lives under Agents menu and not as a top-level menu`(@TempDir dir: Path) {
+        QApplication.setOrganizationName("kalita-test")
+        QApplication.setApplicationName("kalita-test-inbox-menu")
+        val settings = AppSettings(dir.resolve("config"))
+        val ctrl = AppController(settings)
+        val window = MainWindow(ctrl, settings)
+        val topTitles = window.menuBar().actions().map { it.text() }
+        topTitles.contains("Входящие") shouldBe false
+        val agentsMenu = window.menuBar().actions().single { it.text() == Strings.AGENTS_MENU }.menu()!!
+        agentsMenu.actions().map { it.text() }.contains(Strings.INBOX_MENU_ITEM) shouldBe true
+        window.close()
     }
 }

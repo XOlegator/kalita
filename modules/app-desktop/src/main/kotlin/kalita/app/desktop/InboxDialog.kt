@@ -65,18 +65,6 @@ internal fun agentInboxRows(
             listOf(entry.text("device"), entry.text("clientRequestId"), entry.text("id"))
     }
 
-internal fun installInboxMenu(window: MainWindow, controller: AppController) {
-    val menu = window.menuBar().addMenu("Входящие")
-    menu.addAction("Открыть входящие…").triggered.connect(QMetaObject.Slot0 {
-        if (controller.state.value !is AppState.Ready) {
-            QMessageBox.information(window, "Входящие", "Сначала откройте базу.")
-        } else {
-            InboxDialog(window, controller, onChanged = window::updateFromState).exec()
-            window.updateFromState()
-        }
-    })
-}
-
 internal class InboxDialog(
     parent: QWidget?,
     private val controller: AppController,

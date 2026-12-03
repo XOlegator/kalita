@@ -19,6 +19,7 @@ import kalita.core.SaldoTotal
 import kalita.presentation.Formatter
 import kalita.presentation.Strings
 import java.math.BigDecimal
+import java.math.RoundingMode
 
 /**
  * «Остатки» dock panel (dev_plan.md §5.3, FR-29): per-account balances with a
@@ -30,7 +31,7 @@ class SaldoPanel(
 ) : QWidget(parent) {
 
     private val tableModel = SaldoTableModel()
-    private val tableView = QTableView()
+    internal val tableView = QTableView()
 
     init {
         val layout = QVBoxLayout(this)
@@ -110,16 +111,19 @@ private class SaldoTableModel : QAbstractTableModel() {
     private fun lineText(line: SaldoLine, col: SaldoCol): String = when (col) {
         SaldoCol.Account -> dataset.account(line.accountId)?.name ?: ""
         SaldoCol.Currency -> line.currencyId?.let { dataset.currency(it)?.name } ?: ""
-        SaldoCol.Received -> Formatter.amount(line.received)
-        SaldoCol.Spent -> Formatter.amount(line.spent)
-        SaldoCol.Balance -> Formatter.amount(line.balance)
+        SaldoCol.Received -> formatWhole(line.received)
+        SaldoCol.Spent -> formatWhole(line.spent)
+        SaldoCol.Balance -> formatWhole(line.balance)
     }
 
     private fun totalText(col: SaldoCol): String = when (col) {
         SaldoCol.Account -> Strings.TOTAL
         SaldoCol.Currency -> ""
-        SaldoCol.Received -> Formatter.amount(total.received)
-        SaldoCol.Spent -> Formatter.amount(total.spent)
-        SaldoCol.Balance -> Formatter.amount(total.balance)
+        SaldoCol.Received -> formatWhole(total.received)
+        SaldoCol.Spent -> formatWhole(total.spent)
+        SaldoCol.Balance -> formatWhole(total.balance)
     }
+
+    private fun formatWhole(value: BigDecimal): String =
+        Formatter.amount(value, scale = 0, roundingMode = RoundingMode.UP)
 }

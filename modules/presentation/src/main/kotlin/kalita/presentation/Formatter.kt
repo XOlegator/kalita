@@ -27,10 +27,13 @@ object Formatter {
 
     fun date(value: LocalDate): String = DATE_FMT.format(value)
 
-    fun amount(value: BigDecimal, scale: Int = 2): String {
-        val fmt = DecimalFormat("#,##0.${"0".repeat(scale)}", amountSymbols)
-        fmt.roundingMode = RoundingMode.HALF_UP
-        return fmt.format(value)
+    fun amount(value: BigDecimal, scale: Int = 2, roundingMode: RoundingMode = RoundingMode.HALF_UP): String {
+        val targetScale = scale.coerceAtLeast(0)
+        val pattern = if (targetScale == 0) "#,##0" else "#,##0.${"0".repeat(targetScale)}"
+        val fmt = DecimalFormat(pattern, amountSymbols)
+        fmt.roundingMode = roundingMode
+        // Round via BigDecimal first: DecimalFormat misrounds (-1, 0) under RoundingMode.UP into "-0".
+        return fmt.format(value.setScale(targetScale, roundingMode))
     }
 
     fun rate(value: BigDecimal): String {

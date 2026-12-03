@@ -4,8 +4,11 @@
 package kalita.app.desktop
 
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.qt.core.QItemSelectionModel
 import io.qt.widgets.QApplication
 import kalita.core.JournalColumn
+import kalita.core.JournalFilter
 import kalita.storage.mdb.createDemoFixture
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -66,6 +69,45 @@ class JournalGridTest {
             grid.frozenView.width() shouldBe 145
             grid.tableView.columnViewportPosition(1) shouldBe 145
 
+            grid.hide()
+        } finally {
+            ctrl.closeDatabase()
+        }
+    }
+
+    @Test
+    fun `selecting multiple rows shows their sum in the journal footer and clears when deselected`(@TempDir dir: Path) {
+        val file = createDemoFixture(dir.resolve("Data.mdb").toFile(), operationCount = 3)
+        val settings = AppSettings(dir.resolve("config"))
+        val ctrl = AppController(settings)
+        ctrl.openDatabase(file)
+        try {
+            val grid = JournalGrid(ctrl, settings)
+            grid.resize(900, 400)
+            grid.show()
+            ctrl.applyFilter(JournalFilter.NONE)
+            grid.refreshData()
+            grid.selectedLabel.isVisible shouldBe false
+            grid.selectedLabel.text() shouldBe ""
+
+            val model = checkNotNull(grid.tableView.model())
+            val selection = checkNotNull(grid.tableView.selectionModel())
+            val flags = QItemSelectionModel.SelectionFlag.Select.value() or QItemSelectionModel.SelectionFlag.Rows.value()
+            selection.select(model.index(0, 0), QItemSelectionModel.SelectionFlags(flags))
+            selection.select(model.index(2, 0), QItemSelectionModel.SelectionFlags(flags))
+            QApplication.processEvents()
+
+            grid.selectedLabel.isVisible shouldBe true
+            grid.selectedLabel.text() shouldContain "Выделено: 2"
+            val r0 = ctrl.journal.state.value.rows[0].values.signedAmount!!
+            val r2 = ctrl.journal.state.value.rows[2].values.signedAmount!!
+            val expected = kalita.presentation.Formatter.amount(r0 + r2)
+            grid.selectedLabel.text() shouldContain expected
+
+            selection.clearSelection()
+            QApplication.processEvents()
+            grid.selectedLabel.isVisible shouldBe false
+            grid.selectedLabel.text() shouldBe ""
             grid.hide()
         } finally {
             ctrl.closeDatabase()

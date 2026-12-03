@@ -4,6 +4,7 @@
 package kalita.app.desktop
 
 import io.qt.core.QAbstractTableModel
+import io.qt.core.QItemSelection
 import io.qt.core.QMetaObject
 import io.qt.core.QModelIndex
 import io.qt.core.QPoint
@@ -40,6 +41,7 @@ import kalita.core.JournalRow
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
 import kalita.core.SortKey
+import kalita.core.aggregate
 import kalita.presentation.Formatter
 import kalita.presentation.JournalRowFormatter
 import kalita.presentation.Strings
@@ -70,6 +72,7 @@ class JournalGrid(
     private val currencyCombo = QComboBox()
     private val aggCombo = QComboBox()
     private val footerLabel = QLabel()
+    internal val selectedLabel = QLabel()
     private val rowCountLabel = QLabel()
     private val textFilterField = QLineEdit()
     private val viewButton = QToolButton()
@@ -164,6 +167,7 @@ class JournalGrid(
         tableView.setSortingEnabled(false)
         tableView.doubleClicked.connect(this::onDoubleClicked)
         tableView.selectionModel()?.currentChanged?.connect(this::onCurrentRowChanged)
+        tableView.selectionModel()?.selectionChanged?.connect(this::onTableSelectionChanged)
         layout.addWidget(tableView, 1)
 
         setupFrozenView()
@@ -179,6 +183,8 @@ class JournalGrid(
         aggCombo.currentIndexChanged.connect(this::onAggChanged)
         footerRow.addWidget(aggCombo)
         footerRow.addWidget(footerLabel, 1)
+        selectedLabel.setVisible(false)
+        footerRow.addWidget(selectedLabel)
         footerRow.addWidget(rowCountLabel)
         layout.addLayout(footerRow)
     }
@@ -202,6 +208,11 @@ class JournalGrid(
     @Suppress("UNUSED_PARAMETER")
     private fun onCurrentRowChanged(current: QModelIndex, previous: QModelIndex) {
         onSelectionChanged?.invoke(if (current.isValid) tableModel.rowAt(current.row()) else null)
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun onTableSelectionChanged(selected: QItemSelection, deselected: QItemSelection) {
+        updateSelectionSummary()
     }
 
     // --- Pinned columns / frozen pane (FR-41) ---
@@ -493,6 +504,13 @@ class JournalGrid(
         val convStr = state.footerConvertedAmount?.let { Formatter.amount(it) } ?: "—"
         footerLabel.setText("  ${Strings.AMOUNT}: $amtStr  |  ${Strings.columnName(JournalColumn.ConvertedAmount)}: $convStr")
         rowCountLabel.setText("${Strings.ROW_COUNT_PREFIX}${state.rows.size}")
+        updateSelectionSummary()
+    }
+
+    private fun updateSelectionSummary() {
+        val text = formatSelectedSummary(selectedRows())
+        selectedLabel.setText(text)
+        selectedLabel.setVisible(text.isNotEmpty())
     }
 
     private fun selectedRows(): List<JournalRow> {
@@ -587,6 +605,7 @@ class JournalGrid(
         }
         controller.journal.setSort(newSort)
         tableModel.setRows(controller.journal.state.value.rows, controller)
+        updateSelectionSummary()
     }
 
     private fun onTextFilterChanged(text: String) {
@@ -783,4 +802,11 @@ private class LoadViewDialog(parent: QWidget?, private val settings: AppSettings
     }
 
     fun selectedView(): SavedView? = views.getOrNull(list.currentRow())
+}
+
+internal fun formatSelectedSummary(rows: List<JournalRow>): String {
+    if (rows.isEmpty()) return ""
+    val sumAmount = aggregate(rows.map { it.values.signedAmount }, Aggregate.Sum)?.let { Formatter.amount(it) } ?: "—"
+    val sumConverted = aggregate(rows.map { it.values.convertedAmount }, Aggregate.Sum)?.let { Formatter.amount(it) } ?: "—"
+    return "${Strings.SELECTED_SUM_PREFIX}${rows.size} · ${Strings.AMOUNT}: $sumAmount  |  ${Strings.columnName(JournalColumn.ConvertedAmount)}: $sumConverted  |"
 }

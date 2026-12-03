@@ -6,6 +6,7 @@ package kalita.app.desktop
 import io.kotest.matchers.shouldBe
 import io.qt.core.QItemSelectionModel
 import io.qt.core.QMetaObject
+import io.qt.core.QSettings
 import io.qt.core.QTimer
 import io.qt.widgets.QApplication
 import io.qt.widgets.QDialog
@@ -176,15 +177,24 @@ class InboxDialogTest {
 
     @Test
     fun `inbox menu item lives under Agents menu and not as a top-level menu`(@TempDir dir: Path) {
+        val prevOrg = QApplication.organizationName()
+        val prevApp = QApplication.applicationName()
         QApplication.setOrganizationName("kalita-test")
-        QApplication.setApplicationName("kalita-test-inbox-menu")
-        val settings = AppSettings(dir.resolve("config"))
-        val ctrl = AppController(settings)
-        val window = MainWindow(ctrl, settings)
-        val topTitles = window.menuBar().actions().map { it.text() }
-        topTitles.contains("Входящие") shouldBe false
-        val agentsMenu = window.menuBar().actions().single { it.text() == Strings.AGENTS_MENU }.menu()!!
-        agentsMenu.actions().map { it.text() }.contains(Strings.INBOX_MENU_ITEM) shouldBe true
-        window.close()
+        QApplication.setApplicationName("kalita-test-inbox-${System.nanoTime()}")
+        QSettings().apply { clear(); sync() }
+        try {
+            val settings = AppSettings(dir.resolve("config"))
+            val ctrl = AppController(settings)
+            val window = MainWindow(ctrl, settings)
+            val topTitles = window.menuBar().actions().map { it.text() }
+            topTitles.contains("Входящие") shouldBe false
+            val agentsMenu = window.menuBar().actions().single { it.text() == Strings.AGENTS_MENU }.menu()!!
+            agentsMenu.actions().map { it.text() }.contains(Strings.INBOX_MENU_ITEM) shouldBe true
+            window.close()
+        } finally {
+            QSettings().apply { clear(); sync() }
+            QApplication.setOrganizationName(prevOrg)
+            QApplication.setApplicationName(prevApp)
+        }
     }
 }

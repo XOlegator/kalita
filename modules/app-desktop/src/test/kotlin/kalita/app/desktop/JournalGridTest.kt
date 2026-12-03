@@ -6,6 +6,7 @@ package kalita.app.desktop
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.qt.core.QItemSelectionModel
+import io.qt.core.QSettings
 import io.qt.widgets.QApplication
 import kalita.core.JournalColumn
 import kalita.core.JournalFilter
@@ -32,8 +33,23 @@ class JournalGridTest {
         QApplication.shutdown()
     }
 
+    private inline fun withIsolatedQSettings(block: () -> Unit) {
+        val prevOrg = QApplication.organizationName()
+        val prevApp = QApplication.applicationName()
+        QApplication.setOrganizationName("kalita-test")
+        QApplication.setApplicationName("kalita-test-journal-${System.nanoTime()}")
+        QSettings().apply { clear(); sync() }
+        try {
+            block()
+        } finally {
+            QSettings().apply { clear(); sync() }
+            QApplication.setOrganizationName(prevOrg)
+            QApplication.setApplicationName(prevApp)
+        }
+    }
+
     @Test
-    fun `resizing a pinned Date column updates both views, frozen geometry, and next column position`(@TempDir dir: Path) {
+    fun `resizing a pinned Date column updates both views, frozen geometry, and next column position`(@TempDir dir: Path) = withIsolatedQSettings {
         val file = createDemoFixture(dir.resolve("Data.mdb").toFile(), operationCount = 3)
         val settings = AppSettings(dir.resolve("config"))
         val ctrl = AppController(settings)
@@ -76,7 +92,7 @@ class JournalGridTest {
     }
 
     @Test
-    fun `selecting multiple rows shows their sum in the journal footer and clears when deselected`(@TempDir dir: Path) {
+    fun `selecting multiple rows shows their sum in the journal footer and clears when deselected`(@TempDir dir: Path) = withIsolatedQSettings {
         val file = createDemoFixture(dir.resolve("Data.mdb").toFile(), operationCount = 3)
         val settings = AppSettings(dir.resolve("config"))
         val ctrl = AppController(settings)
@@ -85,12 +101,14 @@ class JournalGridTest {
             val grid = JournalGrid(ctrl, settings)
             grid.resize(900, 400)
             grid.show()
+            grid.refreshData()
             ctrl.applyFilter(JournalFilter.NONE)
             grid.refreshData()
             grid.selectedLabel.isVisible shouldBe false
             grid.selectedLabel.text() shouldBe ""
 
             val model = checkNotNull(grid.tableView.model())
+            model.rowCount() shouldBe 3
             val selection = checkNotNull(grid.tableView.selectionModel())
             val flags = QItemSelectionModel.SelectionFlag.Select.value() or QItemSelectionModel.SelectionFlag.Rows.value()
             selection.select(model.index(0, 0), QItemSelectionModel.SelectionFlags(flags))

@@ -57,14 +57,15 @@ class JournalGrid(
 ) : QWidget(parent) {
 
     private val tableModel = JournalTableModel()
-    private val tableView = QTableView()
+    internal val tableView = QTableView()
 
     // Frozen pane for pinned columns (§6.2 "закрепление... колонок", FR-41): a second view over
     // the same model, showing only the pinned columns while the main view hides them — each
     // column renders in exactly one of the two views, never both.
-    private val frozenView = QTableView()
+    internal val frozenView = QTableView()
     private val pinnedColumns = linkedSetOf<JournalColumn>()
     private val hiddenColumns = mutableSetOf<JournalColumn>()
+    private var syncingPinnedWidths = false
 
     private val currencyCombo = QComboBox()
     private val aggCombo = QComboBox()
@@ -155,6 +156,7 @@ class JournalGrid(
         tableView.setAlternatingRowColors(true)
         tableView.horizontalHeader()?.setStretchLastSection(true)
         tableView.horizontalHeader()?.sectionClicked?.connect(this::onHeaderClicked)
+        tableView.horizontalHeader()?.sectionResized?.connect(this::onMainSectionResized)
         tableView.horizontalHeader()?.setSectionsMovable(true)
         tableView.horizontalHeader()?.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         tableView.horizontalHeader()?.customContextMenuRequested?.connect(this::onHeaderContextMenu)
@@ -228,9 +230,33 @@ class JournalGrid(
         // pinned column's header lands on *this* header, not tableView's own — without this, that
         // one column's header silently never sorted at all (dev_plan.md FR-25).
         frozenView.horizontalHeader()?.sectionClicked?.connect(this::onHeaderClicked)
+        frozenView.horizontalHeader()?.sectionResized?.connect(this::onFrozenSectionResized)
         // Bidirectional, guarded so the two views don't bounce a wheel/drag scroll back and forth.
         tableView.verticalScrollBar()?.valueChanged?.connect(this::onMainVerticalScroll)
         frozenView.verticalScrollBar()?.valueChanged?.connect(this::onFrozenVerticalScroll)
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun onMainSectionResized(logicalIndex: Int, oldSize: Int, newSize: Int) =
+        syncPinnedSectionWidth(frozenView, logicalIndex, newSize)
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun onFrozenSectionResized(logicalIndex: Int, oldSize: Int, newSize: Int) =
+        syncPinnedSectionWidth(tableView, logicalIndex, newSize)
+
+    private fun syncPinnedSectionWidth(target: QTableView, logicalIndex: Int, newSize: Int) {
+        if (syncingPinnedWidths) return
+        val column = COLUMNS.getOrNull(logicalIndex) ?: return
+        if (column !in pinnedColumns || column in hiddenColumns) return
+        syncingPinnedWidths = true
+        try {
+            if (target.columnWidth(logicalIndex) != newSize) {
+                target.setColumnWidth(logicalIndex, newSize)
+            }
+            updateFrozenGeometry()
+        } finally {
+            syncingPinnedWidths = false
+        }
     }
 
     private fun onMainVerticalScroll(value: Int) {
@@ -277,30 +303,40 @@ class JournalGrid(
      * later call (e.g. toggling some other column's visibility).
      */
     private fun refreshColumnVisibility() {
-        for (column in COLUMNS) {
-            val idx = COLUMNS.indexOf(column)
-            val pinned = column in pinnedColumns
-            val hidden = column in hiddenColumns
-            if (pinned && !hidden) {
-                val fallback = tableView.horizontalHeader()?.defaultSectionSize() ?: 100
-                val width = tableView.columnWidth(idx).takeIf { it > 0 }
-                    ?: frozenView.columnWidth(idx).takeIf { it > 0 }
-                    ?: fallback
-                tableView.setColumnWidth(idx, width)
-                frozenView.setColumnWidth(idx, width)
+        syncingPinnedWidths = true
+        try {
+            for (column in COLUMNS) {
+                val idx = COLUMNS.indexOf(column)
+                val pinned = column in pinnedColumns
+                val hidden = column in hiddenColumns
+                if (pinned && !hidden) {
+                    val fallback = tableView.horizontalHeader()?.defaultSectionSize() ?: 100
+                    val width = tableView.columnWidth(idx).takeIf { it > 0 }
+                        ?: frozenView.columnWidth(idx).takeIf { it > 0 }
+                        ?: fallback
+                    tableView.setColumnWidth(idx, width)
+                    frozenView.setColumnWidth(idx, width)
+                }
+                tableView.horizontalHeader()?.setSectionHidden(idx, hidden)
+                frozenView.horizontalHeader()?.setSectionHidden(idx, !pinned || hidden)
             }
-            tableView.horizontalHeader()?.setSectionHidden(idx, hidden)
-            frozenView.horizontalHeader()?.setSectionHidden(idx, !pinned || hidden)
+        } finally {
+            syncingPinnedWidths = false
         }
         updateFrozenGeometry()
     }
 
     private fun updateFrozenGeometry() {
-        if (pinnedColumns.isEmpty()) {
+        val visiblePinned = pinnedColumns.filter { it !in hiddenColumns }
+        if (visiblePinned.isEmpty()) {
             frozenView.setVisible(false)
             return
         }
-        val width = pinnedColumns.sumOf { frozenView.columnWidth(COLUMNS.indexOf(it)) }
+        val width = visiblePinned.sumOf { frozenView.columnWidth(COLUMNS.indexOf(it)) }
+        if (width <= 0) {
+            frozenView.setVisible(false)
+            return
+        }
         val scrollBarHeight = tableView.horizontalScrollBar()?.let { if (it.isVisible) it.height() else 0 } ?: 0
         frozenView.setGeometry(
             tableView.frameWidth(),

@@ -169,48 +169,114 @@ class ApproveInboxTool(private val session: AgentSession) {
      * [DuplicateSession.plan]. A draft answered «оставить старую» is not written at all: the journal
      * already has the purchase, and only the plan's enrichment is written.
      */
-    fun execute(inboxId: String, plan: DuplicatePlan): JsonObject = executeWithHook(inboxId, plan) {}
+    fun execute(inboxId: String, plan: DuplicatePlan): JsonObject = executeWithHook(listOf(inboxId), plan) {}
+
+    /** Commits several pending drafts together in one change set using [plan] indexed against [inboxIds]. */
+    fun executeBatch(
+        inboxIds: List<String>,
+        plan: DuplicatePlan = DuplicatePlan(inserts = inboxIds.indices.toSet()),
+    ): JsonObject = executeWithHook(inboxIds, plan) {}
 
     /** The draft of the pending entry [inboxId]; `null` when there is no such pending entry. */
-    fun pendingDraft(inboxId: String): OperationDraft? =
-        InboxStore(session.dataDirectory).readAll().firstOrNull { it.id == inboxId && it.status == INBOX_STATUS_PENDING }?.draft
+    fun pendingDraft(inboxId: String): OperationDraft? = pendingDrafts(listOf(inboxId))?.singleOrNull()
+
+    /** The drafts of the pending entries [inboxIds] in order; `null` if empty, duplicated, or any is missing/not pending. */
+    fun pendingDrafts(inboxIds: List<String>): List<OperationDraft>? {
+        if (inboxIds.isEmpty() || inboxIds.distinct().size != inboxIds.size) return null
+        val pending = InboxStore(session.dataDirectory).readAll()
+            .filter { it.status == INBOX_STATUS_PENDING }
+            .associateBy { it.id }
+        return inboxIds.map { pending[it]?.draft ?: return null }
+    }
 
     /** What the duplicate control asks about that draft before it is confirmed; `null` when there is no such pending entry. */
-    fun duplicateReport(inboxId: String): DuplicateReport? =
-        pendingDraft(inboxId)?.let { inboxDuplicateReport(it, session.dataset, session.duplicateOptions()) }
+    fun duplicateReport(inboxId: String): DuplicateReport? = duplicateReport(listOf(inboxId))
+
+    /**
+     * What the duplicate control asks about [inboxIds] before they are confirmed: checks each
+     * draft individually and any selected receipt group (`clientRequestId` with 2+ entries) by its
+     * combined total. `null` if empty, duplicated, or any entry is missing/not pending.
+     */
+    fun duplicateReport(inboxIds: List<String>): DuplicateReport? {
+        if (inboxIds.isEmpty() || inboxIds.distinct().size != inboxIds.size) return null
+        val pending = InboxStore(session.dataDirectory).readAll()
+            .filter { it.status == INBOX_STATUS_PENDING }
+            .associateBy { it.id }
+        val entries = inboxIds.map { pending[it] ?: return null }
+        val dataset = session.dataset
+        val options = session.duplicateOptions()
+        val candidates = entries.map { DuplicateCandidate(Strings.INBOX_DRAFT, it.draft) }
+        val individual = DuplicateControl.check(dataset, candidates, DuplicateSource.INBOX, options = options, sumTotal = false)
+        var truncated = individual.truncated
+        val findings = individual.findings.toMutableList()
+        val coveredByIndex = individual.findings.associate { f ->
+            f.candidates.single() to f.rows.mapTo(HashSet()) { it.operation.id }
+        }
+        for (group in entries.indices.groupBy { entries[it].clientRequestId }.values) {
+            if (group.size < 2) continue
+            val groupReport = DuplicateControl.check(dataset, group.map { candidates[it] }, DuplicateSource.INBOX, options = options, sumTotal = true)
+            truncated = truncated || groupReport.truncated
+            val groupCovered = group.flatMapTo(HashSet()) { coveredByIndex[it].orEmpty() }
+            for (f in groupReport.findings) {
+                if (f.candidates.size <= 1) continue
+                if (f.rows.any { it.operation.id !in groupCovered }) {
+                    findings += f.copy(candidates = f.candidates.map { group[it] })
+                }
+            }
+        }
+        return DuplicateReport(findings, truncated)
+    }
 
     internal fun executeWithHook(
         inboxId: String,
         plan: DuplicatePlan = DuplicatePlan(inserts = setOf(0)),
         afterSubmit: () -> Unit = {},
+    ): JsonObject = executeWithHook(listOf(inboxId), plan, afterSubmit)
+
+    internal fun executeWithHook(
+        inboxIds: List<String>,
+        plan: DuplicatePlan = DuplicatePlan(inserts = inboxIds.indices.toSet()),
+        afterSubmit: () -> Unit = {},
     ): JsonObject {
+        if (inboxIds.isEmpty()) return errorResult("no inbox entries selected")
+        if (inboxIds.distinct().size != inboxIds.size) return errorResult("duplicate inbox entry ids")
         val store = InboxStore(session.dataDirectory)
         return store.locked {
-            val entry = find(inboxId) ?: return@locked errorResult("no such inbox entry: $inboxId")
-            if (entry.status != INBOX_STATUS_PENDING) return@locked errorResult("inbox entry $inboxId is already ${entry.status}")
+            val entriesById = readAll().associateBy { it.id }
+            val entries = ArrayList<InboxEntry>(inboxIds.size)
+            for (inboxId in inboxIds) {
+                val entry = entriesById[inboxId] ?: return@locked errorResult("no such inbox entry: $inboxId")
+                if (entry.status != INBOX_STATUS_PENDING) return@locked errorResult("inbox entry $inboxId is already ${entry.status}")
+                entries += entry
+            }
 
             val dataset = session.dataset
-            val errors = OperationRules(dataset).validate(entry.draft)
-            if (errors.isNotEmpty()) {
-                return@locked buildJsonObject {
-                    put("ok", false)
-                    put("error", "validation_failed")
-                    put("errors", JsonArray(errors.map { JsonPrimitive(it.name) }))
+            val rules = OperationRules(dataset)
+            for (entry in entries) {
+                val errors = rules.validate(entry.draft)
+                if (errors.isNotEmpty()) {
+                    return@locked buildJsonObject {
+                        put("ok", false)
+                        put("error", "validation_failed")
+                        if (entries.size > 1) put("id", entry.id)
+                        put("errors", JsonArray(errors.map { JsonPrimitive(it.name) }))
+                    }
                 }
             }
 
             // The answer was given against the journal as it was a moment ago: rows it names that are
-            // gone since would fail inside the commit and leave the entry «applying».
+            // gone since would fail inside the commit and leave the entries «applying».
             val known = dataset.operations.associateBy { it.id }
             val gone = (plan.softDeletes + plan.updates.keys).distinct().filter { it !in known }.sorted()
             if (gone.isNotEmpty()) return@locked errorResult("journal rows $gone changed since the duplicate check; review the draft again")
 
-            val writeDraft = 0 in plan.inserts
-            updateStatus(inboxId, INBOX_STATUS_APPLYING)
+            val inserts = entries.indices.filter { it in plan.inserts }
+            updateStatuses(inboxIds, INBOX_STATUS_APPLYING)
             var changeSetId: UUID? = null
-            if (writeDraft || plan.softDeletes.isNotEmpty() || plan.updates.isNotEmpty()) {
-                val outcome = session.submit(description(entry.device, writeDraft, plan), entry.device) { builder ->
-                    if (writeDraft) builder.insert(Table.Operations, builder.nextTempKey(), draftToColumns(entry.draft))
+            val device = entries.map { it.device }.distinct().let { if (it.size == 1) it.single() else it.joinToString(", ") }
+            if (inserts.isNotEmpty() || plan.softDeletes.isNotEmpty() || plan.updates.isNotEmpty()) {
+                val outcome = session.submit(description(device, entries.size, inserts.size, plan), device) { builder ->
+                    for (i in inserts) builder.insert(Table.Operations, builder.nextTempKey(), draftToColumns(entries[i].draft))
                     for (row in plan.softDeletes) builder.softDelete(Table.Operations, row)
                     for ((row, fields) in plan.updates) builder.update(Table.Operations, row, fields.mapKeys { it.key.column })
                 }
@@ -224,23 +290,40 @@ class ApproveInboxTool(private val session: AgentSession) {
                 // Nothing to write: the purchase is already in the journal exactly as it should be.
                 afterSubmit()
             }
-            updateStatus(inboxId, INBOX_STATUS_APPROVED)
-            buildJsonObject {
-                put("ok", true)
-                put("id", inboxId)
-                changeSetId?.let { put("changeSetId", it.toString()) }
-                // `written` is false when the draft gave way to rows already in the journal.
-                put("written", writeDraft)
-                put("replacedRows", JsonArray(plan.softDeletes.sorted().map(::JsonPrimitive)))
-                put("enrichedRows", JsonArray(plan.updates.keys.sorted().map(::JsonPrimitive)))
-                put("preview", previewOf(dataset, entry.draft))
+            updateStatuses(inboxIds, INBOX_STATUS_APPROVED)
+            if (entries.size == 1) {
+                val entry = entries.single()
+                buildJsonObject {
+                    put("ok", true)
+                    put("id", entry.id)
+                    changeSetId?.let { put("changeSetId", it.toString()) }
+                    // `written` is false when the draft gave way to rows already in the journal.
+                    put("written", inserts.isNotEmpty())
+                    put("replacedRows", JsonArray(plan.softDeletes.sorted().map(::JsonPrimitive)))
+                    put("enrichedRows", JsonArray(plan.updates.keys.sorted().map(::JsonPrimitive)))
+                    put("preview", previewOf(dataset, entry.draft))
+                }
+            } else {
+                buildJsonObject {
+                    put("ok", true)
+                    put("ids", JsonArray(inboxIds.map(::JsonPrimitive)))
+                    put("count", entries.size)
+                    put("writtenCount", inserts.size)
+                    changeSetId?.let { put("changeSetId", it.toString()) }
+                    put("replacedRows", JsonArray(plan.softDeletes.sorted().map(::JsonPrimitive)))
+                    put("enrichedRows", JsonArray(plan.updates.keys.sorted().map(::JsonPrimitive)))
+                }
             }
         }
     }
 
-    private fun description(device: String, writeDraft: Boolean, plan: DuplicatePlan): String = buildString {
+    private fun description(device: String, totalCount: Int, writtenCount: Int, plan: DuplicatePlan): String = buildString {
         append("Агент ($device): ")
-        append(if (writeDraft) "подтверждена операция из «Входящих»" else "черновик из «Входящих» уже есть в журнале")
+        if (totalCount == 1) {
+            append(if (writtenCount > 0) "подтверждена операция из «Входящих»" else "черновик из «Входящих» уже есть в журнале")
+        } else {
+            append(if (writtenCount > 0) "подтверждено операций из «Входящих»: $writtenCount" else "черновики из «Входящих» ($totalCount) уже есть в журнале")
+        }
         if (plan.softDeletes.isNotEmpty()) append("; заменено записей ${plan.softDeletes.size}")
         if (plan.updates.isNotEmpty()) append("; дополнено записей ${plan.updates.size}")
     }
@@ -249,15 +332,30 @@ class ApproveInboxTool(private val session: AgentSession) {
  * [ApproveInboxTool]: leaves a draft's `.mdb` untouched, just marks it rejected so it stops showing
  * up in [ListInboxTool]. */
 class RejectInboxTool(private val session: AgentSession) {
-    fun execute(inboxId: String): JsonObject {
+    fun execute(inboxId: String): JsonObject = executeBatch(listOf(inboxId))
+
+    fun executeBatch(inboxIds: List<String>): JsonObject {
+        if (inboxIds.isEmpty()) return errorResult("no inbox entries selected")
+        if (inboxIds.distinct().size != inboxIds.size) return errorResult("duplicate inbox entry ids")
         val store = InboxStore(session.dataDirectory)
         return store.locked {
-            val entry = find(inboxId) ?: return@locked errorResult("no such inbox entry: $inboxId")
-            if (entry.status != INBOX_STATUS_PENDING) return@locked errorResult("inbox entry $inboxId is already ${entry.status}")
-            updateStatus(inboxId, INBOX_STATUS_REJECTED)
-            buildJsonObject {
-                put("ok", true)
-                put("id", inboxId)
+            val entriesById = readAll().associateBy { it.id }
+            for (inboxId in inboxIds) {
+                val entry = entriesById[inboxId] ?: return@locked errorResult("no such inbox entry: $inboxId")
+                if (entry.status != INBOX_STATUS_PENDING) return@locked errorResult("inbox entry $inboxId is already ${entry.status}")
+            }
+            updateStatuses(inboxIds, INBOX_STATUS_REJECTED)
+            if (inboxIds.size == 1) {
+                buildJsonObject {
+                    put("ok", true)
+                    put("id", inboxIds.single())
+                }
+            } else {
+                buildJsonObject {
+                    put("ok", true)
+                    put("ids", JsonArray(inboxIds.map(::JsonPrimitive)))
+                    put("count", inboxIds.size)
+                }
             }
         }
     }

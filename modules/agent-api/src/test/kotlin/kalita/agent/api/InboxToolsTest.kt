@@ -23,6 +23,7 @@ import kalita.storage.local.toDataset
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -432,6 +433,57 @@ class InboxToolsTest {
         buildDemoFixture(file)
         AgentSession.open(file).use { session ->
             ApproveInboxTool(session).execute("no-such-id").getValue("ok").jsonPrimitive.boolean shouldBe false
+        }
+    }
+
+    @Test
+    fun `batch approve commits all selected drafts in one change set and checks whole receipt`(@TempDir dir: Path) {
+        withSession(dir, "batch-approve") { session, ids ->
+            val journalRow = session.journalRow(ids, "300.00", comment = null)
+            val store = InboxStore(session.dataDirectory)
+            val e1 = store.add(draft(ids).copy(amount = BigDecimal("100.00"), comment = "a"), "agent:test", "receipt-1")
+            val e2 = store.add(draft(ids).copy(amount = BigDecimal("200.00"), comment = "b"), "agent:test", "receipt-1")
+            val e3 = store.add(draft(ids).copy(amount = BigDecimal("50.00"), comment = "c"), "agent:other", "other-req")
+
+            val report = ApproveInboxTool(session).duplicateReport(listOf(e1.id, e2.id, e3.id))!!
+            report.clean shouldBe false
+            report.findings.single().candidates shouldBe listOf(0, 1)
+            report.findings.single().rows.single().operation.id shouldBe journalRow.id
+
+            val dupSession = DuplicateSession(
+                listOf(e1, e2, e3).map { DuplicateCandidate(Strings.INBOX_DRAFT, it.draft) },
+                report,
+                DuplicateSource.INBOX,
+            )
+            val finding = dupSession.next()!!
+            dupSession.decide(finding, DuplicateAction.KEEP_BOTH)
+
+            val result = ApproveInboxTool(session).executeBatch(listOf(e1.id, e2.id, e3.id), dupSession.plan())
+            result.getValue("ok").jsonPrimitive.boolean shouldBe true
+            result.getValue("count").jsonPrimitive.int shouldBe 3
+            result.getValue("writtenCount").jsonPrimitive.int shouldBe 3
+            session.live() shouldBe 4
+            session.history().last().changeSet.ops.size shouldBe 3
+            ListInboxTool(session).execute().getValue("entries").jsonArray.shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `batch approve and reject leave everything unchanged if any id is missing or stale`(@TempDir dir: Path) {
+        withSession(dir, "batch-atomic") { session, ids ->
+            val store = InboxStore(session.dataDirectory)
+            val e1 = store.add(draft(ids).copy(amount = BigDecimal("100.00")), "agent:test", "r1")
+            val e2 = store.add(draft(ids).copy(amount = BigDecimal("200.00")), "agent:test", "r2")
+
+            ApproveInboxTool(session).executeBatch(listOf(e1.id, "missing")).getValue("ok").jsonPrimitive.boolean shouldBe false
+            RejectInboxTool(session).executeBatch(listOf(e1.id, "missing")).getValue("ok").jsonPrimitive.boolean shouldBe false
+            ListInboxTool(session).execute().getValue("entries").jsonArray.size shouldBe 2
+
+            val rejected = RejectInboxTool(session).executeBatch(listOf(e1.id, e2.id))
+            rejected.getValue("ok").jsonPrimitive.boolean shouldBe true
+            rejected.getValue("count").jsonPrimitive.int shouldBe 2
+            ListInboxTool(session).execute().getValue("entries").jsonArray.shouldBeEmpty()
+            session.live() shouldBe 0
         }
     }
 }

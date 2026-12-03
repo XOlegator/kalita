@@ -6,6 +6,7 @@ package kalita.presentation
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 
 class FormatterTest {
@@ -37,5 +38,15 @@ class FormatterTest {
     @Test
     fun `zero amount`() {
         Formatter.amount(BigDecimal.ZERO) shouldBe "0,00"
+    }
+
+    @Test
+    fun `whole amount rounds magnitude up without decimals`() {
+        Formatter.amount(BigDecimal("1234.00"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "1\u00a0234"
+        Formatter.amount(BigDecimal("1234.01"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "1\u00a0235"
+        Formatter.amount(BigDecimal("-150.00"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "-150"
+        Formatter.amount(BigDecimal("-150.01"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "-151"
+        Formatter.amount(BigDecimal("-0.01"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "-1"
+        Formatter.amount(BigDecimal.ZERO, scale = 0, roundingMode = RoundingMode.UP) shouldBe "0"
     }
 }

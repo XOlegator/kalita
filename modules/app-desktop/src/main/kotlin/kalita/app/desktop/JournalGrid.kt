@@ -4,6 +4,7 @@
 package kalita.app.desktop
 
 import io.qt.core.QAbstractTableModel
+import io.qt.core.QItemSelection
 import io.qt.core.QMetaObject
 import io.qt.core.QModelIndex
 import io.qt.core.QPoint
@@ -40,6 +41,7 @@ import kalita.core.JournalRow
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
 import kalita.core.SortKey
+import kalita.core.aggregate
 import kalita.presentation.Formatter
 import kalita.presentation.JournalRowFormatter
 import kalita.presentation.Strings
@@ -57,18 +59,20 @@ class JournalGrid(
 ) : QWidget(parent) {
 
     private val tableModel = JournalTableModel()
-    private val tableView = QTableView()
+    internal val tableView = QTableView()
 
     // Frozen pane for pinned columns (§6.2 "закрепление... колонок", FR-41): a second view over
     // the same model, showing only the pinned columns while the main view hides them — each
     // column renders in exactly one of the two views, never both.
-    private val frozenView = QTableView()
+    internal val frozenView = QTableView()
     private val pinnedColumns = linkedSetOf<JournalColumn>()
     private val hiddenColumns = mutableSetOf<JournalColumn>()
+    private var syncingPinnedWidths = false
 
     private val currencyCombo = QComboBox()
     private val aggCombo = QComboBox()
     private val footerLabel = QLabel()
+    internal val selectedLabel = QLabel()
     private val rowCountLabel = QLabel()
     private val textFilterField = QLineEdit()
     private val viewButton = QToolButton()
@@ -155,6 +159,7 @@ class JournalGrid(
         tableView.setAlternatingRowColors(true)
         tableView.horizontalHeader()?.setStretchLastSection(true)
         tableView.horizontalHeader()?.sectionClicked?.connect(this::onHeaderClicked)
+        tableView.horizontalHeader()?.sectionResized?.connect(this::onMainSectionResized)
         tableView.horizontalHeader()?.setSectionsMovable(true)
         tableView.horizontalHeader()?.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         tableView.horizontalHeader()?.customContextMenuRequested?.connect(this::onHeaderContextMenu)
@@ -162,6 +167,7 @@ class JournalGrid(
         tableView.setSortingEnabled(false)
         tableView.doubleClicked.connect(this::onDoubleClicked)
         tableView.selectionModel()?.currentChanged?.connect(this::onCurrentRowChanged)
+        tableView.selectionModel()?.selectionChanged?.connect(this::onTableSelectionChanged)
         layout.addWidget(tableView, 1)
 
         setupFrozenView()
@@ -177,6 +183,8 @@ class JournalGrid(
         aggCombo.currentIndexChanged.connect(this::onAggChanged)
         footerRow.addWidget(aggCombo)
         footerRow.addWidget(footerLabel, 1)
+        selectedLabel.setVisible(false)
+        footerRow.addWidget(selectedLabel)
         footerRow.addWidget(rowCountLabel)
         layout.addLayout(footerRow)
     }
@@ -200,6 +208,11 @@ class JournalGrid(
     @Suppress("UNUSED_PARAMETER")
     private fun onCurrentRowChanged(current: QModelIndex, previous: QModelIndex) {
         onSelectionChanged?.invoke(if (current.isValid) tableModel.rowAt(current.row()) else null)
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun onTableSelectionChanged(selected: QItemSelection, deselected: QItemSelection) {
+        updateSelectionSummary()
     }
 
     // --- Pinned columns / frozen pane (FR-41) ---
@@ -228,9 +241,33 @@ class JournalGrid(
         // pinned column's header lands on *this* header, not tableView's own — without this, that
         // one column's header silently never sorted at all (dev_plan.md FR-25).
         frozenView.horizontalHeader()?.sectionClicked?.connect(this::onHeaderClicked)
+        frozenView.horizontalHeader()?.sectionResized?.connect(this::onFrozenSectionResized)
         // Bidirectional, guarded so the two views don't bounce a wheel/drag scroll back and forth.
         tableView.verticalScrollBar()?.valueChanged?.connect(this::onMainVerticalScroll)
         frozenView.verticalScrollBar()?.valueChanged?.connect(this::onFrozenVerticalScroll)
+    }
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun onMainSectionResized(logicalIndex: Int, oldSize: Int, newSize: Int) =
+        syncPinnedSectionWidth(frozenView, logicalIndex, newSize)
+
+    @Suppress("UNUSED_PARAMETER")
+    private fun onFrozenSectionResized(logicalIndex: Int, oldSize: Int, newSize: Int) =
+        syncPinnedSectionWidth(tableView, logicalIndex, newSize)
+
+    private fun syncPinnedSectionWidth(target: QTableView, logicalIndex: Int, newSize: Int) {
+        if (syncingPinnedWidths) return
+        val column = COLUMNS.getOrNull(logicalIndex) ?: return
+        if (column !in pinnedColumns || column in hiddenColumns) return
+        syncingPinnedWidths = true
+        try {
+            if (target.columnWidth(logicalIndex) != newSize) {
+                target.setColumnWidth(logicalIndex, newSize)
+            }
+            updateFrozenGeometry()
+        } finally {
+            syncingPinnedWidths = false
+        }
     }
 
     private fun onMainVerticalScroll(value: Int) {
@@ -277,30 +314,40 @@ class JournalGrid(
      * later call (e.g. toggling some other column's visibility).
      */
     private fun refreshColumnVisibility() {
-        for (column in COLUMNS) {
-            val idx = COLUMNS.indexOf(column)
-            val pinned = column in pinnedColumns
-            val hidden = column in hiddenColumns
-            if (pinned && !hidden) {
-                val fallback = tableView.horizontalHeader()?.defaultSectionSize() ?: 100
-                val width = tableView.columnWidth(idx).takeIf { it > 0 }
-                    ?: frozenView.columnWidth(idx).takeIf { it > 0 }
-                    ?: fallback
-                tableView.setColumnWidth(idx, width)
-                frozenView.setColumnWidth(idx, width)
+        syncingPinnedWidths = true
+        try {
+            for (column in COLUMNS) {
+                val idx = COLUMNS.indexOf(column)
+                val pinned = column in pinnedColumns
+                val hidden = column in hiddenColumns
+                if (pinned && !hidden) {
+                    val fallback = tableView.horizontalHeader()?.defaultSectionSize() ?: 100
+                    val width = tableView.columnWidth(idx).takeIf { it > 0 }
+                        ?: frozenView.columnWidth(idx).takeIf { it > 0 }
+                        ?: fallback
+                    tableView.setColumnWidth(idx, width)
+                    frozenView.setColumnWidth(idx, width)
+                }
+                tableView.horizontalHeader()?.setSectionHidden(idx, hidden)
+                frozenView.horizontalHeader()?.setSectionHidden(idx, !pinned || hidden)
             }
-            tableView.horizontalHeader()?.setSectionHidden(idx, hidden)
-            frozenView.horizontalHeader()?.setSectionHidden(idx, !pinned || hidden)
+        } finally {
+            syncingPinnedWidths = false
         }
         updateFrozenGeometry()
     }
 
     private fun updateFrozenGeometry() {
-        if (pinnedColumns.isEmpty()) {
+        val visiblePinned = pinnedColumns.filter { it !in hiddenColumns }
+        if (visiblePinned.isEmpty()) {
             frozenView.setVisible(false)
             return
         }
-        val width = pinnedColumns.sumOf { frozenView.columnWidth(COLUMNS.indexOf(it)) }
+        val width = visiblePinned.sumOf { frozenView.columnWidth(COLUMNS.indexOf(it)) }
+        if (width <= 0) {
+            frozenView.setVisible(false)
+            return
+        }
         val scrollBarHeight = tableView.horizontalScrollBar()?.let { if (it.isVisible) it.height() else 0 } ?: 0
         frozenView.setGeometry(
             tableView.frameWidth(),
@@ -457,6 +504,13 @@ class JournalGrid(
         val convStr = state.footerConvertedAmount?.let { Formatter.amount(it) } ?: "—"
         footerLabel.setText("  ${Strings.AMOUNT}: $amtStr  |  ${Strings.columnName(JournalColumn.ConvertedAmount)}: $convStr")
         rowCountLabel.setText("${Strings.ROW_COUNT_PREFIX}${state.rows.size}")
+        updateSelectionSummary()
+    }
+
+    private fun updateSelectionSummary() {
+        val text = formatSelectedSummary(selectedRows())
+        selectedLabel.setText(text)
+        selectedLabel.setVisible(text.isNotEmpty())
     }
 
     private fun selectedRows(): List<JournalRow> {
@@ -551,6 +605,7 @@ class JournalGrid(
         }
         controller.journal.setSort(newSort)
         tableModel.setRows(controller.journal.state.value.rows, controller)
+        updateSelectionSummary()
     }
 
     private fun onTextFilterChanged(text: String) {
@@ -747,4 +802,11 @@ private class LoadViewDialog(parent: QWidget?, private val settings: AppSettings
     }
 
     fun selectedView(): SavedView? = views.getOrNull(list.currentRow())
+}
+
+internal fun formatSelectedSummary(rows: List<JournalRow>): String {
+    if (rows.isEmpty()) return ""
+    val sumAmount = aggregate(rows.map { it.values.signedAmount }, Aggregate.Sum)?.let { Formatter.amount(it) } ?: "—"
+    val sumConverted = aggregate(rows.map { it.values.convertedAmount }, Aggregate.Sum)?.let { Formatter.amount(it) } ?: "—"
+    return "${Strings.SELECTED_SUM_PREFIX}${rows.size} · ${Strings.AMOUNT}: $sumAmount  |  ${Strings.columnName(JournalColumn.ConvertedAmount)}: $sumConverted  |"
 }

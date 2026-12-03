@@ -65,30 +65,23 @@ internal fun agentInboxRows(
             listOf(entry.text("device"), entry.text("clientRequestId"), entry.text("id"))
     }
 
-internal fun installInboxMenu(window: MainWindow, controller: AppController) {
-    val menu = window.menuBar().addMenu("Входящие")
-    menu.addAction("Открыть входящие…").triggered.connect(QMetaObject.Slot0 {
-        if (controller.state.value !is AppState.Ready) {
-            QMessageBox.information(window, "Входящие", "Сначала откройте базу.")
-        } else {
-            InboxDialog(window, controller, onChanged = window::updateFromState).exec()
-            window.updateFromState()
-        }
-    })
-}
-
 internal class InboxDialog(
     parent: QWidget?,
     private val controller: AppController,
     /** Runs after a confirmation changed something — the main window's views follow it. */
     private val onChanged: () -> Unit = {},
 ) : QDialog(parent) {
-    private val agents = table(agentHeaders)
+    internal val agents = table(agentHeaders).apply {
+        setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+    }
     private val recovery = table(agentHeaders)
     private val banks = table(listOf("Источник", "ID", "Счёт", "Дата", "Сумма", "Валюта", "Описание", "Продавец", "MCC"))
     private val agentStatus = QLabel()
     private val recoveryStatus = QLabel()
     private val bankStatus = QLabel()
+    internal val approveButton = QPushButton("Подтвердить")
+    internal val checkDuplicatesButton = QPushButton(Strings.DUPLICATES_CHECK_BUTTON)
+    internal val rejectButton = QPushButton("Отклонить")
 
     init {
         setWindowTitle("Входящие")
@@ -99,16 +92,13 @@ internal class InboxDialog(
         val agentLayout = QVBoxLayout(agentPage)
         agentLayout.addWidget(agentStatus)
         agentLayout.addWidget(agents, 1)
-        val approve = QPushButton("Подтвердить")
-        approve.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = true) })
-        agentLayout.addWidget(approve)
+        approveButton.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = true) })
+        agentLayout.addWidget(approveButton)
         // The duplicate control on demand, whatever the check mode (dev_plan.md «Контроль дублей»).
-        val check = QPushButton(Strings.DUPLICATES_CHECK_BUTTON)
-        check.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = true, checkDuplicates = true) })
-        agentLayout.addWidget(check)
-        val reject = QPushButton("Отклонить")
-        reject.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = false) })
-        agentLayout.addWidget(reject)
+        checkDuplicatesButton.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = true, checkDuplicates = true) })
+        agentLayout.addWidget(checkDuplicatesButton)
+        rejectButton.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = false) })
+        agentLayout.addWidget(rejectButton)
         tabs.addTab(agentPage, "Черновики агентов")
         val recoveryPage = io.qt.widgets.QWidget()
         val recoveryLayout = QVBoxLayout(recoveryPage)
@@ -162,19 +152,24 @@ internal class InboxDialog(
         }.onFailure { bankStatus.setText("Не удалось прочитать банковские строки: ${it.message ?: it}") }
     }
 
+    private fun selectedAgentIds(): List<String> {
+        val rows = agents.selectionModel()?.selectedRows()?.map { it.row() }?.distinct()?.sorted().orEmpty()
+        return rows.mapNotNull { row -> agents.item(row, agentIdColumn)?.text()?.takeIf { it.isNotEmpty() } }
+    }
+
     private fun decideAgent(approve: Boolean, checkDuplicates: Boolean = false) {
-        val row = agents.currentRow()
-        val id = if (row >= 0) agents.item(row, agentIdColumn)?.text() else null
-        if (id.isNullOrEmpty()) {
+        val ids = selectedAgentIds()
+        if (ids.isEmpty()) {
             QMessageBox.information(this, "Входящие", "Выберите черновик.")
             return
         }
         val result = if (approve) {
-            val plan = approvePlan(id, checkDuplicates) ?: return
-            runCatching { controller.approveAgentInbox(id, plan) }
+            val plan = approvePlan(ids, checkDuplicates) ?: return
+            runCatching { controller.approveAgentInbox(ids, plan) }
         } else {
-            if (QMessageBox.question(this, "Входящие", "Отклонить черновик $id?") != QMessageBox.StandardButton.Yes) return
-            runCatching { controller.rejectAgentInbox(id) }
+            val prompt = if (ids.size == 1) "Отклонить черновик ${ids.single()}?" else "Отклонить выбранные черновики (${ids.size})?"
+            if (QMessageBox.question(this, "Входящие", prompt) != QMessageBox.StandardButton.Yes) return
+            runCatching { controller.rejectAgentInbox(ids) }
         }
         result
             .onSuccess {
@@ -187,21 +182,22 @@ internal class InboxDialog(
     }
 
     /**
-     * How the selected draft is confirmed. A draft that looks like a purchase already in the journal
-     * goes through the universal window (dev_plan.md «Контроль дублей»), and the answers become the
-     * plan the confirmation is written with — the draft gives way to the old rows, or they to it, or
-     * it is written beside them. The check runs by itself in the mode that checks every save, and
-     * from «Проверить дубли» in either mode. `null` when the person stepped back: the draft stays
-     * pending and nothing is written.
+     * How the selected drafts are confirmed. Any draft (or receipt group) that looks like a
+     * purchase already in the journal goes through the universal window (dev_plan.md «Контроль
+     * дублей»), and the answers become the plan the confirmation is written with — a draft gives
+     * way to old rows, or they to it, or it is written beside them. The check runs by itself in
+     * the mode that checks every save, and from «Проверить дубли» in either mode. `null` when the
+     * person stepped back: the drafts stay pending and nothing is written.
      */
-    private fun approvePlan(id: String, checkDuplicates: Boolean): DuplicatePlan? {
-        val write = DuplicatePlan(inserts = setOf(0))
+    private fun approvePlan(ids: List<String>, checkDuplicates: Boolean): DuplicatePlan? {
+        val write = DuplicatePlan(inserts = ids.indices.toSet())
         if (checkDuplicates || controller.duplicateOptions().mode == DuplicateCheckMode.ON_SAVE) {
             val dataset = (controller.state.value as? AppState.Ready)?.dataset
-            val draft = controller.agentInboxDraft(id)
-            val report = controller.agentInboxDuplicateReport(id)
-            if (dataset != null && draft != null && report != null && !report.clean) {
-                val session = DuplicateSession(listOf(DuplicateCandidate(Strings.INBOX_DRAFT, draft)), report, DuplicateSource.INBOX)
+            val drafts = controller.agentInboxDrafts(ids)
+            val report = controller.agentInboxDuplicateReport(ids)
+            if (dataset != null && drafts != null && report != null && !report.clean) {
+                val candidates = drafts.map { DuplicateCandidate(Strings.INBOX_DRAFT, it) }
+                val session = DuplicateSession(candidates, report, DuplicateSource.INBOX)
                 return when (DuplicateConflictDialog(this, dataset, session).run()) {
                     DuplicateConflictDialog.Result.Applied -> session.plan()
                     DuplicateConflictDialog.Result.Later, DuplicateConflictDialog.Result.Cancelled -> null
@@ -209,7 +205,8 @@ internal class InboxDialog(
             }
             if (checkDuplicates) QMessageBox.information(this, Strings.DUPLICATES_TITLE, Strings.DUPLICATES_NONE)
         }
-        return if (QMessageBox.question(this, "Входящие", "Подтвердить черновик $id?") == QMessageBox.StandardButton.Yes) write else null
+        val prompt = if (ids.size == 1) "Подтвердить черновик ${ids.single()}?" else "Подтвердить выбранные черновики (${ids.size})?"
+        return if (QMessageBox.question(this, "Входящие", prompt) == QMessageBox.StandardButton.Yes) write else null
     }
 
     private fun resolveAgent(committed: Boolean) {

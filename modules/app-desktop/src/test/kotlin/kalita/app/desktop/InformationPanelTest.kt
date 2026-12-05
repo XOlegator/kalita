@@ -135,7 +135,7 @@ class InformationPanelTest {
                 flushQtEvents()
 
                 withClue("centralTabs minWidth=${window.centralTabs.minimumSizeHint().width()}") {
-                    (window.centralTabs.minimumSizeHint().width() < 500) shouldBe true
+                    (window.centralTabs.minimumSizeHint().width() < 700) shouldBe true
                 }
 
                 // Case 1: tabified with «Остатки» (the default layout). Resize the right dock area

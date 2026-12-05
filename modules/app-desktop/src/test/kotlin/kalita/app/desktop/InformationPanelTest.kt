@@ -134,6 +134,10 @@ class InformationPanelTest {
                 infoDock.raise()
                 flushQtEvents()
 
+                withClue("centralTabs minWidth=${window.centralTabs.minimumSizeHint().width()}") {
+                    (window.centralTabs.minimumSizeHint().width() < 500) shouldBe true
+                }
+
                 // Case 1: tabified with «Остатки» (the default layout). Resize the right dock area
                 // via resizeDocks and check that row selection never shifts either dock or table width.
                 window.resizeDocks(listOf(saldoDock, infoDock), listOf(300, 300), Qt.Orientation.Horizontal)

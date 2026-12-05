@@ -28,6 +28,7 @@ import io.qt.widgets.QListWidget
 import io.qt.widgets.QMenu
 import io.qt.widgets.QMessageBox
 import io.qt.widgets.QPushButton
+import io.qt.widgets.QSizePolicy
 import io.qt.widgets.QTableView
 import io.qt.widgets.QToolBar
 import io.qt.widgets.QToolButton
@@ -153,6 +154,9 @@ class JournalGrid(
         viewMenu.aboutToShow.connect(QMetaObject.Slot0 { syncInformationPanelAction() })
         refreshViewMenu()
         toolbar.addWidget(viewButton)
+        // Let the toolbar collapse into its overflow «» button when the user narrows the journal
+        // to widen side docks (e.g. «Информация»), instead of imposing a ~900 px layout floor.
+        toolbar.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
 
         layout.addWidget(toolbar)
 

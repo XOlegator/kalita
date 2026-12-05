@@ -4,6 +4,8 @@
 package kalita.app.desktop
 
 import io.qt.core.QAbstractTableModel
+import io.qt.core.QDate
+import io.qt.core.QMetaObject
 import io.qt.core.QModelIndex
 import io.qt.core.QSettings
 import io.qt.core.Qt
@@ -11,6 +13,8 @@ import io.qt.gui.QKeySequence
 import io.qt.gui.QAction
 import io.qt.gui.QCursor
 import io.qt.widgets.QApplication
+import io.qt.widgets.QCheckBox
+import io.qt.widgets.QDateEdit
 import io.qt.widgets.QDialog
 import io.qt.widgets.QDialogButtonBox
 import io.qt.widgets.QFormLayout
@@ -31,6 +35,7 @@ import kalita.presentation.DictKind
 import kalita.presentation.Formatter
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
+import java.time.LocalDate
 
 /** Which flat dictionary this browser shows. */
 enum class DictionaryKind(val title: String, val dictKind: DictKind) {
@@ -40,7 +45,7 @@ enum class DictionaryKind(val title: String, val dictKind: DictKind) {
 }
 
 /** Named item with an id — the common shape of flat dictionary entries. */
-data class DictEntry(val id: Long, val name: String?, val deleted: Boolean)
+data class DictEntry(val id: Long, val name: String?, val deleted: Boolean, val extra: String = "")
 
 /**
  * Reusable browser panel for flat dictionaries (Accounts, Counterparties, Currencies — FR-10).
@@ -52,8 +57,8 @@ class DictionaryBrowser(
     parent: QWidget? = null,
 ) : QWidget(parent) {
 
-    private val tableModel = DictTableModel()
-    private val tableView = QTableView()
+    private val tableModel = DictTableModel(if (kind == DictionaryKind.Accounts) Strings.ACCOUNT_CLOSED_ON else null)
+    internal val tableView = QTableView()
     private val searchField = QLineEdit()
     private val showDeletedAction: QAction
     private val infoLabel = QLabel()
@@ -129,7 +134,9 @@ class DictionaryBrowser(
     fun refreshData() {
         val state = controller.dictionary.state.value
         val entries = when (kind) {
-            DictionaryKind.Accounts -> state.accounts.map { DictEntry(it.id, it.name, it.deleted) }
+            DictionaryKind.Accounts -> state.accounts.map {
+                DictEntry(it.id, it.name, it.deleted, it.closedOn?.let(Formatter::date) ?: "")
+            }
             DictionaryKind.Counterparties -> state.counterparties.map { DictEntry(it.id, it.name, it.deleted) }
             DictionaryKind.Currencies -> {
                 val (base, explicit) = controller.baseCurrency()
@@ -149,6 +156,10 @@ class DictionaryBrowser(
 
     @Suppress("UNUSED_PARAMETER")
     private fun onAdd(checked: Boolean = false) {
+        if (kind == DictionaryKind.Accounts) {
+            addAccount()
+            return
+        }
         if (kind == DictionaryKind.Currencies) {
             addCurrency()
             return
@@ -169,6 +180,10 @@ class DictionaryBrowser(
     @Suppress("UNUSED_PARAMETER")
     private fun onEdit(checked: Boolean = false) {
         val entry = selectedEntry() ?: return
+        if (kind == DictionaryKind.Accounts) {
+            editAccount(entry)
+            return
+        }
         if (kind == DictionaryKind.Currencies) {
             editCurrency(entry)
             return
@@ -188,6 +203,45 @@ class DictionaryBrowser(
 
     /** Called after the base currency changed, so every view that converts amounts is rebuilt. */
     var onBaseCurrencyChanged: (() -> Unit)? = null
+
+    /** Called after dictionary changes that affect other open panels (e.g. account closing dates). */
+    var onDataChanged: (() -> Unit)? = null
+
+    private fun addAccount() {
+        val dialog = AccountEditDialog(this, "", null, isNew = true)
+        if (dialog.exec() != QDialog.DialogCode.Accepted.value()) return
+        val name = dialog.nameValue().trim()
+        if (isDuplicate(name)) {
+            QMessageBox.warning(this, Strings.ADD, Strings.duplicateWarning(name))
+        }
+        handleResult(controller.addAccount(name, dialog.closedOnValue()))
+    }
+
+    private fun editAccount(entry: DictEntry) {
+        val account = controller.dictionary.state.value.accounts.firstOrNull { it.id == entry.id } ?: return
+        val dialog = AccountEditDialog(this, account.name ?: "", account.closedOn, isNew = false)
+        if (dialog.exec() != QDialog.DialogCode.Accepted.value()) return
+        val newName = dialog.nameValue().trim()
+        val newClosedOn = dialog.closedOnValue()
+        val oldName = account.name ?: ""
+        if (newName != oldName) {
+            if (isDuplicate(newName, entry.id)) {
+                QMessageBox.warning(this, Strings.EDIT, Strings.duplicateWarning(newName))
+            }
+            val result = controller.updateAccount(entry.id, newName)
+            if (result !is SubmitResult.Applied) {
+                handleResult(result)
+                return
+            }
+        }
+        if (newClosedOn != account.closedOn) {
+            controller.setAccountClosingDate(entry.id, newClosedOn)
+        }
+        if (newName != oldName || newClosedOn != account.closedOn) {
+            refreshData()
+            onDataChanged?.invoke()
+        }
+    }
 
     @Suppress("UNUSED_PARAMETER")
     private fun onSetBase(checked: Boolean = false) {
@@ -290,8 +344,12 @@ class DictionaryBrowser(
             infoLabel.setText("")
             return
         }
+        val parts = buildList {
+            add("id: ${entry.id}")
+            if (entry.extra.isNotEmpty()) add(Strings.accountClosedMark(entry.extra))
+        }
         val deleted = if (entry.deleted) " [удалён]" else ""
-        infoLabel.setText("${entry.name ?: "—"}$deleted (id: ${entry.id})")
+        infoLabel.setText("${entry.name ?: "—"}$deleted (${parts.joinToString(", ")})")
     }
 
     private fun isDuplicate(name: String, excludeId: Long? = null): Boolean {
@@ -306,15 +364,18 @@ class DictionaryBrowser(
 
     private fun handleResult(result: SubmitResult) {
         when (result) {
-            is SubmitResult.Applied -> refreshData()
+            is SubmitResult.Applied -> {
+                refreshData()
+                onDataChanged?.invoke()
+            }
             is SubmitResult.Conflicts -> QMessageBox.warning(this, "Конфликт", "Данные изменены извне.")
             is SubmitResult.Failed -> QMessageBox.critical(this, "Ошибка", result.reason)
         }
     }
 }
 
-/** Simple two-column table model for flat dictionary items. */
-private class DictTableModel : QAbstractTableModel() {
+/** Table model for flat dictionary items, with an optional extra metadata column (e.g. closing date). */
+private class DictTableModel(private val extraColumnHeader: String? = null) : QAbstractTableModel() {
     private var entries: List<DictEntry> = emptyList()
 
     fun setData(data: List<DictEntry>) {
@@ -327,26 +388,86 @@ private class DictTableModel : QAbstractTableModel() {
 
     override fun rowCount(parent: QModelIndex?): Int = entries.size
 
-    override fun columnCount(parent: QModelIndex?): Int = 2
+    override fun columnCount(parent: QModelIndex?): Int = if (extraColumnHeader != null) 3 else 2
 
     override fun data(index: QModelIndex, role: Int): Any? {
         if (role != Qt.ItemDataRole.DisplayRole) return null
         val entry = entries.getOrNull(index.row()) ?: return null
-        return when (index.column()) {
-            0 -> entry.name ?: ""
-            1 -> if (entry.deleted) "✗" else ""
+        return when {
+            index.column() == 0 -> entry.name ?: ""
+            extraColumnHeader != null && index.column() == 1 -> entry.extra
+            index.column() == (if (extraColumnHeader != null) 2 else 1) -> if (entry.deleted) "✗" else ""
             else -> null
         }
     }
 
     override fun headerData(section: Int, orientation: Qt.Orientation, role: Int): Any? {
         if (role != Qt.ItemDataRole.DisplayRole || orientation != Qt.Orientation.Horizontal) return null
-        return when (section) {
-            0 -> Strings.NAME
-            1 -> ""
+        return when {
+            section == 0 -> Strings.NAME
+            extraColumnHeader != null && section == 1 -> extraColumnHeader
+            section == (if (extraColumnHeader != null) 2 else 1) -> ""
             else -> null
         }
     }
+}
+
+/** Add or edit an account, including its optional local closing date (stored in `DatabaseSettings`). */
+class AccountEditDialog(
+    parent: QWidget?,
+    name: String,
+    closedOn: LocalDate?,
+    isNew: Boolean = name.isEmpty(),
+) : QDialog(parent) {
+    internal val nameField = QLineEdit(name)
+    internal val closedCheck = QCheckBox(Strings.ACCOUNT_CLOSED_CHECK)
+    internal val closedDateEdit = QDateEdit()
+
+    init {
+        setWindowTitle(if (isNew) Strings.ADD else Strings.EDIT)
+        setMinimumWidth(420)
+        val layout = QFormLayout(this)
+        layout.addRow(Strings.NAME, nameField)
+
+        val dateRow = QHBoxLayout()
+        val initial = closedOn ?: LocalDate.now()
+        closedDateEdit.setCalendarPopup(true)
+        closedDateEdit.setDisplayFormat("dd.MM.yyyy")
+        closedDateEdit.setDate(QDate(initial.year, initial.monthValue, initial.dayOfMonth))
+        closedCheck.setChecked(closedOn != null)
+        closedDateEdit.setEnabled(closedOn != null)
+        closedCheck.toggled.connect(QMetaObject.Slot1 { checked: Boolean -> closedDateEdit.setEnabled(checked) })
+        dateRow.addWidget(closedCheck)
+        dateRow.addWidget(closedDateEdit, 1)
+        layout.addRow(Strings.ACCOUNT_CLOSED_ON, dateRow)
+
+        val hint = QLabel(Strings.ACCOUNT_CLOSED_HINT)
+        hint.setWordWrap(true)
+        layout.addRow(hint)
+
+        val buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButtons(
+                QDialogButtonBox.StandardButton.Ok, QDialogButtonBox.StandardButton.Cancel,
+            ),
+        )
+        buttons.accepted.connect(this::onAccept)
+        buttons.rejected.connect(this::reject)
+        layout.addWidget(buttons)
+    }
+
+    private fun onAccept() {
+        if (nameField.text().isBlank()) {
+            QMessageBox.warning(this, windowTitle(), Strings.NAME_REQUIRED)
+            return
+        }
+        accept()
+    }
+
+    fun nameValue(): String = nameField.text()
+
+    fun closedOnValue(): LocalDate? =
+        if (!closedCheck.isChecked) null
+        else closedDateEdit.date().let { LocalDate.of(it.year(), it.month(), it.day()) }
 }
 
 /**

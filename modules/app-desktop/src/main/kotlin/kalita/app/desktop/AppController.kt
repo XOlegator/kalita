@@ -181,7 +181,9 @@ class AppController(
     private fun recomputeEffectiveFilter() {
         val quickKeys = quickFilterConditions.map { it.fieldKey() }.toSet()
         val main = filter.state.value.filter.conditions.filter { it.fieldKey() !in quickKeys }
-        journal.applyFilter(JournalFilter(main + quickFilterConditions))
+        val effective = JournalFilter(main + quickFilterConditions)
+        journal.applyFilter(effective)
+        saldo.setPeriodFilter(effective)
     }
 
     @Synchronized
@@ -447,8 +449,28 @@ class AppController(
 
     // --- Dictionary CRUD (FR-10…FR-14) ---
 
-    fun addAccount(name: String): SubmitResult = submitChange("Добавить счёт «$name»") { builder ->
-        builder.insert(Table.Accounts, builder.nextTempKey(), mapOf("Name" to name))
+    fun addAccount(name: String, closedOn: LocalDate? = null): SubmitResult {
+        var key: kalita.storage.api.TempKey? = null
+        val result = submitChange("Добавить счёт «$name»") { builder ->
+            key = builder.nextTempKey()
+            builder.insert(Table.Accounts, checkNotNull(key), mapOf("Name" to name))
+        }
+        if (result is SubmitResult.Applied && closedOn != null) {
+            key?.let { result.tempKeys[it] }?.let { setAccountClosingDate(it, closedOn) }
+        }
+        return result
+    }
+
+    /** Sets or clears (`closedOn == null`) an account's closing date in per-database Kalita settings. */
+    @Synchronized
+    fun setAccountClosingDate(accountId: Long, closedOn: LocalDate?) {
+        val sess = session ?: return
+        val dir = currentDataDirectory ?: return
+        DatabaseSettings(dir).setAccountClosingDate(accountId, closedOn)
+        val current = _state.value as? AppState.Ready ?: return
+        val dataset = sess.snapshot.toDataset(dir)
+        feedPresenters(dataset)
+        _state.value = current.copy(dataset = dataset)
     }
 
     fun updateAccount(id: Long, name: String): SubmitResult = submitChange("Изменить счёт") { builder ->

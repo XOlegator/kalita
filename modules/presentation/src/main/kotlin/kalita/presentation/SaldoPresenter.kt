@@ -4,6 +4,7 @@
 package kalita.presentation
 
 import kalita.core.Dataset
+import kalita.core.JournalFilter
 import kalita.core.RateService
 import kalita.core.Saldo
 import kalita.core.SaldoService
@@ -12,10 +13,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.math.BigDecimal
+import java.time.LocalDate
 
 data class SaldoState(
     val saldo: Saldo = Saldo(emptyList(), SaldoTotal(BigDecimal.ZERO, BigDecimal.ZERO, emptySet())),
     val reductionCurrencyId: Long? = null,
+    val periodFilter: JournalFilter = JournalFilter.CURRENT_MONTH,
 )
 
 /**
@@ -47,8 +50,14 @@ class SaldoPresenter {
         recompute()
     }
 
-    private fun recompute() {
+    /** Updates the viewing period filter used to hide accounts closed before the period. */
+    fun setPeriodFilter(filter: JournalFilter, today: LocalDate = LocalDate.now()) {
+        _state.value = _state.value.copy(periodFilter = filter)
+        recompute(today)
+    }
+
+    private fun recompute(today: LocalDate = LocalDate.now()) {
         val s = _state.value
-        _state.value = s.copy(saldo = SaldoService.compute(dataset, rates, s.reductionCurrencyId))
+        _state.value = s.copy(saldo = SaldoService.compute(dataset, rates, s.reductionCurrencyId, s.periodFilter, today))
     }
 }

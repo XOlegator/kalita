@@ -20,6 +20,7 @@ import java.io.File
 import java.math.BigDecimal
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.time.LocalDate
 
 /**
  * Kalita's own per-database settings, in `database-settings.json` of the database's data directory
@@ -75,6 +76,33 @@ class DatabaseSettings(private val dataDirectory: File) {
         )
     }
 
+    /** Per-account inclusive last active dates, keyed by `Account.id` (empty when none set). */
+    fun accountClosingDates(): Map<Long, LocalDate> {
+        val obj = runCatching { read()[ACCOUNT_CLOSING_DATES]?.jsonObject }.getOrNull() ?: return emptyMap()
+        val result = LinkedHashMap<Long, LocalDate>()
+        for ((key, value) in obj) {
+            val id = key.toLongOrNull() ?: continue
+            val dateStr = value.jsonPrimitive.contentOrNull ?: continue
+            val date = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
+            result[id] = date
+        }
+        return result
+    }
+
+    /** Sets or clears (`closedOn == null`) the inclusive closing date for [accountId]. */
+    fun setAccountClosingDate(accountId: Long, closedOn: LocalDate?) {
+        val current = accountClosingDates().toMutableMap()
+        if (closedOn == null) current.remove(accountId) else current[accountId] = closedOn
+        val root = read()
+        val next = if (current.isEmpty()) {
+            JsonObject(root - ACCOUNT_CLOSING_DATES)
+        } else {
+            val encoded = JsonObject(current.entries.associate { (id, date) -> id.toString() to JsonPrimitive(date.toString()) })
+            JsonObject(root + (ACCOUNT_CLOSING_DATES to encoded))
+        }
+        write(next)
+    }
+
     private fun write(next: JsonObject) {
         dataDirectory.mkdirs()
         val temp = File(dataDirectory, "$FILE_NAME.tmp")
@@ -88,9 +116,18 @@ class DatabaseSettings(private val dataDirectory: File) {
         const val DUPLICATE_MODE = "duplicateCheckMode"
         const val DUPLICATE_TOLERANCE = "duplicateAmountTolerance"
         const val DUPLICATE_DAYS = "duplicateDaysWindow"
+        const val ACCOUNT_CLOSING_DATES = "accountClosingDates"
     }
 }
 
 /** [toDataset] with this database's own settings applied — what every shell shows and computes from. */
 fun DbSnapshot.toDataset(dataDirectory: File?): Dataset =
-    toDataset().let { dataset -> dataDirectory?.let { dataset.withBaseCurrency(DatabaseSettings(it).baseCurrencyId) } ?: dataset }
+    toDataset().let { dataset ->
+        if (dataDirectory == null) dataset
+        else {
+            val settings = DatabaseSettings(dataDirectory)
+            dataset
+                .withBaseCurrency(settings.baseCurrencyId)
+                .withAccountClosingDates(settings.accountClosingDates())
+        }
+    }

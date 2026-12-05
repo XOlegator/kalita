@@ -47,6 +47,14 @@ data class DateInterval(val from: DateBound?, val to: DateBound?) {
     fun contains(date: LocalDate, today: LocalDate): Boolean =
         (from == null || !date.isBefore(from.resolve(today))) && (to == null || !date.isAfter(to.resolve(today)))
 
+    /** Whether `(-∞, closing]` shares at least one calendar day with this interval. */
+    fun overlapsThrough(closing: LocalDate, today: LocalDate): Boolean {
+        val start = from?.resolve(today)
+        val end = to?.resolve(today)
+        if (start != null && end != null && start.isAfter(end)) return false
+        return start == null || !closing.isBefore(start)
+    }
+
     companion object {
         fun day(date: LocalDate) = DateInterval(DateBound.Fixed(date), DateBound.Fixed(date))
 

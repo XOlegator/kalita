@@ -103,6 +103,10 @@ object Strings {
     const val REFRESH = "Обновить"
 
     const val NAME = "Наименование"
+    const val ACCOUNT_CLOSED_ON = "Дата закрытия"
+    const val ACCOUNT_CLOSED_CHECK = "Ограничить срок активности (закрыт с даты):"
+    const val ACCOUNT_CLOSED_HINT = "После этой даты счёт не показывается в «Остатках», если выбранный период целиком позже неё. Настройка хранится локально в файле Kalita, не в Data.mdb."
+    fun accountClosedMark(dateText: String): String = "закрыт $dateText"
     const val CB_ID = "Код ЦБ"
     const val DATE = "Дата"
     const val RATE = "Курс"

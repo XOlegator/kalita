@@ -43,7 +43,12 @@ class MainWindow(private val controller: AppController, private val settings: Ap
     internal val centralTabs = QTabWidget()
 
     // Dictionary browsers
-    private val accountsBrowser = DictionaryBrowser(controller, DictionaryKind.Accounts)
+    internal val accountsBrowser = DictionaryBrowser(controller, DictionaryKind.Accounts).also {
+        it.onDataChanged = {
+            saldoPanel.refreshData()
+            journalGrid.refreshData()
+        }
+    }
     private val counterpartiesBrowser = DictionaryBrowser(controller, DictionaryKind.Counterparties)
     private val currenciesBrowser = DictionaryBrowser(controller, DictionaryKind.Currencies).also { it.onBaseCurrencyChanged = { updateFromState() } }
     private val budgetTreeBrowser = BudgetTreeBrowser(controller)
@@ -51,14 +56,14 @@ class MainWindow(private val controller: AppController, private val settings: Ap
 
     // Journal and dock panels (stage 5)
     internal val journalGrid = JournalGrid(controller, settings)
-    private val saldoPanel = SaldoPanel(controller)
+    internal val saldoPanel = SaldoPanel(controller)
     private val historyPanel = HistoryPanel(controller)
 
     // Filter and quick filter panels (stage 6, §6.3)
-    private val quickFilterPanel = QuickFilterPanel(controller).also { it.onFilterApplied = journalGrid::refreshData }
+    private val quickFilterPanel = QuickFilterPanel(controller).also { it.onFilterApplied = ::onJournalFilterChanged }
     private val filterPanel = FilterPanel(controller, settings).also {
         it.quickFilterPanel = quickFilterPanel
-        it.onFilterApplied = journalGrid::refreshData
+        it.onFilterApplied = ::onJournalFilterChanged
     }
 
     // Information panel (stage 7, §6.2/FR-40): current journal row's card.
@@ -83,6 +88,7 @@ class MainWindow(private val controller: AppController, private val settings: Ap
         journalGrid.onSelectionChanged = { row ->
             informationPanel.showOperation(row, (controller.state.value as? AppState.Ready)?.dataset ?: Dataset.EMPTY)
         }
+        journalGrid.onViewApplied = { saldoPanel.refreshData() }
         setupMenuBar()
         setupStatusBar()
         setupDockPanels()
@@ -501,6 +507,11 @@ class MainWindow(private val controller: AppController, private val settings: Ap
         buttons.accepted.connect(dialog::accept)
         layout.addWidget(buttons)
         dialog.exec()
+    }
+
+    private fun onJournalFilterChanged() {
+        journalGrid.refreshData()
+        saldoPanel.refreshData()
     }
 
     private fun openJournal() {

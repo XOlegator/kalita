@@ -30,7 +30,7 @@ class SaldoPanel(
 ) : QWidget(parent) {
 
     private val tableModel = SaldoTableModel()
-    private val tableView = QTableView()
+    internal val tableView = QTableView()
 
     init {
         val layout = QVBoxLayout(this)

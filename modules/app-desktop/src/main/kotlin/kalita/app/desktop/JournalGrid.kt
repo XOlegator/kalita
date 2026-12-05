@@ -83,6 +83,9 @@ class JournalGrid(
     /** Pushed the current row (or `null`) on every selection change — feeds [InformationPanel] (FR-40). */
     var onSelectionChanged: ((JournalRow?) -> Unit)? = null
 
+    /** Called after loading a saved view, so dependent panels (like «Остатки») refresh for the new period. */
+    var onViewApplied: (() -> Unit)? = null
+
     private val settingsGroup = "journal/incomeExpense"
 
     init {
@@ -381,6 +384,7 @@ class JournalGrid(
         if (view.reductionCurrencyId != null) controller.journal.setReductionCurrency(view.reductionCurrencyId)
         runCatching { JournalFilterJson.decodeFromString(view.filterJson) }.getOrNull()?.let(controller::applyFilter)
         refreshData()
+        onViewApplied?.invoke()
     }
 
     /** Wires the «Показывать панель информации» checkable entry in the «Вид» toolbar menu. */

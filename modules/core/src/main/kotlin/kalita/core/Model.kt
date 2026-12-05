@@ -45,7 +45,30 @@ data class BudgetItem(
     val deleted: Boolean = false,
 )
 
-data class Account(val id: Long, val name: String?, val deleted: Boolean = false)
+/**
+ * Payment account (`Account`). [closedOn] is Kalita's own optional inclusive last active date, kept
+ * outside `Data.mdb` in `DatabaseSettings` so the Jet4 schema stays compatible with X-Cash.
+ */
+data class Account(
+    val id: Long,
+    val name: String?,
+    val deleted: Boolean = false,
+    val closedOn: LocalDate? = null,
+) {
+    /**
+     * Whether this account is active on at least one day of the date conditions in [filter]
+     * (always `true` when [closedOn] is `null`, or when [filter] imposes no date bounds).
+     */
+    fun isActiveIn(filter: JournalFilter, today: LocalDate = LocalDate.now()): Boolean {
+        val closing = closedOn ?: return true
+        val dateConditions = filter.conditions.filterIsInstance<DateCondition>()
+        if (dateConditions.isEmpty()) return true
+        return dateConditions.all { cond ->
+            if (cond.inverted) return@all true
+            cond.intervals.any { it.overlapsThrough(closing, today) }
+        }
+    }
+}
 
 /** «Кто/Кому» (`People`). */
 data class Counterparty(val id: Long, val name: String?, val deleted: Boolean = false)
@@ -147,6 +170,13 @@ class Dataset(
     /** The same data with the base currency set by the user ([id]), or back to automatic (`null`). */
     fun withBaseCurrency(id: Long?): Dataset =
         if (id == baseCurrencyOverride) this else Dataset(operations, operationTypes, budgetItems, accounts, counterparties, currencies, rates, id)
+
+    /** The same data with per-account closing dates applied from Kalita's external settings. */
+    fun withAccountClosingDates(dates: Map<Long, LocalDate>): Dataset {
+        if (dates.isEmpty() && accounts.none { it.closedOn != null }) return this
+        val updated = accounts.map { acc -> acc.copy(closedOn = dates[acc.id]) }
+        return Dataset(operations, operationTypes, budgetItems, updated, counterparties, currencies, rates, baseCurrencyOverride)
+    }
 
     companion object {
         val EMPTY = Dataset()

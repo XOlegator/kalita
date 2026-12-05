@@ -140,8 +140,17 @@ class InformationPanelTest {
 
                 // Case 1: tabified with «Остатки» (the default layout). Resize the right dock area
                 // via resizeDocks and check that row selection never shifts either dock or table width.
+                val filterDock = window.dockWidgets[Strings.FILTER_TITLE]
+                val quickDock = window.dockWidgets[Strings.QUICK_FILTER_TITLE]
+                val histDock = window.dockWidgets[Strings.HISTORY_TITLE]
+                val beforeSnap =
+                    "before(info=${infoDock.width()},central=${window.centralTabs.width()}," +
+                        "cHint=${window.centralTabs.sizeHint().width()},cMin=${window.centralTabs.minimumSizeHint().width()}," +
+                        "filter=${filterDock?.width()},fHint=${filterDock?.sizeHint()?.width()},fMin=${filterDock?.minimumSizeHint()?.width()}," +
+                        "qMin=${quickDock?.minimumSizeHint()?.width()},hMin=${histDock?.minimumSizeHint()?.width()})"
                 window.resizeDocks(listOf(saldoDock, infoDock), listOf(300, 300), Qt.Orientation.Horizontal)
                 flushQtEvents()
+                val after1Snap = "after1(info=${infoDock.width()},central=${window.centralTabs.width()},filter=${filterDock?.width()})"
                 val tabifiedDockWidth = infoDock.width()
                 val tabifiedCentralWidth = window.centralTabs.width()
 
@@ -149,9 +158,10 @@ class InformationPanelTest {
                     window.journalGrid.tableView.selectRow(rowIdx)
                     flushQtEvents()
                     withClue(
-                        "Case1 row=$rowIdx window=${window.width()} info=${infoDock.width()} " +
-                            "saldo=${saldoDock.width()} central=${window.centralTabs.width()} " +
-                            "filter=${window.dockWidgets[Strings.FILTER_TITLE]?.width()}",
+                        "Case1 row=$rowIdx $beforeSnap $after1Snap " +
+                            "now(window=${window.width()},info=${infoDock.width()},saldo=${saldoDock.width()}," +
+                            "central=${window.centralTabs.width()},cMin=${window.centralTabs.minimumSizeHint().width()}," +
+                            "filter=${filterDock?.width()})",
                     ) {
                         infoDock.width() shouldBe tabifiedDockWidth
                         window.centralTabs.width() shouldBe tabifiedCentralWidth

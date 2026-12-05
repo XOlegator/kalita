@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/XOlegator/kalita/compare/v0.21.0...v0.22.0) (2026-12-05)
+
+
+### Features
+
+* **desktop:** add account closing dates and stabilize information panel ([#176](https://github.com/XOlegator/kalita/issues/176)) ([45d7a52](https://github.com/XOlegator/kalita/commit/45d7a5294bd25f3e195a606b031193ebcde3e865))
+
 ## [0.21.0](https://github.com/XOlegator/kalita/compare/v0.20.1...v0.21.0) (2026-12-03)
 
 

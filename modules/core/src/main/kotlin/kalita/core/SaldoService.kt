@@ -4,6 +4,7 @@
 package kalita.core
 
 import java.math.BigDecimal
+import java.time.LocalDate
 
 /** One line of the «Остатки» panel: an account in one currency (dev_plan.md §5.3). */
 data class SaldoLine(
@@ -36,7 +37,13 @@ data class Saldo(val lines: List<SaldoLine>, val total: SaldoTotal)
  * only which account fields it fills.
  */
 object SaldoService {
-    fun compute(dataset: Dataset, rates: RateService, reductionCurrencyId: Long?): Saldo {
+    fun compute(
+        dataset: Dataset,
+        rates: RateService,
+        reductionCurrencyId: Long?,
+        periodFilter: JournalFilter? = null,
+        today: LocalDate = LocalDate.now(),
+    ): Saldo {
         val received = LinkedHashMap<Pair<Long, Long?>, BigDecimal>()
         val spent = LinkedHashMap<Pair<Long, Long?>, BigDecimal>()
         for (op in dataset.operations) {
@@ -46,6 +53,10 @@ object SaldoService {
             op.accountFrom?.let { spent.merge(it to op.currencyId, amount, BigDecimal::add) }
         }
         val lines = (received.keys + spent.keys)
+            .filter { (accountId, _) ->
+                if (periodFilter == null) true
+                else dataset.account(accountId)?.isActiveIn(periodFilter, today) ?: true
+            }
             .sortedWith(compareBy({ it.first }, { it.second }))
             .map { key ->
                 SaldoLine(key.first, key.second, received[key] ?: BigDecimal.ZERO, spent[key] ?: BigDecimal.ZERO)

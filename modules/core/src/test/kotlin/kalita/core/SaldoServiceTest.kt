@@ -15,6 +15,7 @@ import kalita.core.DemoData.WIFE
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.time.LocalDate
 
 class SaldoServiceTest {
     private val dataset = DemoData.dataset
@@ -62,5 +63,40 @@ class SaldoServiceTest {
         saldo.lines.size shouldBe 2
         saldo.total.received shouldBe BigDecimal("10")
         saldo.total.currenciesWithoutRate shouldBe setOf(999L)
+    }
+
+    @Test
+    fun `closed accounts are shown only when active on at least one day of the period`() {
+        val today = LocalDate.of(2026, 12, 15)
+        val data = Dataset(
+            accounts = listOf(
+                Account(1, "Открытый", closedOn = null),
+                Account(2, "Закрыт 1 дек", closedOn = LocalDate.of(2026, 12, 1)),
+                Account(3, "Закрыт 30 ноя", closedOn = LocalDate.of(2026, 11, 30)),
+            ),
+            currencies = listOf(Currency(1, "RUB", "RUB")),
+            operations = listOf(
+                Operation(1, LocalDate.of(2026, 1, 1), BigDecimal("500"), 1, null, null, accountTo = 1),
+                Operation(2, LocalDate.of(2026, 1, 1), BigDecimal("200"), 1, null, null, accountTo = 2),
+                Operation(3, LocalDate.of(2026, 1, 1), BigDecimal("300"), 1, null, null, accountTo = 3),
+            ),
+        )
+        val r = RateService.of(data)
+
+        // Default current month (2026-12-01..2026-12-31): account 1 (open) and 2 (active Dec 1) show; 3 is hidden.
+        val decSaldo = SaldoService.compute(data, r, 1, JournalFilter.CURRENT_MONTH, today)
+        decSaldo.lines.map { it.accountId } shouldContainExactlyInAnyOrder listOf(1L, 2L)
+        decSaldo.total.balance shouldBe BigDecimal("700")
+
+        // Past month (Nov 2026): all three were active during Nov 2026.
+        val novFilter = JournalFilter(listOf(DateCondition(listOf(DateInterval.month(2026, 11)))))
+        val novSaldo = SaldoService.compute(data, r, 1, novFilter, today)
+        novSaldo.lines.map { it.accountId } shouldContainExactlyInAnyOrder listOf(1L, 2L, 3L)
+        novSaldo.total.balance shouldBe BigDecimal("1000")
+
+        // Unbounded filter (no DateCondition): all accounts shown.
+        val allSaldo = SaldoService.compute(data, r, 1, JournalFilter.NONE, today)
+        allSaldo.lines.map { it.accountId } shouldContainExactlyInAnyOrder listOf(1L, 2L, 3L)
+        allSaldo.total.balance shouldBe BigDecimal("1000")
     }
 }

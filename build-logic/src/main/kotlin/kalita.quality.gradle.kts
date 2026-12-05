@@ -24,6 +24,8 @@ val kalitaCoverage = extensions.create<KalitaCoverageExtension>("kalitaCoverage"
 tasks.withType<Test>().configureEach {
     testLogging {
         events("passed", "skipped", "failed")
+        showExceptions = true
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
 }
 

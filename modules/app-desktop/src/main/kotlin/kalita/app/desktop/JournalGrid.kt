@@ -9,6 +9,7 @@ import io.qt.core.QMetaObject
 import io.qt.core.QModelIndex
 import io.qt.core.QPoint
 import io.qt.core.QSettings
+import io.qt.core.QSize
 import io.qt.core.Qt
 import io.qt.gui.QAction
 import io.qt.gui.QBrush
@@ -29,6 +30,7 @@ import io.qt.widgets.QListWidget
 import io.qt.widgets.QMenu
 import io.qt.widgets.QMessageBox
 import io.qt.widgets.QPushButton
+import io.qt.widgets.QSizePolicy
 import io.qt.widgets.QTableView
 import io.qt.widgets.QToolBar
 import io.qt.widgets.QToolButton
@@ -76,13 +78,19 @@ class JournalGrid(
     private val rowCountLabel = QLabel()
     private val textFilterField = QLineEdit()
     private val viewButton = QToolButton()
-    private val viewMenu = QMenu(this)
+    internal val viewMenu = QMenu(this)
+    private var infoPanelAction: QAction? = null
+    private var isInformationPanelVisible: (() -> Boolean)? = null
+    private var onInformationPanelToggled: ((Boolean) -> Unit)? = null
     private var showDeletedAction: QAction? = null
     private var lastSearchTerm: String? = null
     private var sortFilterRestored = false
 
     /** Pushed the current row (or `null`) on every selection change — feeds [InformationPanel] (FR-40). */
     var onSelectionChanged: ((JournalRow?) -> Unit)? = null
+
+    /** Called after loading a saved view, so dependent panels (like «Остатки») refresh for the new period. */
+    var onViewApplied: (() -> Unit)? = null
 
     private val settingsGroup = "journal/incomeExpense"
 
@@ -144,14 +152,17 @@ class JournalGrid(
         columnVisibilityAction?.setShortcut(QKeySequence("Ctrl+D"))
         columnVisibilityAction?.triggered?.connect(this::showColumnVisibilityDialog)
 
-        // «Вид» (§6.2 toolbar, FR-43): named layouts, Alt+S/Alt+L.
+        // «Вид» (§6.2 toolbar, FR-43): named layouts, Alt+S/Alt+L, and optional «Информация» toggle.
         viewButton.setText(Strings.VIEW)
         viewButton.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         viewButton.setMenu(viewMenu)
+        viewMenu.aboutToShow.connect(QMetaObject.Slot0 { syncInformationPanelAction() })
         refreshViewMenu()
         toolbar.addWidget(viewButton)
 
-        layout.addWidget(toolbar)
+        // Isolate QToolBar from QVBoxLayout so QToolBarLayout never imposes a ~900+ px floor
+        // when the user narrows «Доходы/Расходы» to make room for «Информация» (FR-40).
+        layout.addWidget(CollapsibleToolbarHost(toolbar))
 
         tableView.setModel(tableModel)
         tableView.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -182,9 +193,11 @@ class JournalGrid(
         aggCombo.addItem(Strings.AGG_COUNT)
         aggCombo.currentIndexChanged.connect(this::onAggChanged)
         footerRow.addWidget(aggCombo)
+        footerLabel.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         footerRow.addWidget(footerLabel, 1)
         selectedLabel.setVisible(false)
-        footerRow.addWidget(selectedLabel)
+        selectedLabel.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        footerRow.addWidget(selectedLabel, 1)
         footerRow.addWidget(rowCountLabel)
         layout.addLayout(footerRow)
     }
@@ -424,10 +437,37 @@ class JournalGrid(
         if (view.reductionCurrencyId != null) controller.journal.setReductionCurrency(view.reductionCurrencyId)
         runCatching { JournalFilterJson.decodeFromString(view.filterJson) }.getOrNull()?.let(controller::applyFilter)
         refreshData()
+        onViewApplied?.invoke()
+    }
+
+    /** Wires the «Показывать панель информации» checkable entry in the «Вид» toolbar menu. */
+    fun bindInformationPanel(isVisible: () -> Boolean, onToggle: (Boolean) -> Unit) {
+        isInformationPanelVisible = isVisible
+        onInformationPanelToggled = onToggle
+        refreshViewMenu()
+    }
+
+    private fun syncInformationPanelAction() {
+        val action = infoPanelAction ?: return
+        val visible = isInformationPanelVisible?.invoke() ?: return
+        action.blockSignals(true)
+        action.setChecked(visible)
+        action.blockSignals(false)
     }
 
     private fun refreshViewMenu() {
         viewMenu.clear()
+        infoPanelAction = null
+        if (onInformationPanelToggled != null) {
+            val toggleAction = viewMenu.addAction(Strings.INFORMATION_PANEL_VISIBLE)
+            toggleAction?.setCheckable(true)
+            toggleAction?.setChecked(isInformationPanelVisible?.invoke() ?: false)
+            toggleAction?.toggled?.connect(QMetaObject.Slot1 { visible: Boolean ->
+                onInformationPanelToggled?.invoke(visible)
+            })
+            infoPanelAction = toggleAction
+            viewMenu.addSeparator()
+        }
         val saveAction = viewMenu.addAction(Strings.SAVE_VIEW)
         saveAction?.setShortcut(QKeySequence("Alt+S"))
         saveAction?.triggered?.connect(QMetaObject.Slot0 { saveNamedView() })
@@ -802,6 +842,27 @@ private class LoadViewDialog(parent: QWidget?, private val settings: AppSettings
     }
 
     fun selectedView(): SavedView? = views.getOrNull(list.currentRow())
+}
+
+/**
+ * Hosts a [QToolBar] without a layout manager between it and the parent [QVBoxLayout], so
+ * [QToolBarLayout] cannot propagate a ~900+ px horizontal floor while still overflowing cleanly
+ * into its built-in «» extension menu when narrowed.
+ */
+private class CollapsibleToolbarHost(private val toolbar: QToolBar) : QWidget() {
+    init {
+        toolbar.setParent(this)
+        setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+    }
+
+    override fun resizeEvent(event: QResizeEvent) {
+        super.resizeEvent(event)
+        toolbar.setGeometry(0, 0, width(), height())
+    }
+
+    override fun sizeHint(): QSize = toolbar.sizeHint()
+
+    override fun minimumSizeHint(): QSize = QSize(120, toolbar.sizeHint().height())
 }
 
 internal fun formatSelectedSummary(rows: List<JournalRow>): String {

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.math.BigDecimal
 import java.nio.file.Path
+import java.time.LocalDate
 
 class DatabaseSettingsTest {
     @Test
@@ -63,5 +64,36 @@ class DatabaseSettingsTest {
         DatabaseSettings(data).setDuplicateOptions(DuplicateCheckOptions(DuplicateCheckMode.ON_SAVE, BigDecimal("0"), 3))
         DatabaseSettings(data).baseCurrencyId shouldBe 3L
         DatabaseSettings(data).duplicateOptions() shouldBe DuplicateCheckOptions(DuplicateCheckMode.ON_SAVE, BigDecimal("0"), 3)
+    }
+
+    @Test
+    fun `account closing dates round trip, tolerate invalid entries, and apply to dataset`(@TempDir dir: Path) {
+        val data = dir.resolve("Data.kalita-data").toFile()
+        val settings = DatabaseSettings(data)
+        settings.accountClosingDates() shouldBe emptyMap()
+
+        val nov30 = LocalDate.of(2026, 11, 30)
+        settings.setAccountClosingDate(5L, nov30)
+        settings.accountClosingDates() shouldBe mapOf(5L to nov30)
+
+        val snapshot = DbSnapshot(
+            mapOf(
+                Table.Accounts to listOf(
+                    mapOf("id" to 5L, "Name" to "Старая карта", "del" to false),
+                    mapOf("id" to 6L, "Name" to "Основной", "del" to false),
+                ),
+            ),
+        )
+        val ds = snapshot.toDataset(data)
+        ds.account(5L)?.closedOn shouldBe nov30
+        ds.account(6L)?.closedOn shouldBe null
+
+        settings.setAccountClosingDate(5L, null)
+        settings.accountClosingDates() shouldBe emptyMap()
+        snapshot.toDataset(data).account(5L)?.closedOn shouldBe null
+
+        // Invalid entries inside JSON are skipped gracefully.
+        File(data, "database-settings.json").writeText("""{"accountClosingDates":{"bad":"2026-01-01","7":"not-a-date","8":"2026-05-10"}}""")
+        settings.accountClosingDates() shouldBe mapOf(8L to LocalDate.of(2026, 5, 10))
     }
 }

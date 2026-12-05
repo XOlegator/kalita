@@ -418,19 +418,29 @@ class AppController(
     /** The draft of the pending «Входящие» entry [id]; `null` when there is no such pending entry. */
     fun agentInboxDraft(id: String): OperationDraft? = withAgentSession { ApproveInboxTool(it).pendingDraft(id) }
 
+    /** The drafts of the pending «Входящие» entries [ids] in order; `null` when any is missing or not pending. */
+    fun agentInboxDrafts(ids: List<String>): List<OperationDraft>? = withAgentSession { ApproveInboxTool(it).pendingDrafts(ids) }
+
     /** What the duplicate control (dev_plan.md «Контроль дублей») asks about that draft before it is confirmed. */
     fun agentInboxDuplicateReport(id: String): DuplicateReport? = withAgentSession { ApproveInboxTool(it).duplicateReport(id) }
+
+    /** What the duplicate control asks about [ids] before they are confirmed together. */
+    fun agentInboxDuplicateReport(ids: List<String>): DuplicateReport? = withAgentSession { ApproveInboxTool(it).duplicateReport(ids) }
 
     /**
      * «Подтвердить»: commits the pending draft [id]. [plan] is the duplicate control's answer
      * ([kalita.core.DuplicateSession.plan]) — by default the draft as it is; a plan may instead
      * replace journal rows with it or leave them, filled in, in place of it.
      */
-    fun approveAgentInbox(id: String, plan: DuplicatePlan = DuplicatePlan(inserts = setOf(0))): JsonObject {
+    fun approveAgentInbox(id: String, plan: DuplicatePlan = DuplicatePlan(inserts = setOf(0))): JsonObject =
+        approveAgentInbox(listOf(id), plan)
+
+    /** «Подтвердить»: commits all pending drafts [ids] in one change set using [plan]. */
+    fun approveAgentInbox(ids: List<String>, plan: DuplicatePlan = DuplicatePlan(inserts = ids.indices.toSet())): JsonObject {
         return withAgentSession { agent ->
             check(!agent.readOnly) { "База открыта только для чтения" }
             try {
-                ApproveInboxTool(agent).execute(id, plan)
+                ApproveInboxTool(agent).executeBatch(ids, plan)
             } finally {
                 synchronized(this) {
                     val sess = session
@@ -446,6 +456,8 @@ class AppController(
     }
 
     fun rejectAgentInbox(id: String): JsonObject = withAgentSession { RejectInboxTool(it).execute(id) }
+
+    fun rejectAgentInbox(ids: List<String>): JsonObject = withAgentSession { RejectInboxTool(it).executeBatch(ids) }
 
     // --- Dictionary CRUD (FR-10…FR-14) ---
 

@@ -328,6 +328,9 @@ class MainWindow(private val controller: AppController, private val settings: Ap
         val receiptsAction = QAction(Strings.RECEIPTS_MENU_ITEM, this)
         receiptsAction.triggered.connect(QMetaObject.Slot0 { showNextAgentReceipt(includeSnoozed = true) })
         agentsMenu.addAction(receiptsAction)
+        val inboxAction = QAction(Strings.INBOX_MENU_ITEM, this)
+        inboxAction.triggered.connect(QMetaObject.Slot0 { showInboxDialog() })
+        agentsMenu.addAction(inboxAction)
         val receiptCategoriesAction = QAction(Strings.RECEIPT_CATEGORIES, this)
         receiptCategoriesAction.triggered.connect(QMetaObject.Slot0 { ReceiptCategorizationDialog.edit(this, controller) })
         agentsMenu.addAction(receiptCategoriesAction)
@@ -438,6 +441,15 @@ class MainWindow(private val controller: AppController, private val settings: Ap
             return
         }
         AgentConnectionsDialog(this, store).exec()
+    }
+
+    private fun showInboxDialog() {
+        if (controller.state.value !is AppState.Ready) {
+            QMessageBox.information(this, "Входящие", "Сначала откройте базу.")
+            return
+        }
+        InboxDialog(this, controller, onChanged = this::updateFromState).exec()
+        updateFromState()
     }
 
     private fun setupStatusBar() {

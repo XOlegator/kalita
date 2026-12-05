@@ -71,8 +71,12 @@ internal class InboxStore(dataDirectory: File) {
             return entry
         }
 
-        fun updateStatus(id: String, status: String) {
-            writeAll(readAll().map { if (it.id == id) it.copy(status = status) else it })
+        fun updateStatus(id: String, status: String) = updateStatuses(listOf(id), status)
+
+        fun updateStatuses(ids: Collection<String>, status: String) {
+            val target = ids.toSet()
+            if (target.isEmpty()) return
+            writeAll(readAll().map { if (it.id in target) it.copy(status = status) else it })
         }
 
         private fun writeAll(entries: List<InboxEntry>) {

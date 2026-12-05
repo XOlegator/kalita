@@ -227,6 +227,7 @@ object Strings {
     const val AGENT_CONNECTIONS = "Подключения…"
     const val AGENT_CONNECTIONS_TITLE = "Подключения агентов"
     const val NO_AGENT_CONNECTIONS = "Нет подключений"
+    const val INBOX_MENU_ITEM = "Входящие…"
 
     // Receipt review window (§12.19)
     const val RECEIPTS_MENU_ITEM = "Чеки на проверку…"

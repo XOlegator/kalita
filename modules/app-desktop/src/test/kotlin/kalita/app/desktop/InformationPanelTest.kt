@@ -108,7 +108,7 @@ class InformationPanelTest {
 
         val window = MainWindow(ctrl, settings)
         window.setAnimated(false)
-        window.resize(1400, 720)
+        window.resize(1600, 800)
         window.updateFromState()
         window.show()
         flushQtEvents()
@@ -236,7 +236,7 @@ class InformationPanelTest {
 
                 val reopened = MainWindow(ctrl, AppSettings(dir.resolve("config")))
                 reopened.setAnimated(false)
-                reopened.resize(1400, 720)
+                reopened.resize(1600, 800)
                 reopened.updateFromState()
                 reopened.show()
                 flushQtEvents()

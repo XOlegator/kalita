@@ -9,6 +9,7 @@ import io.qt.widgets.QAbstractScrollArea
 import io.qt.widgets.QFormLayout
 import io.qt.widgets.QFrame
 import io.qt.widgets.QLabel
+import io.qt.widgets.QLayout
 import io.qt.widgets.QScrollArea
 import io.qt.widgets.QSizePolicy
 import io.qt.widgets.QVBoxLayout
@@ -52,6 +53,7 @@ class InformationPanel(parent: QWidget? = null) : QWidget(parent) {
 
         val outer = QVBoxLayout(this)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         outer.addWidget(scrollArea)
 
         showOperation(null, Dataset.EMPTY)

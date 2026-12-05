@@ -3,6 +3,7 @@
 
 package kalita.app.desktop
 
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.qt.core.QSettings
@@ -143,8 +144,14 @@ class InformationPanelTest {
                 for (rowIdx in 0 until 3) {
                     window.journalGrid.tableView.selectRow(rowIdx)
                     flushQtEvents()
-                    infoDock.width() shouldBe tabifiedDockWidth
-                    window.centralTabs.width() shouldBe tabifiedCentralWidth
+                    withClue(
+                        "Case1 row=$rowIdx window=${window.width()} info=${infoDock.width()} " +
+                            "saldo=${saldoDock.width()} central=${window.centralTabs.width()} " +
+                            "filter=${window.dockWidgets[Strings.FILTER_TITLE]?.width()}",
+                    ) {
+                        infoDock.width() shouldBe tabifiedDockWidth
+                        window.centralTabs.width() shouldBe tabifiedCentralWidth
+                    }
                 }
 
                 // Case 2: «Информация» alone on the right — user shrinks/widens it explicitly.

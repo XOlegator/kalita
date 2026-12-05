@@ -5,14 +5,13 @@ package kalita.app.desktop
 
 import io.qt.core.QSize
 import io.qt.core.Qt
+import io.qt.gui.QResizeEvent
 import io.qt.widgets.QAbstractScrollArea
 import io.qt.widgets.QFormLayout
 import io.qt.widgets.QFrame
 import io.qt.widgets.QLabel
-import io.qt.widgets.QLayout
 import io.qt.widgets.QScrollArea
 import io.qt.widgets.QSizePolicy
-import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
 import kalita.core.Dataset
 import kalita.core.JournalColumn
@@ -37,6 +36,8 @@ class InformationPanel(parent: QWidget? = null) : QWidget(parent) {
             }
         }
 
+    private val scrollArea = QScrollArea(this)
+
     init {
         val content = QWidget()
         val form = QFormLayout(content)
@@ -45,18 +46,17 @@ class InformationPanel(parent: QWidget? = null) : QWidget(parent) {
             form.addRow("${Strings.columnName(column)}:", valueLabels.getValue(column))
         }
 
-        val scrollArea = QScrollArea()
         scrollArea.setWidget(content)
         scrollArea.setWidgetResizable(true)
         scrollArea.setFrameShape(QFrame.Shape.NoFrame)
         scrollArea.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustIgnored)
 
-        val outer = QVBoxLayout(this)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
-        outer.addWidget(scrollArea)
-
         showOperation(null, Dataset.EMPTY)
+    }
+
+    override fun resizeEvent(event: QResizeEvent) {
+        super.resizeEvent(event)
+        scrollArea.setGeometry(0, 0, width(), height())
     }
 
     override fun sizeHint(): QSize = DEFAULT_SIZE_HINT

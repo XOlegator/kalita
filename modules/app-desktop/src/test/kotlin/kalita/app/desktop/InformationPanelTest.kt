@@ -107,11 +107,19 @@ class InformationPanelTest {
         ctrl.applyFilter(JournalFilter.NONE)
 
         val window = MainWindow(ctrl, settings)
+        window.setAnimated(false)
         window.resize(1400, 720)
         window.updateFromState()
         window.show()
-        QApplication.processEvents()
+        flushQtEvents()
         return ctrl to window
+    }
+
+    private fun flushQtEvents() {
+        repeat(4) {
+            QApplication.sendPostedEvents()
+            QApplication.processEvents()
+        }
     }
 
     @Test
@@ -123,33 +131,33 @@ class InformationPanelTest {
                 val saldoDock = checkNotNull(window.dockWidgets[Strings.SALDO_TITLE])
                 infoDock.setVisible(true)
                 infoDock.raise()
-                QApplication.processEvents()
+                flushQtEvents()
 
                 // Case 1: tabified with «Остатки» (the default layout). Resize the right dock area
                 // via resizeDocks and check that row selection never shifts either dock or table width.
                 window.resizeDocks(listOf(saldoDock, infoDock), listOf(300, 300), Qt.Orientation.Horizontal)
-                QApplication.processEvents()
+                flushQtEvents()
                 val tabifiedDockWidth = infoDock.width()
                 val tabifiedCentralWidth = window.centralTabs.width()
 
                 for (rowIdx in 0 until 3) {
                     window.journalGrid.tableView.selectRow(rowIdx)
-                    QApplication.processEvents()
+                    flushQtEvents()
                     infoDock.width() shouldBe tabifiedDockWidth
                     window.centralTabs.width() shouldBe tabifiedCentralWidth
                 }
 
                 // Case 2: «Информация» alone on the right — user shrinks/widens it explicitly.
                 saldoDock.setVisible(false)
-                QApplication.processEvents()
+                flushQtEvents()
                 window.resizeDocks(listOf(infoDock), listOf(280), Qt.Orientation.Horizontal)
-                QApplication.processEvents()
+                flushQtEvents()
                 infoDock.width() shouldBe 280
                 val chosenCentralWidth = window.centralTabs.width()
 
                 for (rowIdx in listOf(0, 1, 2, 0)) {
                     window.journalGrid.tableView.selectRow(rowIdx)
-                    QApplication.processEvents()
+                    flushQtEvents()
                     infoDock.width() shouldBe 280
                     window.centralTabs.width() shouldBe chosenCentralWidth
                 }
@@ -157,14 +165,14 @@ class InformationPanelTest {
                 // Even while displaying the long unbreakable comment, user can shrink the dock narrower
                 // and the wrapped label stays inside the dock width instead of forcing it wider.
                 window.journalGrid.tableView.selectRow(2)
-                QApplication.processEvents()
+                flushQtEvents()
                 window.resizeDocks(listOf(infoDock), listOf(180), Qt.Orientation.Horizontal)
-                QApplication.processEvents()
+                flushQtEvents()
                 infoDock.width() shouldBe 180
                 (window.informationPanel.valueLabels.getValue(JournalColumn.Comment).width() <= infoDock.width()) shouldBe true
 
                 window.journalGrid.tableView.selectRow(1)
-                QApplication.processEvents()
+                flushQtEvents()
                 infoDock.width() shouldBe 180
                 (window.informationPanel.valueLabels.getValue(JournalColumn.Comment).width() <= infoDock.width()) shouldBe true
 
@@ -227,10 +235,11 @@ class InformationPanelTest {
                 QApplication.processEvents()
 
                 val reopened = MainWindow(ctrl, AppSettings(dir.resolve("config")))
+                reopened.setAnimated(false)
                 reopened.resize(1400, 720)
                 reopened.updateFromState()
                 reopened.show()
-                QApplication.processEvents()
+                flushQtEvents()
                 val reopenedDock = checkNotNull(reopened.dockWidgets[Strings.INFORMATION_TITLE])
                 reopenedDock.isHidden shouldBe true
                 reopened.journalGrid.viewMenu.aboutToShow.emit()

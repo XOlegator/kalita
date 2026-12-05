@@ -150,18 +150,20 @@ class InformationPanelTest {
                         "qMin=${quickDock?.minimumSizeHint()?.width()},hMin=${histDock?.minimumSizeHint()?.width()})"
                 window.resizeDocks(listOf(saldoDock, infoDock), listOf(300, 300), Qt.Orientation.Horizontal)
                 flushQtEvents()
-                val after1Snap = "after1(info=${infoDock.width()},central=${window.centralTabs.width()},filter=${filterDock?.width()})"
+                val after1Snap = "after1(info=${infoDock.width()},central=${window.centralTabs.width()},cMin=${window.centralTabs.minimumSizeHint().width()},filter=${filterDock?.width()})"
                 val tabifiedDockWidth = infoDock.width()
                 val tabifiedCentralWidth = window.centralTabs.width()
 
                 for (rowIdx in 0 until 3) {
                     window.journalGrid.tableView.selectRow(rowIdx)
                     flushQtEvents()
+                    val kids = window.journalGrid.children().filterIsInstance<io.qt.widgets.QWidget>()
+                        .joinToString { "${it::class.simpleName}(w=${it.width()},min=${it.minimumSizeHint().width()})" }
                     withClue(
                         "Case1 row=$rowIdx $beforeSnap $after1Snap " +
                             "now(window=${window.width()},info=${infoDock.width()},saldo=${saldoDock.width()}," +
                             "central=${window.centralTabs.width()},cMin=${window.centralTabs.minimumSizeHint().width()}," +
-                            "filter=${filterDock?.width()})",
+                            "filter=${filterDock?.width()},kids=[$kids])",
                     ) {
                         infoDock.width() shouldBe tabifiedDockWidth
                         window.centralTabs.width() shouldBe tabifiedCentralWidth

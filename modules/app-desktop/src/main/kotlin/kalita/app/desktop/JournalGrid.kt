@@ -8,6 +8,7 @@ import io.qt.core.QMetaObject
 import io.qt.core.QModelIndex
 import io.qt.core.QPoint
 import io.qt.core.QSettings
+import io.qt.core.QSize
 import io.qt.core.Qt
 import io.qt.gui.QAction
 import io.qt.gui.QBrush
@@ -154,11 +155,10 @@ class JournalGrid(
         viewMenu.aboutToShow.connect(QMetaObject.Slot0 { syncInformationPanelAction() })
         refreshViewMenu()
         toolbar.addWidget(viewButton)
-        // Let the toolbar collapse into its overflow «» button when the user narrows the journal
-        // to widen side docks (e.g. «Информация»), instead of imposing a ~900 px layout floor.
-        toolbar.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
 
-        layout.addWidget(toolbar)
+        // Isolate QToolBar from QVBoxLayout so QToolBarLayout never imposes a ~900+ px floor
+        // when the user narrows «Доходы/Расходы» to make room for «Информация» (FR-40).
+        layout.addWidget(CollapsibleToolbarHost(toolbar))
 
         tableView.setModel(tableModel)
         tableView.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -187,6 +187,7 @@ class JournalGrid(
         aggCombo.addItem(Strings.AGG_COUNT)
         aggCombo.currentIndexChanged.connect(this::onAggChanged)
         footerRow.addWidget(aggCombo)
+        footerLabel.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         footerRow.addWidget(footerLabel, 1)
         footerRow.addWidget(rowCountLabel)
         layout.addLayout(footerRow)
@@ -785,4 +786,25 @@ private class LoadViewDialog(parent: QWidget?, private val settings: AppSettings
     }
 
     fun selectedView(): SavedView? = views.getOrNull(list.currentRow())
+}
+
+/**
+ * Hosts a [QToolBar] without a layout manager between it and the parent [QVBoxLayout], so
+ * [QToolBarLayout] cannot propagate a ~900+ px horizontal floor while still overflowing cleanly
+ * into its built-in «» extension menu when narrowed.
+ */
+private class CollapsibleToolbarHost(private val toolbar: QToolBar) : QWidget() {
+    init {
+        toolbar.setParent(this)
+        setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+    }
+
+    override fun resizeEvent(event: QResizeEvent) {
+        super.resizeEvent(event)
+        toolbar.setGeometry(0, 0, width(), height())
+    }
+
+    override fun sizeHint(): QSize = toolbar.sizeHint()
+
+    override fun minimumSizeHint(): QSize = QSize(120, toolbar.sizeHint().height())
 }

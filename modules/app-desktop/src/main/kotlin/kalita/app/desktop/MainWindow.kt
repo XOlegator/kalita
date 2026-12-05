@@ -40,7 +40,7 @@ import java.io.File
 class MainWindow(private val controller: AppController, private val settings: AppSettings) : QMainWindow() {
     private val statusLabel = QLabel()
     private val recentMenu = QMenu("&Недавние")
-    private val centralTabs = QTabWidget()
+    internal val centralTabs = QTabWidget()
 
     // Dictionary browsers
     private val accountsBrowser = DictionaryBrowser(controller, DictionaryKind.Accounts)
@@ -50,7 +50,7 @@ class MainWindow(private val controller: AppController, private val settings: Ap
     private val rateBrowser = RateBrowser(controller)
 
     // Journal and dock panels (stage 5)
-    private val journalGrid = JournalGrid(controller, settings)
+    internal val journalGrid = JournalGrid(controller, settings)
     private val saldoPanel = SaldoPanel(controller)
     private val historyPanel = HistoryPanel(controller)
 
@@ -62,9 +62,9 @@ class MainWindow(private val controller: AppController, private val settings: Ap
     }
 
     // Information panel (stage 7, §6.2/FR-40): current journal row's card.
-    private val informationPanel = InformationPanel()
+    internal val informationPanel = InformationPanel()
 
-    private val dockWidgets = LinkedHashMap<String, QDockWidget>()
+    internal val dockWidgets = LinkedHashMap<String, QDockWidget>()
 
     // Local-channel live refresh (dev_plan.md §12.15, FR-AG6): a CLI/`kalita mcp` write forwarded
     // through AgentChannelServer updates AppController's state from a connection thread, not this
@@ -86,6 +86,10 @@ class MainWindow(private val controller: AppController, private val settings: Ap
         setupMenuBar()
         setupStatusBar()
         setupDockPanels()
+        journalGrid.bindInformationPanel(
+            isVisible = { isDockOpen(Strings.INFORMATION_TITLE) },
+            onToggle = { visible -> setInformationPanelVisible(visible) },
+        )
         restoreWindowState()
         remoteChangePollTimer.setInterval(1000)
         remoteChangePollTimer.timeout.connect(QMetaObject.Slot0 { onRemoteChangePoll() })
@@ -281,6 +285,19 @@ class MainWindow(private val controller: AppController, private val settings: Ap
         panelVisibilityAction.triggered.connect(QMetaObject.Slot0 { showPanelVisibilityDialog() })
         viewMenu.addAction(panelVisibilityAction)
 
+        val toggleInfoPanelAction = QAction(Strings.INFORMATION_PANEL_VISIBLE, this)
+        toggleInfoPanelAction.setCheckable(true)
+        toggleInfoPanelAction.setChecked(true)
+        toggleInfoPanelAction.toggled.connect(QMetaObject.Slot1 { visible: Boolean ->
+            setInformationPanelVisible(visible)
+        })
+        viewMenu.addAction(toggleInfoPanelAction)
+        viewMenu.aboutToShow.connect(QMetaObject.Slot0 {
+            toggleInfoPanelAction.blockSignals(true)
+            toggleInfoPanelAction.setChecked(isDockOpen(Strings.INFORMATION_TITLE))
+            toggleInfoPanelAction.blockSignals(false)
+        })
+
         val columnVisibilityAction = QAction(Strings.COLUMN_VISIBILITY, this)
         columnVisibilityAction.setShortcut(QKeySequence("Ctrl+D"))
         columnVisibilityAction.triggered.connect(QMetaObject.Slot0 { journalGrid.showColumnVisibilityDialog() })
@@ -456,6 +473,14 @@ class MainWindow(private val controller: AppController, private val settings: Ap
         addDockWidget(Qt.DockWidgetArea.TopDockWidgetArea, quickFilterDock)
     }
 
+    private fun isDockOpen(title: String): Boolean = dockWidgets[title]?.let { !it.isHidden } ?: false
+
+    private fun setInformationPanelVisible(visible: Boolean) {
+        val dock = dockWidgets[Strings.INFORMATION_TITLE] ?: return
+        dock.setVisible(visible)
+        if (visible) dock.raise()
+    }
+
     /** "Видимость панелей" dialog (FR-41): a checkbox per dock, bound to its visibility. */
     @Suppress("UNUSED_PARAMETER")
     private fun showPanelVisibilityDialog(checked: Boolean = false) {
@@ -464,8 +489,11 @@ class MainWindow(private val controller: AppController, private val settings: Ap
         val layout = QVBoxLayout(dialog)
         for ((title, dock) in dockWidgets) {
             val check = QCheckBox(title)
-            check.setChecked(dock.isVisible)
-            check.toggled.connect(QMetaObject.Slot1 { visible: Boolean -> dock.setVisible(visible) })
+            check.setChecked(!dock.isHidden)
+            check.toggled.connect(QMetaObject.Slot1 { visible: Boolean ->
+                dock.setVisible(visible)
+                if (visible) dock.raise()
+            })
             layout.addWidget(check)
         }
         val buttons = QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Close))

@@ -204,6 +204,7 @@ object Strings {
     const val PANEL_VISIBILITY = "Видимость панелей…"
     const val PANEL_VISIBILITY_TITLE = "Видимость панелей"
     const val FILTER_PANEL_VISIBLE = "Показывать панель фильтра"
+    const val INFORMATION_PANEL_VISIBLE = "Показывать панель информации"
     const val COLUMN_VISIBILITY = "Видимость столбцов…"
     const val COLUMN_VISIBILITY_TITLE = "Видимость столбцов"
     const val HIDE_COLUMN = "Скрыть колонку"

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.23.0](https://github.com/XOlegator/kalita/compare/v0.22.0...v0.23.0) (2026-12-06)
+
+
+### Features
+
+* **desktop:** redesign journal selection centering, date/quick filters, and modular toolbars ([#179](https://github.com/XOlegator/kalita/issues/179)) ([9a81c6e](https://github.com/XOlegator/kalita/commit/9a81c6eb355fcffc1c4f5aca2d3fbf7bd0455f0d))
+
+
+### Code Refactoring
+
+* eliminate compiler warnings and enforce strict static analysis ([#178](https://github.com/XOlegator/kalita/issues/178)) ([c449149](https://github.com/XOlegator/kalita/commit/c449149c5b6aa4861c9980c8fea4f7c8bc3e6765))
+
 ## [0.22.0](https://github.com/XOlegator/kalita/compare/v0.21.0...v0.22.0) (2026-12-05)
 
 

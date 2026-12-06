@@ -3,138 +3,190 @@
 
 package kalita.app.desktop
 
+import io.qt.core.QMetaObject
+import io.qt.core.QSize
 import io.qt.core.Qt
+import io.qt.widgets.QAbstractItemView
 import io.qt.widgets.QHBoxLayout
 import io.qt.widgets.QListWidget
 import io.qt.widgets.QListWidgetItem
-import io.qt.widgets.QPushButton
+import io.qt.widgets.QMenu
+import io.qt.widgets.QToolButton
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
-import kalita.core.AmountCondition
-import kalita.core.DateCondition
-import kalita.core.FilterCondition
-import kalita.core.RefCondition
-import kalita.core.TextCondition
-import kalita.presentation.Formatter
+import kalita.core.JournalFilterJson
 import kalita.presentation.Strings
 
+private const val QUICK_ICON_SIZE = 18
+
+/** Item descriptor rendered in [JournalGrid]'s quick-filter icon strip. */
+data class QuickFilterBarItem(
+    val name: String,
+    val iconId: String,
+    val active: Boolean,
+)
+
 /**
- * The «Быстрый фильтр» panel (dev_plan.md §6.2): conditions promoted from [FilterPanel] via
- * "В быстрый фильтр" (Ctrl+Q), each toggled on or off without reopening the full panel. Enabled
- * conditions are sent to [AppController.setQuickFilterConditions] on every change.
+ * Quick-filter dock panel (Penpot «Desktop · Док «Быстрый фильтр»») synced with
+ * [AppSettings.savedFilters] (`quickFilter == true`) and [JournalGrid]'s icon strip.
  */
 class QuickFilterPanel(
     private val controller: AppController,
+    private val settings: AppSettings,
     parent: QWidget? = null,
 ) : QWidget(parent) {
-    private data class Entry(
-        val condition: FilterCondition,
-        var enabled: Boolean = true,
-    )
-
-    private val entries = mutableListOf<Entry>()
-    private val list = QListWidget()
-
-    /** Set by [MainWindow] to repaint [JournalGrid] — toggling a chip here only updates
-     * [AppController.journal]'s own state; nothing repaints the grid without this. */
+    /** Set by [MainWindow] to repaint [JournalGrid] and [SaldoPanel] when filters change. */
     var onFilterApplied: (() -> Unit)? = null
+
+    /** Set by [MainWindow] to refresh [JournalGrid]'s quick-filter icon strip. */
+    var onQuickFiltersChanged: (() -> Unit)? = null
+
+    internal val listWidget = QListWidget(this)
+    internal val removeButton = QToolButton(this)
+    internal val showInJournalButton = QToolButton(this)
+    internal val iconPickerButton = QToolButton(this)
+    internal val iconMenu = QMenu(this)
+
+    private val activeNames = LinkedHashSet<String>()
+    private var filters: List<SavedFilter> = emptyList()
+    private var syncing = false
 
     init {
         val layout = QVBoxLayout(this)
-        layout.setContentsMargins(0, 0, 0, 0)
-        list.itemChanged.connect(this::onItemChanged)
-        layout.addWidget(list, 1)
+        listWidget.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        listWidget.itemChanged.connect(
+            QMetaObject.Slot1 { item: QListWidgetItem? -> if (!syncing && item != null) onItemToggled(item) },
+        )
+        listWidget.currentRowChanged.connect(QMetaObject.Slot0 { updateActionButtons() })
+        layout.addWidget(listWidget, 1)
 
-        val removeButton = QPushButton(Strings.DELETE)
-        removeButton.clicked.connect(this::onRemoveSelected)
-        val row = QHBoxLayout()
-        row.addWidget(removeButton)
-        layout.addLayout(row)
+        val actionsRow = QHBoxLayout()
+        configureActions(actionsRow)
+        layout.addLayout(actionsRow)
+
+        syncFromSettings()
     }
 
-    /** Adds or replaces [condition] by field and shows it, enabled, in the list. */
-    fun promote(condition: FilterCondition) {
-        entries.removeAll { it.condition.fieldKey() == condition.fieldKey() }
-        entries.add(Entry(condition))
-        rebuild()
-        notifyController()
-    }
+    /** Reloads quick filters from [AppSettings] while keeping any active check states still present. */
+    fun syncFromSettings() {
+        val selectedName = currentFilter()?.name
+        filters = settings.savedFilters.filter { it.quickFilter }
+        val availableNames = filters.mapTo(HashSet()) { it.name }
+        val activeRemoved = activeNames.retainAll(availableNames)
 
-    @Suppress("UNUSED_PARAMETER")
-    private fun onRemoveSelected(checked: Boolean = false) {
-        val row = list.currentRow()
-        if (row in entries.indices) {
-            entries.removeAt(row)
-            rebuild()
-            notifyController()
-        }
-    }
-
-    private fun onItemChanged(item: QListWidgetItem) {
-        val row = list.row(item)
-        if (row in entries.indices) {
-            entries[row].enabled = item.checkState() == Qt.CheckState.Checked
-            notifyController()
-        }
-    }
-
-    private fun rebuild() {
-        list.blockSignals(true)
-        list.clear()
-        for (entry in entries) {
-            val item = QListWidgetItem(summarize(entry.condition))
+        syncing = true
+        listWidget.clear()
+        for (filter in filters) {
+            val suffix = if (filter.showInJournal) " · в журнале" else ""
+            val item = QListWidgetItem(MaterialIcons.icon(filter.iconId), "${filter.name}$suffix")
             item.setFlags(Qt.ItemFlag.ItemIsSelectable, Qt.ItemFlag.ItemIsEnabled, Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(if (entry.enabled) Qt.CheckState.Checked else Qt.CheckState.Unchecked)
-            list.addItem(item)
+            item.setCheckState(if (filter.name in activeNames) Qt.CheckState.Checked else Qt.CheckState.Unchecked)
+            listWidget.addItem(item)
         }
-        list.blockSignals(false)
+        if (filters.isNotEmpty()) {
+            val row = selectedName?.let { n -> filters.indexOfFirst { it.name == n } }?.takeIf { it >= 0 } ?: 0
+            listWidget.setCurrentRow(row.coerceAtMost(filters.lastIndex))
+        }
+        syncing = false
+
+        updateActionButtons()
+        if (activeRemoved) applyActiveConditions()
+        onQuickFiltersChanged?.invoke()
     }
 
-    private fun notifyController() {
-        controller.setQuickFilterConditions(entries.filter { it.enabled }.map { it.condition })
+    /** Toggles whether the named quick filter is active (invoked from [JournalGrid]'s icon strip). */
+    fun toggleFilterActive(name: String) {
+        if (filters.none { it.name == name }) return
+        if (!activeNames.add(name)) activeNames.remove(name)
+        syncCheckedStates()
+        applyActiveConditions()
+        onQuickFiltersChanged?.invoke()
+    }
+
+    /** Returns the quick filters configured to show as icons in the «Доходы/Расходы» bar. */
+    fun journalBarFilters(): List<QuickFilterBarItem> =
+        filters
+            .filter { it.showInJournal }
+            .map { QuickFilterBarItem(name = it.name, iconId = it.iconId, active = it.name in activeNames) }
+
+    private fun configureActions(actionsRow: QHBoxLayout) {
+        val iconSize = QSize(QUICK_ICON_SIZE, QUICK_ICON_SIZE)
+
+        removeButton.setIcon(MaterialIcons.icon("delete"))
+        removeButton.setIconSize(iconSize)
+        removeButton.setAutoRaise(true)
+        removeButton.setToolTip(Strings.QUICK_FILTER_REMOVE)
+        removeButton.clicked.connect(QMetaObject.Slot0 { updateSelectedFilter { it.copy(quickFilter = false) } })
+        actionsRow.addWidget(removeButton)
+
+        showInJournalButton.setIcon(MaterialIcons.icon("dock_to_bottom"))
+        showInJournalButton.setIconSize(iconSize)
+        showInJournalButton.setCheckable(true)
+        showInJournalButton.setAutoRaise(true)
+        showInJournalButton.setToolTip(Strings.QUICK_FILTER_SHOW_IN_JOURNAL)
+        showInJournalButton.clicked.connect(
+            QMetaObject.Slot0 { updateSelectedFilter { it.copy(showInJournal = !it.showInJournal) } },
+        )
+        actionsRow.addWidget(showInJournalButton)
+
+        iconPickerButton.setIcon(MaterialIcons.icon("palette"))
+        iconPickerButton.setIconSize(iconSize)
+        iconPickerButton.setAutoRaise(true)
+        iconPickerButton.setToolTip(Strings.QUICK_FILTER_PICK_ICON)
+        iconPickerButton.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        iconPickerButton.setMenu(iconMenu)
+        for (option in MaterialIconData.filterOptions) {
+            val action = iconMenu.addAction(MaterialIcons.icon(option.id), option.label)
+            action?.triggered?.connect(QMetaObject.Slot0 { updateSelectedFilter { it.copy(iconId = option.id) } })
+        }
+        actionsRow.addWidget(iconPickerButton)
+        actionsRow.addStretch(1)
+    }
+
+    private fun currentFilter(): SavedFilter? = filters.getOrNull(listWidget.currentRow())
+
+    private fun onItemToggled(item: QListWidgetItem) {
+        val filter = filters.getOrNull(listWidget.row(item)) ?: return
+        if (item.checkState() == Qt.CheckState.Checked) {
+            activeNames.add(filter.name)
+        } else {
+            activeNames.remove(filter.name)
+        }
+        applyActiveConditions()
+        onQuickFiltersChanged?.invoke()
+    }
+
+    private fun syncCheckedStates() {
+        syncing = true
+        for ((row, filter) in filters.withIndex()) {
+            listWidget.item(row)?.setCheckState(
+                if (filter.name in activeNames) Qt.CheckState.Checked else Qt.CheckState.Unchecked,
+            )
+        }
+        syncing = false
+    }
+
+    private fun applyActiveConditions() {
+        val activeConditions =
+            filters
+                .filter { it.name in activeNames }
+                .flatMap { JournalFilterJson.decodeFromString(it.filterJson).conditions }
+        controller.setQuickFilterConditions(activeConditions)
         onFilterApplied?.invoke()
     }
 
-    private fun summarize(condition: FilterCondition): String {
-        val dict = controller.dictionary.state.value
-        return when (condition) {
-            is DateCondition -> "${Strings.DATE}: ${condition.intervals.size}"
-            is AmountCondition -> "${Strings.AMOUNT}: ${condition.min?.let(
-                Formatter::amount,
-            ) ?: "…"} – ${condition.max?.let(Formatter::amount) ?: "…"}"
-            is TextCondition -> "${Strings.COMMENT} ⊃ «${condition.substring}»"
-            is RefCondition -> summarizeRef(condition, dict)
-        }
+    private fun updateActionButtons() {
+        val current = currentFilter()
+        val hasSelection = current != null
+        removeButton.setEnabled(hasSelection)
+        showInJournalButton.setEnabled(hasSelection)
+        iconPickerButton.setEnabled(hasSelection)
+        showInJournalButton.setChecked(current?.showInJournal == true)
     }
 
-    private fun summarizeRef(
-        condition: RefCondition,
-        dict: kalita.presentation.DictionaryState,
-    ): String {
-        val label =
-            when (condition.field) {
-                kalita.core.RefField.OperationType -> Strings.OPERATION_TYPE
-                kalita.core.RefField.BudgetItem -> Strings.BUDGET_ITEM
-                kalita.core.RefField.Currency -> Strings.CURRENCY
-                kalita.core.RefField.Counterparty -> Strings.COUNTERPARTY
-                kalita.core.RefField.AccountFrom -> Strings.ACCOUNT_FROM
-                kalita.core.RefField.AccountTo -> Strings.ACCOUNT_TO
-                kalita.core.RefField.Account -> Strings.ACCOUNT
-            }
-        val names = condition.ids.mapNotNull { resolveRefName(condition.field, it, dict) }
-        return if (names.isEmpty()) "$label: —" else "$label: ${names.joinToString(", ")}"
+    private fun updateSelectedFilter(transform: (SavedFilter) -> SavedFilter) {
+        val current = currentFilter() ?: return
+        settings.updateSavedFilter(current.name, transform)
+        syncFromSettings()
     }
-
-    private fun resolveRefName(
-        field: kalita.core.RefField,
-        id: Long,
-        dict: kalita.presentation.DictionaryState,
-    ): String? =
-        when (field) {
-            kalita.core.RefField.OperationType -> dict.operationTypes.firstOrNull { it.id == id }?.name
-            kalita.core.RefField.BudgetItem -> dict.budgetTree.item(id)?.name
-            kalita.core.RefField.Currency -> dict.currencies.firstOrNull { it.id == id }?.name
-            kalita.core.RefField.Counterparty -> dict.counterparties.firstOrNull { it.id == id }?.name
-            else -> dict.accounts.firstOrNull { it.id == id }?.name
-        }
 }

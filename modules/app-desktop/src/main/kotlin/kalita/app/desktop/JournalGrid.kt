@@ -62,12 +62,17 @@ class JournalGrid(
 
     private val settingsGroup = "journal/incomeExpense"
 
+    /** Invoked when a quick-filter icon button in [quickFilterBar] is clicked. */
+    var onToggleQuickFilter: ((String) -> Unit)? = null
+    internal val quickFilterBar = QuickFilterBar { name -> onToggleQuickFilter?.invoke(name) }
+
     init {
         val layout = QVBoxLayout(this)
         layout.setContentsMargins(0, 0, 0, 0)
 
         // Isolate QToolBar from QVBoxLayout so QToolBarLayout never imposes a ~900+ px floor.
         layout.addWidget(CollapsibleToolbarHost(buildJournalToolbar(this)))
+        layout.addWidget(quickFilterBar)
 
         tableView.setModel(tableModel)
         tableView.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)

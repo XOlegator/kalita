@@ -48,15 +48,23 @@ class MainWindow(
     internal val budgetTreeBrowser = BudgetTreeBrowser(controller)
     internal val rateBrowser = RateBrowser(controller)
 
-    internal val journalGrid = JournalGrid(controller, settings)
+    internal val journalGrid: JournalGrid =
+        JournalGrid(controller, settings).also { grid ->
+            grid.onToggleQuickFilter = { name -> quickFilterPanel.toggleFilterActive(name) }
+        }
     internal val saldoPanel = SaldoPanel(controller)
     internal val historyPanel = HistoryPanel(controller)
 
-    private val onFilterChanged = {
+    private val onFilterChanged: () -> Unit = {
         journalGrid.refreshData()
         saldoPanel.refreshData()
     }
-    internal val quickFilterPanel = QuickFilterPanel(controller).also { it.onFilterApplied = onFilterChanged }
+    internal val quickFilterPanel: QuickFilterPanel =
+        QuickFilterPanel(controller, settings).also { panel ->
+            panel.onFilterApplied = onFilterChanged
+            panel.onQuickFiltersChanged = { journalGrid.quickFilterBar.refresh(panel.journalBarFilters()) }
+            journalGrid.quickFilterBar.refresh(panel.journalBarFilters())
+        }
     internal val filterPanel =
         FilterPanel(controller, settings).also {
             it.quickFilterPanel = quickFilterPanel

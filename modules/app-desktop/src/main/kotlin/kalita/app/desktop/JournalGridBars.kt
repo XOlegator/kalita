@@ -4,118 +4,16 @@
 package kalita.app.desktop
 
 import io.qt.core.QMetaObject
+import io.qt.gui.QAction
 import io.qt.gui.QKeySequence
 import io.qt.widgets.QHBoxLayout
 import io.qt.widgets.QLabel
 import io.qt.widgets.QSizePolicy
 import io.qt.widgets.QToolBar
-import io.qt.widgets.QToolButton
 import kalita.core.JournalColumn
 import kalita.core.JournalRow
 import kalita.presentation.Formatter
 import kalita.presentation.Strings
-
-internal fun buildJournalToolbar(grid: JournalGrid): QToolBar {
-    val toolbar = QToolBar()
-    toolbar.addToolbarAction(Strings.ADD, "Insert") {
-        grid.controller.operationForm.newOperation()
-        val dialog = OperationFormDialog(grid, grid.controller, Strings.NEW_OPERATION)
-        if (dialog.exec() != 0) grid.refreshData(selectOperationId = dialog.savedOperationId)
-    }
-    toolbar.addToolbarAction(Strings.EDIT, "Ctrl+Return") { editSelectedJournalRow(grid, isCopy = false) }
-    toolbar.addToolbarAction(Strings.COPY) { editSelectedJournalRow(grid, isCopy = true) }
-    toolbar.addToolbarAction(Strings.DELETE, "Ctrl+Delete") {
-        deleteOrRestoreSelectedRows(grid, grid.controller, selectedJournalRows(grid), delete = true, grid::refreshData)
-    }
-    toolbar.addToolbarAction(Strings.RESTORE) {
-        deleteOrRestoreSelectedRows(
-            grid,
-            grid.controller,
-            selectedJournalRows(grid),
-            delete = false,
-            grid::refreshData,
-        )
-    }
-    toolbar.addSeparator()
-    toolbar.addAction(Strings.SHOW_DELETED)?.also { action ->
-        action.setCheckable(true)
-        action.setShortcut(QKeySequence("Ctrl+Shift+D"))
-        action.toggled.connect(
-            QMetaObject.Slot1<Boolean> { show ->
-                grid.controller.journal.setShowDeleted(show)
-                grid.tableModel.setRows(grid.controller.journal.state.value.rows, grid.controller)
-                updateJournalFooter(grid)
-            },
-        )
-    }
-    toolbar.addSeparator()
-    addJournalCurrencySelector(grid, toolbar)
-    addJournalSearchAndViewItems(grid, toolbar)
-    return toolbar
-}
-
-private fun addJournalCurrencySelector(
-    grid: JournalGrid,
-    toolbar: QToolBar,
-) {
-    toolbar.addWidget(QLabel("${Strings.REDUCTION_CURRENCY}: "))
-    grid.currencyCombo.currentIndexChanged.connect(
-        QMetaObject.Slot1<Int> { index ->
-            val currencyId =
-                grid.controller.dictionary.state.value.currencies
-                    .getOrNull(index)
-                    ?.id
-            if (currencyId != null) {
-                grid.controller.journal.setReductionCurrency(currencyId)
-                grid.controller.saldo.setReductionCurrency(currencyId)
-                grid.tableModel.setRows(grid.controller.journal.state.value.rows, grid.controller)
-                updateJournalFooter(grid)
-            }
-        },
-    )
-    toolbar.addWidget(grid.currencyCombo)
-    toolbar.addSeparator()
-}
-
-private fun addJournalSearchAndViewItems(
-    grid: JournalGrid,
-    toolbar: QToolBar,
-) {
-    toolbar.addToolbarAction(Strings.FIND, "Ctrl+F") {
-        grid.lastSearchTerm = findNextJournalMatch(grid, grid.lastSearchTerm, promptNewTerm = true)
-    }
-    toolbar.addToolbarAction(Strings.FIND_NEXT, "F3") {
-        grid.lastSearchTerm = findNextJournalMatch(grid, grid.lastSearchTerm, promptNewTerm = false)
-    }
-    grid.textFilterField.setPlaceholderText(Strings.SUBSTRING_FILTER_PLACEHOLDER)
-    grid.textFilterField.setClearButtonEnabled(true)
-    grid.textFilterField.textChanged.connect(
-        QMetaObject.Slot1<String> { text ->
-            grid.controller.journal.setTextFilter(text)
-            grid.tableModel.setRows(grid.controller.journal.state.value.rows, grid.controller)
-            updateJournalFooter(grid)
-        },
-    )
-    toolbar.addWidget(grid.textFilterField)
-    toolbar.addSeparator()
-    toolbar.addToolbarAction(Strings.COLUMN_VISIBILITY, "Ctrl+D") { grid.columns.showColumnVisibilityDialog() }
-    grid.viewButton.setText(Strings.VIEW)
-    grid.viewButton.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-    grid.viewButton.setMenu(grid.viewMenu)
-    grid.viewMenu.aboutToShow.connect(
-        QMetaObject.Slot0 {
-            val action = grid.infoPanelAction
-            val visible = grid.isInformationPanelVisible?.invoke()
-            if (action != null && visible != null) {
-                action.blockSignals(true)
-                action.setChecked(visible)
-                action.blockSignals(false)
-            }
-        },
-    )
-    refreshJournalViewMenu(grid)
-    toolbar.addWidget(grid.viewButton)
-}
 
 internal fun buildJournalFooterRow(grid: JournalGrid): QHBoxLayout {
     val footerRow = QHBoxLayout()
@@ -141,6 +39,7 @@ internal fun buildJournalFooterRow(grid: JournalGrid): QHBoxLayout {
 internal fun refreshJournalViewMenu(grid: JournalGrid) {
     grid.viewMenu.clear()
     grid.infoPanelAction = null
+    grid.toolbarVisibilityActions.clear()
     if (grid.onInformationPanelToggled != null) {
         val toggleAction = grid.viewMenu.addAction(Strings.INFORMATION_PANEL_VISIBLE)
         toggleAction?.setCheckable(true)
@@ -149,6 +48,10 @@ internal fun refreshJournalViewMenu(grid: JournalGrid) {
         grid.infoPanelAction = toggleAction
         grid.viewMenu.addSeparator()
     }
+    addToolbarVisibilityMenuSection(grid)
+    grid.viewMenu.addSeparator()
+    grid.viewMenu.addAction(grid.columnVisibilityAction)
+    grid.viewMenu.addSeparator()
     grid.viewMenu.addAction(Strings.SAVE_VIEW)?.also {
         it.setShortcut(QKeySequence("Alt+S"))
         it.triggered.connect(QMetaObject.Slot0 { grid.saveNamedView() })
@@ -167,6 +70,72 @@ internal fun refreshJournalViewMenu(grid: JournalGrid) {
                 ?.connect(QMetaObject.Slot0 { grid.applyView(v) })
         }
     }
+}
+
+private fun addToolbarVisibilityMenuSection(grid: JournalGrid) {
+    grid.viewMenu.addAction(Strings.TOOLBARS_SECTION)?.setEnabled(false)
+    addToolbarCheckAction(grid, grid.opsToolbar, Strings.TOOLBAR_OPS) { checked ->
+        grid.opsToolbar.setVisible(checked)
+    }
+    addToolbarCheckAction(grid, grid.currencyToolbar, Strings.TOOLBAR_CURRENCY) { checked ->
+        grid.currencyToolbar.setVisible(checked)
+    }
+    addToolbarCheckAction(grid, grid.searchToolbar, Strings.TOOLBAR_SEARCH) { checked ->
+        grid.searchToolbar.setVisible(checked)
+    }
+    addToolbarCheckAction(grid, grid.quickFiltersToolbar, Strings.TOOLBAR_QUICK_FILTERS) { checked ->
+        grid.quickFiltersToolbarEnabled = checked
+        grid.quickFiltersToolbar.setVisible(checked && grid.quickFilterBar.buttonsByName.isNotEmpty())
+    }
+    grid.viewMenu.addAction(Strings.TOOLBAR_VIEW_LOCKED)?.apply {
+        setCheckable(true)
+        setChecked(true)
+        setEnabled(false)
+    }
+}
+
+private fun addToolbarCheckAction(
+    grid: JournalGrid,
+    toolbar: QToolBar,
+    label: String,
+    onToggle: (Boolean) -> Unit,
+) {
+    val action = grid.viewMenu.addAction(label) ?: return
+    action.setCheckable(true)
+    val initialChecked =
+        if (toolbar === grid.quickFiltersToolbar) grid.quickFiltersToolbarEnabled else !toolbar.isHidden
+    action.setChecked(initialChecked)
+    action.toggled.connect(QMetaObject.Slot1<Boolean> { checked -> onToggle(checked) })
+    grid.toolbarVisibilityActions[toolbar.objectName()] = action
+}
+
+internal fun syncJournalViewMenuChecks(grid: JournalGrid) {
+    val infoAction = grid.infoPanelAction
+    val infoVisible = grid.isInformationPanelVisible?.invoke()
+    if (infoAction != null && infoVisible != null) {
+        setCheckedSilently(infoAction, infoVisible)
+    }
+    grid.toolbarVisibilityActions[grid.opsToolbar.objectName()]?.let {
+        setCheckedSilently(it, !grid.opsToolbar.isHidden)
+    }
+    grid.toolbarVisibilityActions[grid.currencyToolbar.objectName()]?.let {
+        setCheckedSilently(it, !grid.currencyToolbar.isHidden)
+    }
+    grid.toolbarVisibilityActions[grid.searchToolbar.objectName()]?.let {
+        setCheckedSilently(it, !grid.searchToolbar.isHidden)
+    }
+    grid.toolbarVisibilityActions[grid.quickFiltersToolbar.objectName()]?.let {
+        setCheckedSilently(it, grid.quickFiltersToolbarEnabled)
+    }
+}
+
+private fun setCheckedSilently(
+    action: QAction,
+    checked: Boolean,
+) {
+    action.blockSignals(true)
+    action.setChecked(checked)
+    action.blockSignals(false)
 }
 
 internal fun updateJournalFooter(grid: JournalGrid) {

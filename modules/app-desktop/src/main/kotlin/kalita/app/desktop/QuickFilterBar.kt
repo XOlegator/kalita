@@ -25,9 +25,9 @@ internal class QuickFilterBar(
 ) : QWidget(parent) {
     private val buttonsLayout = QHBoxLayout()
     internal val buttonsByName = LinkedHashMap<String, QToolButton>()
+    var onItemsUpdated: ((Boolean) -> Unit)? = null
 
     init {
-        setVisible(false)
         val layout = QHBoxLayout(this)
         layout.setContentsMargins(BAR_H_MARGIN, BAR_V_MARGIN, BAR_H_MARGIN, BAR_V_MARGIN)
         layout.setSpacing(BAR_SPACING)
@@ -36,7 +36,6 @@ internal class QuickFilterBar(
 
         layout.addWidget(QLabel("Быстрые фильтры:"))
         layout.addLayout(buttonsLayout)
-        layout.addStretch(1)
     }
 
     /** Rebuilds the strip buttons from [items] and hides the bar when empty. */
@@ -61,6 +60,6 @@ internal class QuickFilterBar(
             buttonsLayout.addWidget(button)
             buttonsByName[filterName] = button
         }
-        setVisible(items.isNotEmpty())
+        onItemsUpdated?.invoke(items.isNotEmpty())
     }
 }

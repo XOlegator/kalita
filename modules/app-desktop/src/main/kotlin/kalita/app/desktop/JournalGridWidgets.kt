@@ -4,15 +4,11 @@
 package kalita.app.desktop
 
 import io.qt.core.QMetaObject
-import io.qt.core.QSize
-import io.qt.gui.QResizeEvent
 import io.qt.widgets.QCheckBox
 import io.qt.widgets.QDialog
 import io.qt.widgets.QDialogButtonBox
 import io.qt.widgets.QListWidget
 import io.qt.widgets.QPushButton
-import io.qt.widgets.QSizePolicy
-import io.qt.widgets.QToolBar
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
 import kalita.core.JournalColumn
@@ -95,31 +91,4 @@ internal class LoadViewDialog(
     }
 
     fun selectedView(): SavedView? = views.getOrNull(list.currentRow())
-}
-
-/**
- * Hosts a [QToolBar] without a layout manager between it and the parent [QVBoxLayout], so
- * [QToolBarLayout] cannot propagate a ~900+ px horizontal floor while still overflowing cleanly
- * into its built-in «» extension menu when narrowed.
- */
-internal class CollapsibleToolbarHost(
-    private val toolbar: QToolBar,
-) : QWidget() {
-    init {
-        toolbar.setParent(this)
-        setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-    }
-
-    override fun resizeEvent(event: QResizeEvent?) {
-        super.resizeEvent(event)
-        toolbar.setGeometry(0, 0, width(), height())
-    }
-
-    override fun sizeHint(): QSize = toolbar.sizeHint()
-
-    override fun minimumSizeHint(): QSize = QSize(TOOLBAR_MIN_WIDTH, toolbar.sizeHint().height())
-
-    private companion object {
-        const val TOOLBAR_MIN_WIDTH = 120
-    }
 }

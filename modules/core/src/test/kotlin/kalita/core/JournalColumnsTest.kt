@@ -22,15 +22,45 @@ class JournalColumnsTest {
         val rows = DemoData.operations.map(columns::values)
 
         // dev_plan.md §5.2, row by row as on the demo screenshot.
-        rows.map { it.signedAmount.cents() } shouldBe listOf(
-            "100.00", "-100.00", "2860.00", "2860.00", "200.00", "1000.00", "5000.00", "1000.00", "2000.00", "50000.00",
-        ).map(::BigDecimal)
-        rows.map { it.rate.cents() } shouldBe listOf(
-            "27.98", "27.98", "1.00", "1.00", "1.00", "28.78", "1.00", "1.00", "1.00", "1.00",
-        ).map(::BigDecimal)
-        rows.map { it.convertedAmount.cents() } shouldBe listOf(
-            "2798.05", "-2798.05", "2860.00", "2860.00", "200.00", "28782.50", "5000.00", "1000.00", "2000.00", "50000.00",
-        ).map(::BigDecimal)
+        rows.map { it.signedAmount.cents() } shouldBe
+            listOf(
+                "100.00",
+                "-100.00",
+                "2860.00",
+                "2860.00",
+                "200.00",
+                "1000.00",
+                "5000.00",
+                "1000.00",
+                "2000.00",
+                "50000.00",
+            ).map(::BigDecimal)
+        rows.map { it.rate.cents() } shouldBe
+            listOf(
+                "27.98",
+                "27.98",
+                "1.00",
+                "1.00",
+                "1.00",
+                "28.78",
+                "1.00",
+                "1.00",
+                "1.00",
+                "1.00",
+            ).map(::BigDecimal)
+        rows.map { it.convertedAmount.cents() } shouldBe
+            listOf(
+                "2798.05",
+                "-2798.05",
+                "2860.00",
+                "2860.00",
+                "200.00",
+                "28782.50",
+                "5000.00",
+                "1000.00",
+                "2000.00",
+                "50000.00",
+            ).map(::BigDecimal)
     }
 
     @Test

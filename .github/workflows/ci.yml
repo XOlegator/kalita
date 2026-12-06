@@ -35,11 +35,25 @@ jobs:
           aqt install-qt linux desktop 6.10.2 linux_gcc_64 --outputdir "$RUNNER_TEMP/qt"
 
       # The hosted image provides Android SDK 37 via ANDROID_HOME.
-      - name: Build
+      # `build` runs `check` across all modules: compiler `-Werror -Wextra -progressive`,
+      # `ktlintCheck`, type-resolved Detekt (`detektMain`/`detektTest`/Android debug variants),
+      # Android Lint (`warningsAsErrors`), Konsist architecture tests, unit tests, and JaCoCo gates.
+      - name: Build and verify quality gates
         env:
           LD_LIBRARY_PATH: ${{ runner.temp }}/qt/6.10.2/gcc_64/lib
           QT_PLUGIN_PATH: ${{ runner.temp }}/qt/6.10.2/gcc_64/plugins
         run: ./gradlew build
+
+      - name: Upload build and quality reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: build-reports
+          path: |
+            modules/*/build/reports/
+            plugins/*/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7
 
   test:
     # dev_plan.md §13.3 `test` / §8.3: the storage layer's checks (unit, property-based, cross-line

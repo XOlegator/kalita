@@ -26,64 +26,146 @@ import java.util.UUID
  * [WriteMode] allows otherwise. Write mode only, same as [UpdateOperationTool] and friends — undo
  * has no `draft` fallback.
  */
-class UndoChangesTool(private val session: AgentSession) {
-    fun execute(changeSetId: String, mode: WriteMode, clientRequestId: String, device: String): JsonObject {
+class UndoChangesTool(
+    private val session: AgentSession,
+) {
+    fun execute(
+        changeSetId: String,
+        mode: WriteMode,
+        clientRequestId: String,
+        device: String,
+    ): JsonObject {
         val idempotency = IdempotencyLog(session.dataDirectory)
-        idempotency.find(clientRequestId)?.let { return it }
+        val cached = idempotency.find(clientRequestId)
+        val modeFailure = requireWriteMode(mode)
+        return when {
+            cached != null -> cached
+            modeFailure != null -> modeFailure
+            else -> {
+                val entry = findOwnedEntry(session.dataDirectory, changeSetId, device)
+                val resolved = entry.getOrNull()
+                val failure =
+                    entry.fold(
+                        onSuccess = { validateUndoOps(it, changeSetId) },
+                        onFailure = { it.message?.let(::errorResult) },
+                    )
+                if (failure != null || resolved == null) {
+                    failure ?: errorResult("no such change set: $changeSetId")
+                } else {
+                    val outcome =
+                        session.submit(
+                            "Агент ($device): откат «${resolved.changeSet.description}»",
+                            device,
+                        ) { builder ->
+                            applyInverseOps(builder, resolved)
+                        }
+                    formatUndoOutcome(outcome, changeSetId, clientRequestId, idempotency)
+                }
+            }
+        }
+    }
 
-        requireWriteMode(mode)?.let { return it }
-
+    private fun findOwnedEntry(
+        dataDirectory: File,
+        changeSetId: String,
+        device: String,
+    ): Result<kalita.storage.local.HistoryEntry> {
         val id = runCatching { UUID.fromString(changeSetId) }.getOrNull()
-            ?: return errorResult("invalid changeSetId: $changeSetId")
-        val history = ChangeHistory(File(session.dataDirectory, "history.jsonl"))
-        val entry = history.read().lastOrNull { it.changeSet.id == id }
-            ?: return errorResult("no such change set: $changeSetId")
-        if (entry.changeSet.device != device) {
-            return errorResult("change set $changeSetId was not created by this connection")
+        val entry =
+            id?.let { uuid ->
+                ChangeHistory(File(dataDirectory, "history.jsonl")).read().lastOrNull {
+                    it.changeSet.id ==
+                        uuid
+                }
+            }
+        return when {
+            id == null -> Result.failure(IllegalArgumentException("invalid changeSetId: $changeSetId"))
+            entry == null -> Result.failure(IllegalArgumentException("no such change set: $changeSetId"))
+            entry.changeSet.device != device ->
+                Result.failure(IllegalArgumentException("change set $changeSetId was not created by this connection"))
+            else -> Result.success(entry)
         }
-        if (entry.changeSet.ops.isEmpty()) {
-            return errorResult("change set $changeSetId has nothing to undo")
+    }
+
+    private fun validateUndoOps(
+        entry: kalita.storage.local.HistoryEntry,
+        changeSetId: String,
+    ): JsonObject? {
+        if (entry.changeSet.ops.isEmpty()) return errorResult("change set $changeSetId has nothing to undo")
+        return entry.changeSet.ops.firstNotNullOfOrNull { op -> undoOpRejection(op, entry.tempKeys, changeSetId) }
+    }
+
+    private fun undoOpRejection(
+        op: Op,
+        tempKeys: Map<kalita.storage.api.TempKey, Long>,
+        changeSetId: String,
+    ): JsonObject? =
+        when (op) {
+            is Op.Insert ->
+                if (op.tempKey !in tempKeys) {
+                    errorResult("cannot undo $changeSetId: missing applied id for an inserted row")
+                } else {
+                    null
+                }
+            is Op.Update ->
+                if (op.row !is RowRef.Existing) {
+                    errorResult("cannot undo $changeSetId: unsupported row reference")
+                } else {
+                    null
+                }
+            is Op.SetDeleted ->
+                if (op.row !is RowRef.Existing) {
+                    errorResult("cannot undo $changeSetId: unsupported row reference")
+                } else {
+                    null
+                }
+            is Op.HardDelete -> errorResult("cannot undo $changeSetId: it physically removed a row")
         }
+
+    private fun applyInverseOps(
+        builder: kalita.storage.api.ChangeSetBuilder,
+        entry: kalita.storage.local.HistoryEntry,
+    ) {
         for (op in entry.changeSet.ops) {
             when (op) {
-                is Op.Insert -> if (op.tempKey !in entry.tempKeys) {
-                    return errorResult("cannot undo $changeSetId: missing applied id for an inserted row")
+                is Op.Insert -> builder.softDelete(op.table, entry.tempKeys.getValue(op.tempKey))
+                is Op.Update ->
+                    builder.update(
+                        op.table,
+                        (op.row as RowRef.Existing).id,
+                        op.fields.mapValues { it.value.base },
+                    )
+                is Op.SetDeleted -> {
+                    val rowId = (op.row as RowRef.Existing).id
+                    if (op.new) builder.restore(op.table, rowId) else builder.softDelete(op.table, rowId)
                 }
-                is Op.Update -> if (op.row !is RowRef.Existing) {
-                    return errorResult("cannot undo $changeSetId: unsupported row reference")
-                }
-                is Op.SetDeleted -> if (op.row !is RowRef.Existing) {
-                    return errorResult("cannot undo $changeSetId: unsupported row reference")
-                }
-                is Op.HardDelete -> return errorResult("cannot undo $changeSetId: it physically removed a row")
+                is Op.HardDelete -> error("unreachable: checked before submit")
             }
         }
+    }
 
-        val outcome = session.submit("Агент ($device): откат «${entry.changeSet.description}»", device) { builder ->
-            for (op in entry.changeSet.ops) {
-                when (op) {
-                    is Op.Insert -> builder.softDelete(op.table, entry.tempKeys.getValue(op.tempKey))
-                    is Op.Update -> builder.update(op.table, (op.row as RowRef.Existing).id, op.fields.mapValues { it.value.base })
-                    is Op.SetDeleted -> {
-                        val rowId = (op.row as RowRef.Existing).id
-                        if (op.new) builder.restore(op.table, rowId) else builder.softDelete(op.table, rowId)
-                    }
-                    is Op.HardDelete -> error("unreachable: checked above")
-                }
-            }
-        }
-        return when (val result = outcome.result) {
+    private fun formatUndoOutcome(
+        outcome: SubmitOutcome,
+        changeSetId: String,
+        clientRequestId: String,
+        idempotency: IdempotencyLog,
+    ): JsonObject =
+        when (val result = outcome.result) {
             is SubmitResult.Applied -> {
-                val json = buildJsonObject {
-                    put("ok", true)
-                    put("undoneChangeSetId", changeSetId)
-                    put("changeSetId", outcome.changeSetId.toString())
-                }
+                val json =
+                    buildJsonObject {
+                        put("ok", true)
+                        put("undoneChangeSetId", changeSetId)
+                        put("changeSetId", outcome.changeSetId.toString())
+                    }
                 idempotency.record(clientRequestId, json)
                 json
             }
-            is SubmitResult.Conflicts -> errorResult("conflicts: ${result.conflicts.size} field(s) changed since the original change — undo it from the program instead")
+            is SubmitResult.Conflicts ->
+                errorResult(
+                    "conflicts: ${result.conflicts.size} field(s) changed since the original change — " +
+                        "undo it from the program instead",
+                )
             is SubmitResult.Failed -> errorResult(result.reason)
         }
-    }
 }

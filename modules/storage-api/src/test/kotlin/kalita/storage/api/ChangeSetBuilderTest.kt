@@ -17,34 +17,59 @@ class ChangeSetBuilderTest {
     private val now = LocalDateTime.of(2026, 10, 22, 14, 30, 0)
     private val audit = AuditStamp(userId = 1, timestamp = now)
 
-    private val accountRow: Row = mapOf(
-        "id" to 5L, "Name" to "Cash", "del" to false,
-        "Creator" to 1L, "DateCreate" to now.minusDays(10),
-        "Editor" to 1L, "DateEdit" to now.minusDays(1),
-    )
-
-    private val rateRow: Row = mapOf(
-        "id" to 201L, "Currency_ID" to 11L, "Date" to now.minusDays(5), "Course" to 28.78,
-        "del" to false, "Creator" to 1L, "DateCreate" to now.minusDays(10),
-        "Editor" to 1L, "DateEdit" to now.minusDays(5),
-    )
-
-    private val budgetRow1: Row = mapOf(
-        "id" to 10L, "Parent_ID" to 1L, "Name" to "a", "Ord" to 1L, "del" to false,
-        "Editor" to 1L, "DateEdit" to now.minusDays(2),
-    )
-    private val budgetRow2: Row = mapOf(
-        "id" to 11L, "Parent_ID" to 1L, "Name" to "b", "Ord" to 2L, "del" to false,
-        "Editor" to 1L, "DateEdit" to now.minusDays(2),
-    )
-
-    private val snapshot = DbSnapshot(
+    private val accountRow: Row =
         mapOf(
-            Table.Accounts to listOf(accountRow),
-            Table.Rates to listOf(rateRow),
-            Table.BudgetItems to listOf(budgetRow1, budgetRow2),
-        ),
-    )
+            "id" to 5L,
+            "Name" to "Cash",
+            "del" to false,
+            "Creator" to 1L,
+            "DateCreate" to now.minusDays(10),
+            "Editor" to 1L,
+            "DateEdit" to now.minusDays(1),
+        )
+
+    private val rateRow: Row =
+        mapOf(
+            "id" to 201L,
+            "Currency_ID" to 11L,
+            "Date" to now.minusDays(5),
+            "Course" to 28.78,
+            "del" to false,
+            "Creator" to 1L,
+            "DateCreate" to now.minusDays(10),
+            "Editor" to 1L,
+            "DateEdit" to now.minusDays(5),
+        )
+
+    private val budgetRow1: Row =
+        mapOf(
+            "id" to 10L,
+            "Parent_ID" to 1L,
+            "Name" to "a",
+            "Ord" to 1L,
+            "del" to false,
+            "Editor" to 1L,
+            "DateEdit" to now.minusDays(2),
+        )
+    private val budgetRow2: Row =
+        mapOf(
+            "id" to 11L,
+            "Parent_ID" to 1L,
+            "Name" to "b",
+            "Ord" to 2L,
+            "del" to false,
+            "Editor" to 1L,
+            "DateEdit" to now.minusDays(2),
+        )
+
+    private val snapshot =
+        DbSnapshot(
+            mapOf(
+                Table.Accounts to listOf(accountRow),
+                Table.Rates to listOf(rateRow),
+                Table.BudgetItems to listOf(budgetRow1, budgetRow2),
+            ),
+        )
 
     private fun builder() = ChangeSetBuilder(snapshot, audit, "desktop")
 
@@ -67,9 +92,10 @@ class ChangeSetBuilderTest {
 
         @Test
         fun `null userId writes null audit ids`() {
-            val cs = ChangeSetBuilder(snapshot, AuditStamp(null, now), "desktop")
-                .insert(Table.Accounts, TempKey("t1"), mapOf("Name" to "X"))
-                .build("test")
+            val cs =
+                ChangeSetBuilder(snapshot, AuditStamp(null, now), "desktop")
+                    .insert(Table.Accounts, TempKey("t1"), mapOf("Name" to "X"))
+                    .build("test")
             val insert = cs.ops[0].shouldBeInstanceOf<Op.Insert>()
             insert.values["Creator"] shouldBe null
             insert.values["Editor"] shouldBe null
@@ -87,7 +113,7 @@ class ChangeSetBuilderTest {
             update.row shouldBe RowRef.Existing(5)
             update.fields["Name"] shouldBe FieldChange(base = "Cash", new = "Wallet")
             update.fields["Editor"] shouldBe FieldChange(base = 1L, new = 1L)
-            update.fields["DateEdit"]!!.new shouldBe now
+            update.fields["DateEdit"]?.new shouldBe now
         }
 
         @Test
@@ -111,8 +137,10 @@ class ChangeSetBuilderTest {
         @Test
         fun `restore sets del back to false`() {
             val deleted = DbSnapshot(mapOf(Table.Accounts to listOf(accountRow + ("del" to true))))
-            val cs = ChangeSetBuilder(deleted, audit, "desktop")
-                .restore(Table.Accounts, 5).build("restore")
+            val cs =
+                ChangeSetBuilder(deleted, audit, "desktop")
+                    .restore(Table.Accounts, 5)
+                    .build("restore")
             val op = cs.ops[0].shouldBeInstanceOf<Op.SetDeleted>()
             op.base shouldBe true
             op.new shouldBe false
@@ -133,10 +161,11 @@ class ChangeSetBuilderTest {
     inner class ApplyTreeChanges {
         @Test
         fun `produces one update per item with merged fields`() {
-            val changes = listOf(
-                TreeChange.ParentChanged(10, old = 1L, new = null),
-                TreeChange.OrdChanged(10, old = 1L, new = 3),
-            )
+            val changes =
+                listOf(
+                    TreeChange.ParentChanged(10, old = 1L, new = null),
+                    TreeChange.OrdChanged(10, old = 1L, new = 3),
+                )
             val cs = builder().applyTreeChanges(changes).build("reparent")
             cs.ops shouldHaveSize 1
             val update = cs.ops[0].shouldBeInstanceOf<Op.Update>()
@@ -149,10 +178,11 @@ class ChangeSetBuilderTest {
 
         @Test
         fun `Ord swap produces two updates`() {
-            val changes = listOf(
-                TreeChange.OrdChanged(10, old = 1L, new = 2),
-                TreeChange.OrdChanged(11, old = 2L, new = 1),
-            )
+            val changes =
+                listOf(
+                    TreeChange.OrdChanged(10, old = 1L, new = 2),
+                    TreeChange.OrdChanged(11, old = 2L, new = 1),
+                )
             val cs = builder().applyTreeChanges(changes).build("swap")
             cs.ops shouldHaveSize 2
             val first = cs.ops[0].shouldBeInstanceOf<Op.Update>()

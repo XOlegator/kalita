@@ -24,11 +24,22 @@ class RateServiceTest {
 
     @Test
     fun `base currency detection gives up when ambiguous`() {
-        Dataset(currencies = listOf(Currency(1, "A", null), Currency(2, "B", null))).detectBaseCurrency() shouldBe null
+        Dataset(
+            dictionaries = Dictionaries(currencies = listOf(Currency(1, "A", null), Currency(2, "B", null))),
+        ).detectBaseCurrency() shouldBe
+            null
         Dataset.EMPTY.detectBaseCurrency() shouldBe null
         // Deleted currencies and deleted rates do not count.
         Dataset(
-            currencies = listOf(Currency(1, "A", null), Currency(2, "B", null), Currency(3, "C", null, deleted = true)),
+            dictionaries =
+                Dictionaries(
+                    currencies =
+                        listOf(
+                            Currency(1, "A", null),
+                            Currency(2, "B", null),
+                            Currency(3, "C", null, deleted = true),
+                        ),
+                ),
             rates = listOf(Rate(1, 2, jan1, 2.0), Rate(2, 1, jan1, 3.0, deleted = true)),
         ).detectBaseCurrency() shouldBe 1L
     }

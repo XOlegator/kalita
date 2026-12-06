@@ -31,9 +31,10 @@ internal class RatesCommand : CliktCommand(name = "rates") {
 }
 
 /**
- * `kalita rates load --db <path> [--from yyyy-MM-dd] [--to yyyy-MM-dd] [--currency <name>]… [--source <plugin id>] [--dry-run]` —
- * fetches exchange rates from a [RateSource] plugin and writes the new and changed ones to `Course` as one
- * change set. Both dates default to today; a day without a quote yields the rate in force on it.
+ * `kalita rates load --db <path> [--from yyyy-MM-dd] [--to yyyy-MM-dd] [--currency <name>]…`
+ * `[--source <plugin id>] [--dry-run]` — fetches exchange rates from a [RateSource] plugin and
+ * writes the new and changed ones to `Course` as one change set. Both dates default to today;
+ * a day without a quote yields the rate in force on it.
  */
 internal class RatesLoadCommand(
     private val out: PrintStream,
@@ -53,62 +54,137 @@ internal class RatesLoadCommand(
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
         val to = parseDate(toArg, "--to") ?: today()
         val from = parseDate(fromArg, "--from") ?: to
-        val sources = plugins().filter { it is RateSource && (sourceId == null || it.descriptor.id == sourceId) }
-        val plugin = sources.firstOrNull() ?: run {
-            err.println(if (sourceId == null) "no rate source plugin is available" else "no such rate source: $sourceId")
-            throw ProgramResult(2)
-        }
-        val source = plugin as RateSource
-        val host = PluginHostServices(httpClient(), NoPluginSecrets, PluginLogger { _, _ -> }, database = { null }).forPlugin(plugin.descriptor.id)
+        val source = findRateSourceOrExit()
+        val host =
+            PluginHostServices(
+                httpClient(),
+                NoPluginSecrets,
+                PluginLogger { _, _ -> },
+                database = { null },
+            ).forPlugin((source as Plugin).descriptor.id)
 
         AgentSession.open(file).use { session ->
             val dataset = session.dataset
-            val result = try {
+            val plan = fetchPlanOrExit(source, host, dataset, from, to).let { only(it, dataset) }
+            printPlanSummary(source, plan, dataset)
+            if (!dryRun && !plan.isEmpty) {
+                commitPlanOrExit(session, source, plan)
+            }
+        }
+    }
+
+    private fun findRateSourceOrExit(): RateSource {
+        val sources = plugins().filter { it is RateSource && (sourceId == null || it.descriptor.id == sourceId) }
+        return sources.firstOrNull() as? RateSource ?: run {
+            err.println(
+                if (sourceId == null) "no rate source plugin is available" else "no such rate source: $sourceId",
+            )
+            throw ProgramResult(2)
+        }
+    }
+
+    private fun fetchPlanOrExit(
+        source: RateSource,
+        host: kalita.plugin.api.PluginHost,
+        dataset: Dataset,
+        from: LocalDate,
+        to: LocalDate,
+    ): RateLoadResult.Plan {
+        val result =
+            try {
                 runBlocking { RateLoader.plan(source, host, dataset, from, to) }
-            } catch (e: Exception) {
-                err.println("Не удалось получить курсы (${source.sourceName}): ${e.message ?: e}")
+            } catch (e: java.io.IOException) {
+                failFetch(source, e)
+            } catch (e: kotlinx.serialization.SerializationException) {
+                failFetch(source, e)
+            } catch (e: IllegalArgumentException) {
+                failFetch(source, e)
+            } catch (e: IllegalStateException) {
+                failFetch(source, e)
+            }
+        return when (result) {
+            is RateLoadResult.Refused -> {
+                err.println(result.reason)
                 throw ProgramResult(1)
             }
-            val plan = when (result) {
-                is RateLoadResult.Refused -> {
-                    err.println(result.reason)
-                    throw ProgramResult(1)
-                }
-                is RateLoadResult.Plan -> result
-            }.let { only(it, dataset) }
-            val names = dataset.currencies.associate { it.id to (it.name ?: "id:${it.id}") }
-            plan.quotes.groupBy { it.currencyId }.forEach { (currencyId, quotes) ->
-                val last = quotes.maxBy { it.date }
-                out.println("${names[currencyId]}: ${quotes.size} курс(ов), последний ${last.date} = ${last.value.toPlainString()}")
+            is RateLoadResult.Plan -> result
+        }
+    }
+
+    private fun failFetch(
+        source: RateSource,
+        e: Throwable,
+    ): Nothing {
+        err.println("Не удалось получить курсы (${source.sourceName}): ${e.message ?: e}")
+        throw ProgramResult(1)
+    }
+
+    private fun printPlanSummary(
+        source: RateSource,
+        plan: RateLoadResult.Plan,
+        dataset: Dataset,
+    ) {
+        val names = dataset.currencies.associate { it.id to (it.name ?: "id:${it.id}") }
+        plan.quotes.groupBy { it.currencyId }.forEach { (currencyId, quotes) ->
+            val last = quotes.maxBy { it.date }
+            out.println(
+                "${names[currencyId]}: ${quotes.size} курс(ов), последний ${last.date} = " +
+                    last.value.toPlainString(),
+            )
+        }
+        if (plan.unmatched.isNotEmpty()) {
+            out.println(
+                "Нет в источнике (проверьте код валюты): " +
+                    plan.unmatched.joinToString { it.name ?: "id:${it.id}" },
+            )
+        }
+        out.println(
+            "${source.sourceName}: новых ${plan.inserts.size}, изменённых ${plan.updates.size}, " +
+                "без изменений ${plan.unchanged}.",
+        )
+    }
+
+    private fun commitPlanOrExit(
+        session: AgentSession,
+        source: RateSource,
+        plan: RateLoadResult.Plan,
+    ) {
+        val submitted =
+            session
+                .submit("Загрузка курсов валют (${source.sourceName})", RATES_DEVICE) {
+                    plan.applyTo(it)
+                }.result
+        when (submitted) {
+            is SubmitResult.Applied -> out.println("Записано в базу.")
+            is SubmitResult.Conflicts -> {
+                err.println(
+                    "Не записано: база изменилась, пока шла загрузка " +
+                        "(${submitted.conflicts.size}). Повторите команду.",
+                )
+                throw ProgramResult(1)
             }
-            if (plan.unmatched.isNotEmpty()) {
-                out.println("Нет в источнике (проверьте код валюты): ${plan.unmatched.joinToString { it.name ?: "id:${it.id}" }}")
-            }
-            out.println("${source.sourceName}: новых ${plan.inserts.size}, изменённых ${plan.updates.size}, без изменений ${plan.unchanged}.")
-            if (dryRun || plan.isEmpty) return
-            when (val submitted = session.submit("Загрузка курсов валют (${source.sourceName})", RATES_DEVICE) { plan.applyTo(it) }.result) {
-                is SubmitResult.Applied -> out.println("Записано в базу.")
-                is SubmitResult.Conflicts -> {
-                    err.println("Не записано: база изменилась, пока шла загрузка (${submitted.conflicts.size}). Повторите команду.")
-                    throw ProgramResult(1)
-                }
-                is SubmitResult.Failed -> {
-                    err.println("Не записано: ${submitted.reason}")
-                    throw ProgramResult(1)
-                }
+            is SubmitResult.Failed -> {
+                err.println("Не записано: ${submitted.reason}")
+                throw ProgramResult(1)
             }
         }
     }
 
     /** Narrows [plan] to the currencies named with `--currency` (all of them when the option is absent). */
-    private fun only(plan: RateLoadResult.Plan, dataset: Dataset): RateLoadResult.Plan {
+    private fun only(
+        plan: RateLoadResult.Plan,
+        dataset: Dataset,
+    ): RateLoadResult.Plan {
         if (currencyNames.isEmpty()) return plan
-        val ids = currencyNames.map { name ->
-            dataset.currencies.firstOrNull { !it.deleted && it.name.equals(name, ignoreCase = true) }?.id ?: run {
-                err.println("no such currency: $name")
-                throw ProgramResult(2)
-            }
-        }.toSet()
+        val ids =
+            currencyNames
+                .map { name ->
+                    dataset.currencies.firstOrNull { !it.deleted && it.name.equals(name, ignoreCase = true) }?.id
+                        ?: run {
+                            err.println("no such currency: $name")
+                            throw ProgramResult(2)
+                        }
+                }.toSet()
         return plan.copy(
             inserts = plan.inserts.filter { it.currencyId in ids },
             updates = plan.updates.filter { it.second.currencyId in ids },
@@ -116,14 +192,18 @@ internal class RatesLoadCommand(
         )
     }
 
-    private fun parseDate(text: String?, option: String): LocalDate? = text?.let {
-        try {
-            LocalDate.parse(it)
-        } catch (_: DateTimeParseException) {
-            err.println("$option: expected yyyy-MM-dd, got $it")
-            throw ProgramResult(2)
+    private fun parseDate(
+        text: String?,
+        option: String,
+    ): LocalDate? =
+        text?.let {
+            try {
+                LocalDate.parse(it)
+            } catch (_: DateTimeParseException) {
+                err.println("$option: expected yyyy-MM-dd, got $it")
+                throw ProgramResult(2)
+            }
         }
-    }
 
     private companion object {
         const val RATES_DEVICE = "cli:rates"

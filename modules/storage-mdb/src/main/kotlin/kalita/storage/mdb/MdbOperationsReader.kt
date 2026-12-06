@@ -12,5 +12,5 @@ internal const val DELETED_COLUMN = "del"
 // (dev_plan.md §8.2 research notes) — Kalita must not resurrect them in a plain count.
 fun countOperations(file: File): Int =
     Jackcess.open(file).use { db ->
-        db.getTable(OPERATIONS_TABLE).count { row -> row.get(DELETED_COLUMN) != true }
+        db.getTable(OPERATIONS_TABLE).count { row -> row[DELETED_COLUMN] != true }
     }

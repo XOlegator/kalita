@@ -49,6 +49,37 @@ during early development).
     "Version Discipline: What Warrants a Release" for the full rule and reasoning.
 - Keep changes focused and verifiable.
 
+## Code Quality and Static Analysis
+
+Keep every module and build configuration held to the strict checks wired into `check` and CI:
+
+- **Compiler warnings as errors**: `kalita.kotlin-core`, `kalita.qtjambi-app`, and
+  `kalita.android-app` compile with `allWarningsAsErrors = true`, `extraWarnings = true`, and
+  `progressiveMode = true` (`build-logic` uses `allWarningsAsErrors = true`). Fix every
+  compiler warning rather than ignoring or muting it.
+- **Detekt (type-resolved) and ktlint**: Code style (`.editorconfig`, max line length 120,
+  no wildcard imports) and complexity limits (`config/detekt/detekt.yml`, including
+  `TooManyFunctions` max 10 per class/file, `LongMethod` max 60,
+  `CyclomaticComplexMethod` max 14, `LongParameterList` max 5/6, `ReturnCount` max 2,
+  `ComplexCondition` max 3) are mandatory.
+- **No rule weakening**: Refactor and decompose code (extract focused helpers, parameter
+  objects, sealed states) instead of lowering thresholds, disabling rules, or adding
+  `@Suppress` / `ktlint-disable` workarounds. Only `@Composable` function naming keeps an
+  explicit exception.
+- **Android Lint**: Treated as a hard gate (`warningsAsErrors = true`, `abortOnError = true`).
+- **Architecture and license hygiene**: Konsist boundary tests enforce module layering; every
+  file must carry SPDX license headers (`reuse lint`).
+- **Local & pre-PR checks**:
+  - Format if needed with `./gradlew ktlintFormat`, then verify in a separate invocation:
+    `./gradlew check` (runs `ktlintCheck`, type-resolved `detektMain`/`detektTest` and
+    Android debug Detekt variants, Android `lintDebug`, Konsist + unit tests, and JaCoCo
+    gates) plus `reuse lint`.
+  - Verify both Jackcess source lines before PR:
+    `./gradlew -Pfdroid -Pkalita.jackcess=upstream :modules:storage-api:check :modules:storage-mdb:check :modules:storage-local:check :modules:cli:check`.
+  - Never run `ktlintFormat` and `ktlintCheck` in the same Gradle invocation.
+  - Whenever dependencies change, refresh `gradle/verification-metadata.xml` (`./gradlew
+    --write-verification-metadata sha256 ...`) instead of bypassing verification in CI.
+
 ## GitHub Actions
 
 - When adding or editing a workflow, pin every third-party action to the commit SHA of its

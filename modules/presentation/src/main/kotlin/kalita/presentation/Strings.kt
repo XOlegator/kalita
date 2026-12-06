@@ -8,32 +8,33 @@ import kalita.core.ValidationError
 
 /** UI string resources (dev_plan.md §9.8). Default implementation is Russian — the only language. */
 object Strings {
+    fun columnName(column: JournalColumn): String =
+        when (column) {
+            JournalColumn.Date -> "Дата"
+            JournalColumn.AccountFrom -> "Счёт-Откуда"
+            JournalColumn.Amount -> "Сумма"
+            JournalColumn.ConvertedAmount -> "Сумма в пересчёте"
+            JournalColumn.OperationType -> "Тип операции"
+            JournalColumn.BudgetItem -> "Статья бюджета"
+            JournalColumn.Currency -> "Валюта"
+            JournalColumn.Counterparty -> "Кто/Кому"
+            JournalColumn.Comment -> "Комментарий"
+            JournalColumn.AccountTo -> "Счёт-Куда"
+            JournalColumn.Rate -> "Курс"
+        }
 
-    fun columnName(column: JournalColumn): String = when (column) {
-        JournalColumn.Date -> "Дата"
-        JournalColumn.AccountFrom -> "Счёт-Откуда"
-        JournalColumn.Amount -> "Сумма"
-        JournalColumn.ConvertedAmount -> "Сумма в пересчёте"
-        JournalColumn.OperationType -> "Тип операции"
-        JournalColumn.BudgetItem -> "Статья бюджета"
-        JournalColumn.Currency -> "Валюта"
-        JournalColumn.Counterparty -> "Кто/Кому"
-        JournalColumn.Comment -> "Комментарий"
-        JournalColumn.AccountTo -> "Счёт-Куда"
-        JournalColumn.Rate -> "Курс"
-    }
-
-    fun validationError(error: ValidationError): String = when (error) {
-        ValidationError.MissingDate -> "Укажите дату"
-        ValidationError.MissingAmount -> "Укажите сумму"
-        ValidationError.NonPositiveAmount -> "Сумма должна быть больше нуля"
-        ValidationError.MissingCurrency -> "Укажите валюту"
-        ValidationError.MissingBudgetItem -> "Укажите статью бюджета"
-        ValidationError.MissingOperationType -> "Укажите тип операции"
-        ValidationError.MissingAccountFrom -> "Укажите счёт-откуда"
-        ValidationError.MissingAccountTo -> "Укажите счёт-куда"
-        ValidationError.BudgetItemOutsideTypeSubtree -> "Статья не относится к этому типу операции"
-    }
+    fun validationError(error: ValidationError): String =
+        when (error) {
+            ValidationError.MissingDate -> "Укажите дату"
+            ValidationError.MissingAmount -> "Укажите сумму"
+            ValidationError.NonPositiveAmount -> "Сумма должна быть больше нуля"
+            ValidationError.MissingCurrency -> "Укажите валюту"
+            ValidationError.MissingBudgetItem -> "Укажите статью бюджета"
+            ValidationError.MissingOperationType -> "Укажите тип операции"
+            ValidationError.MissingAccountFrom -> "Укажите счёт-откуда"
+            ValidationError.MissingAccountTo -> "Укажите счёт-куда"
+            ValidationError.BudgetItemOutsideTypeSubtree -> "Статья не относится к этому типу операции"
+        }
 
     const val JOURNAL_TITLE = "Журнал операций"
     const val SALDO_TITLE = "Остатки"
@@ -81,21 +82,20 @@ object Strings {
     const val RECEIPT_ENABLED = "Включено"
     const val RECEIPT_RESET = "Вернуть по умолчанию"
     const val RECEIPT_HINT = "Правила проверяются сверху вниз. Укажите продавца и/или текст и статью расхода."
-    const val RECEIPT_DICTIONARY_HINT = "Пользовательские фразы сопоставляются с текстом позиции чека; они не меняют встроенный словарь."
-    const val RECEIPT_BUILTIN_HINT = "Встроенные сербские слова можно переназначить на статью расходов, отключить или вернуть исходное значение."
-    const val RECEIPT_INVALID = "Проверьте строки: заполните условия и выберите доступную статью расхода; текст должен содержать буквы или цифры."
+    const val RECEIPT_DICTIONARY_HINT =
+        "Пользовательские фразы сопоставляются с текстом позиции чека; " +
+            "они не меняют встроенный словарь."
+    const val RECEIPT_BUILTIN_HINT =
+        "Встроенные сербские слова можно переназначить на статью расходов, " +
+            "отключить или вернуть исходное значение."
+    const val RECEIPT_INVALID =
+        "Проверьте строки: заполните условия и выберите доступную статью расхода; " +
+            "текст должен содержать буквы или цифры."
     const val RECEIPT_BUILTIN_INVALID = "Укажите непустое значение для включённых встроенных слов."
     const val RECEIPT_NO_DATABASE = "Сначала откройте базу."
     const val RECEIPT_ERROR = "Не удалось прочитать или сохранить настройки чеков:"
-    const val RECEIPT_PARTIAL_SAVE = "Часть изменений могла быть сохранена; повторите сохранение или откройте настройки заново."
-
-    fun receiptUnavailableItem(id: Long): String = "Недоступная статья (id: $id)"
-
-    fun receiptDictionaryInvalid(rows: List<Int>): String =
-        "Проверьте строки словаря ${rows.joinToString()}: укажите фразу и действительную статью расхода."
-
-    fun receiptBuiltInInvalid(rows: List<Int>): String =
-        "Проверьте встроенные записи ${rows.joinToString()}: выберите действительную статью расходов или отключите запись."
+    const val RECEIPT_PARTIAL_SAVE =
+        "Часть изменений могла быть сохранена; повторите сохранение или откройте настройки заново."
 
     const val CUT = "Вырезать"
     const val PASTE = "Вставить"
@@ -105,8 +105,12 @@ object Strings {
     const val NAME = "Наименование"
     const val ACCOUNT_CLOSED_ON = "Дата закрытия"
     const val ACCOUNT_CLOSED_CHECK = "Ограничить срок активности (закрыт с даты):"
-    const val ACCOUNT_CLOSED_HINT = "После этой даты счёт не показывается в «Остатках», если выбранный период целиком позже неё. Настройка хранится локально в файле Kalita, не в Data.mdb."
+    const val ACCOUNT_CLOSED_HINT =
+        "После этой даты счёт не показывается в «Остатках», если выбранный период целиком позже неё. " +
+            "Настройка хранится локально в файле Kalita, не в Data.mdb."
+
     fun accountClosedMark(dateText: String): String = "закрыт $dateText"
+
     const val CB_ID = "Код ЦБ"
     const val DATE = "Дата"
     const val RATE = "Курс"
@@ -117,19 +121,21 @@ object Strings {
 
     const val CONFIRM_DELETE_TITLE = "Подтверждение удаления"
 
-    fun confirmDeleteWithRefs(name: String, count: Int): String =
-        "«$name» используется в $count операциях.\nВсё равно удалить?"
+    fun confirmDeleteWithRefs(
+        name: String,
+        count: Int,
+    ): String = "«$name» используется в $count операциях.\nВсё равно удалить?"
 
-    fun confirmDelete(name: String): String =
-        "Удалить «$name»?"
+    fun confirmDelete(name: String): String = "Удалить «$name»?"
 
-    fun confirmDeleteRate(currency: String, date: String): String =
-        "Удалить курс $currency на $date?"
+    fun confirmDeleteRate(
+        currency: String,
+        date: String,
+    ): String = "Удалить курс $currency на $date?"
 
     const val NAME_REQUIRED = "Наименование обязательно"
 
-    fun duplicateWarning(name: String): String =
-        "Элемент «$name» уже существует."
+    fun duplicateWarning(name: String): String = "Элемент «$name» уже существует."
 
     const val RATE_REQUIRED = "Укажите курс"
     const val DATE_REQUIRED = "Укажите дату"
@@ -156,8 +162,11 @@ object Strings {
     const val COMMENT = "Комментарий"
 
     fun confirmDeleteOperations(count: Int): String =
-        if (count == 1) "Удалить выбранную операцию?"
-        else "Удалить выбранные операции ($count)?"
+        if (count == 1) {
+            "Удалить выбранную операцию?"
+        } else {
+            "Удалить выбранные операции ($count)?"
+        }
 
     // History (FR-7)
     const val HISTORY_TITLE = "История изменений"
@@ -288,8 +297,12 @@ object Strings {
     const val BASE_CURRENCY_AUTO = "Базовая — автоматически"
     const val BASE_CURRENCY_MARK = "базовая"
     const val BASE_CURRENCY_MARK_AUTO = "базовая, определена автоматически"
-    const val BASE_CURRENCY_NONE = "Базовая валюта не определена — выберите валюту и нажмите «Сделать базовой». Без неё суммы не пересчитываются."
-    const val BASE_CURRENCY_HINT = "Базовая валюта — та, в которой заданы курсы остальных. Выбор хранится в настройках Kalita, не в файле базы."
+    const val BASE_CURRENCY_NONE =
+        "Базовая валюта не определена — выберите валюту и нажмите «Сделать базовой». " +
+            "Без неё суммы не пересчитываются."
+    const val BASE_CURRENCY_HINT =
+        "Базовая валюта — та, в которой заданы курсы остальных. " +
+            "Выбор хранится в настройках Kalita, не в файле базы."
     const val RATES_LOAD_PERIOD = "Период"
     const val RATES_PERIOD_TODAY = "Сегодня"
     const val RATES_PERIOD_WEEK = "Последние 7 дней"
@@ -298,26 +311,20 @@ object Strings {
     const val RATES_EMPTY = "Курсов пока нет"
     const val ALL = "Все"
 
-    fun ratesPeriodSinceLast(date: String): String = "С последнего курса ($date)"
-
-    fun baseCurrencyMark(explicit: Boolean): String = if (explicit) BASE_CURRENCY_MARK else BASE_CURRENCY_MARK_AUTO
     const val CURRENCY_RATE_TODAY = "Курс на сегодня"
     const val CURRENCY_RATE_FROM_INTERNET = "Из Интернета"
-    const val CURRENCY_RATE_HINT = "Сколько единиц основной валюты стоит одна единица новой. Без курса суммы в этой валюте не пересчитываются."
+    const val CURRENCY_RATE_HINT =
+        "Сколько единиц основной валюты стоит одна единица новой. " +
+            "Без курса суммы в этой валюте не пересчитываются."
     const val CURRENCY_RATE_INVALID = "Курс должен быть числом больше нуля"
-    const val CURRENCY_NO_RATE_QUESTION = "Курс не задан — суммы в этой валюте не будут пересчитываться, пока его нет.\n\nДобавить валюту без курса?"
+    const val CURRENCY_NO_RATE_QUESTION =
+        "Курс не задан — суммы в этой валюте не будут пересчитываться, пока его нет.\n\n" +
+            "Добавить валюту без курса?"
 
-    fun currencyCodeSuggested(code: String): String = "по названию: $code"
-
-    fun currencyRateFound(source: String, date: String): String = "$source, курс на $date"
     const val RATE_LOAD_NO_SOURCE = "Нет включённого плагина загрузки курсов (меню «Плагины»)."
     const val RATE_LOAD_NOTHING_NEW = "Новых курсов нет"
     const val RATE_LOAD_UNMATCHED = "Нет в источнике (проверьте код валюты в справочнике)"
 
-    fun rateLoadDone(added: Int, updated: Int, unchanged: Int): String =
-        "Загружено: новых $added, изменённых $updated, без изменений $unchanged"
-
-    fun rateLoadFailed(source: String, reason: String): String = "Не удалось получить курсы ($source): $reason"
     const val IMPORT_STATEMENT = "Импортировать выписку…"
     const val BANK_MAPPINGS = "Соответствие счетов и валют…"
     const val BANK_MAPPINGS_TITLE = "Соответствие банка и Kalita"
@@ -341,25 +348,21 @@ object Strings {
     const val IMPORT_ACTION_IGNORE = "Игнорировать навсегда"
     const val IMPORT_SIMILAR = "Похожая запись на другом счёте"
     const val IMPORT_NOTHING = "В выписке нет новых проведённых операций"
-    const val IMPORT_NOT_IN_BANK_HINT = "Записи журнала по этому счёту за период выписки, которых банк не показал: наличные, ошибки ввода, неверный счёт."
-
-    fun importActionMove(date: String, account: String): String = "Перенести запись от $date со счёта «$account»"
-
-    fun importSummary(period: String?, posted: Int, linked: Int, pending: Int): String = buildString {
-        if (period != null) append("Период: $period. ")
-        append("Проведённых операций: $posted")
-        if (linked > 0) append(", уже сопоставлено ранее: $linked")
-        if (pending > 0) append(", не проведено (пропущено): $pending")
-        append('.')
-    }
+    const val IMPORT_NOT_IN_BANK_HINT =
+        "Записи журнала по этому счёту за период выписки, которых банк не показал: " +
+            "наличные, ошибки ввода, неверный счёт."
 
     const val IMPORT_REMEMBER_RULE = "Запомнить"
-    const val IMPORT_REMEMBER_RULE_HINT = "Запомнить выбранные статью и «Кто/кому» как правило для этого продавца — следующие выписки подставят их сами"
+    const val IMPORT_REMEMBER_RULE_HINT =
+        "Запомнить выбранные статью и «Кто/кому» как правило для этого продавца — " +
+            "следующие выписки подставят их сами"
     const val IMPORT_AMOUNT_TOLERANCE = "Допуск суммы (ед. валюты):"
 
     const val RULES_MENU = "Правила категоризации…"
     const val RULES_TITLE = "Правила категоризации"
-    const val RULES_HINT = "Новым операциям из выписки статья и «Кто/кому» подставляются по первому подходящему правилу сверху вниз, затем — по истории журнала."
+    const val RULES_HINT =
+        "Новым операциям из выписки статья и «Кто/кому» подставляются по первому " +
+            "подходящему правилу сверху вниз, затем — по истории журнала."
     const val RULE_FIELD = "Где искать"
     const val RULE_MATCH = "Условие"
     const val RULE_PATTERN = "Текст"
@@ -369,14 +372,6 @@ object Strings {
     const val RULE_MATCH_CONTAINS = "содержит"
     const val RULE_MATCH_STARTS = "начинается с"
     const val RULE_MATCH_EQUALS = "равно"
-
-    fun rulesIncomplete(rows: List<Int>): String =
-        "В строках ${rows.joinToString(", ")} нужен текст и хотя бы статья или «Кто/кому»."
-
-    fun rulesRemembered(count: Int): String = "Запомнено правил: $count."
-
-    fun importApplied(created: Int, moved: Int, linked: Int, ignored: Int): String =
-        "Готово. Создано операций: $created, перенесено на счёт: $moved, связано с журналом: $linked, игнорировано: $ignored."
 
     // Duplicate control (dev_plan.md «Контроль дублей», FR-R6)
     const val DUPLICATES_TITLE = "Контроль дублей"
@@ -403,30 +398,9 @@ object Strings {
     const val DUPLICATES_ACCOUNTS_DIFFER = "счета отличаются"
     const val DUPLICATES_ALL_REVIEWED = "Все похожие записи просмотрены."
 
-    fun duplicatesProgress(number: Int, total: Int): String = "Вопрос $number из $total"
-
     // Agent drafts in «Входящие» (FR-AG4) and the duplicate control over them
     const val INBOX_POSSIBLE_DUPLICATES = "Похожие записи"
     const val INBOX_DRAFT = "Черновик агента"
     const val INBOX_WHOLE_RECEIPT = "Чек целиком"
     const val DUPLICATES_QUESTION = "Что сделать с новыми операциями?"
-
-    fun duplicateDiff(difference: java.math.BigDecimal): String =
-        if (difference.signum() == 0) "суммы сходятся" else "разница ${Formatter.amount(difference)}"
-
-    fun duplicateActionLabel(action: kalita.core.DuplicateAction): String = when (action) {
-        kalita.core.DuplicateAction.REPLACE -> "Заменить старые записи новыми"
-        kalita.core.DuplicateAction.KEEP_OLD -> "Оставить записи журнала и дополнить их"
-        kalita.core.DuplicateAction.KEEP_BOTH -> "Всё равно записать — это другая покупка"
-        kalita.core.DuplicateAction.LATER -> "Отложить проверку"
-        kalita.core.DuplicateAction.DISCARD -> "Отказаться от записи"
-    }
-
-    fun duplicatesDeleteSuggested(ids: List<Long>): String = "Удалить менее подробные записи (#${ids.joinToString()})"
-
-    fun duplicatesFound(count: Int): String = when {
-        count == 1 -> "Найдена 1 похожая запись."
-        count in 2..4 -> "Найдено $count похожих записи."
-        else -> "Найдено $count похожих записей."
-    }
 }

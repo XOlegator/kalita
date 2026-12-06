@@ -23,36 +23,55 @@ data class BudgetPickerRow(
  */
 object BudgetPickerTree {
     /** Ids to open at first so that [selectedId] is visible: all its ancestors. */
-    fun initiallyExpanded(items: List<BudgetItem>, selectedId: Long?): Set<Long> {
-        return initiallyExpanded(items, listOfNotNull(selectedId).toSet())
-    }
+    fun initiallyExpanded(
+        items: List<BudgetItem>,
+        selectedId: Long?,
+    ): Set<Long> = initiallyExpanded(items, listOfNotNull(selectedId).toSet())
 
-    fun initiallyExpanded(items: List<BudgetItem>, selectedIds: Set<Long>): Set<Long> {
+    fun initiallyExpanded(
+        items: List<BudgetItem>,
+        selectedIds: Set<Long>,
+    ): Set<Long> {
         val tree = BudgetTree(items.filter { !it.deleted })
         return selectedIds.flatMapTo(HashSet()) { id -> tree.path(id).dropLast(1).map { it.id } }
     }
 
-    fun rows(items: List<BudgetItem>, expanded: Set<Long>, query: String = ""): List<BudgetPickerRow> {
+    fun rows(
+        items: List<BudgetItem>,
+        expanded: Set<Long>,
+        query: String = "",
+    ): List<BudgetPickerRow> {
         val tree = BudgetTree(items.filter { !it.deleted })
         val needle = query.trim().lowercase()
-        val visible: Set<Long>? = if (needle.isEmpty()) null else {
-            val keep = HashSet<Long>()
-            for (item in tree.preorder()) {
-                if (item.name?.lowercase()?.contains(needle) == true) tree.path(item.id).forEach { keep += it.id }
+        val visible: Set<Long>? =
+            if (needle.isEmpty()) {
+                null
+            } else {
+                val keep = HashSet<Long>()
+                for (item in tree.preorder()) {
+                    if (item.name?.lowercase()?.contains(needle) == true) tree.path(item.id).forEach { keep += it.id }
+                }
+                keep
             }
-            keep
-        }
         val result = ArrayList<BudgetPickerRow>()
-        fun visit(item: BudgetItem, depth: Int) {
+
+        fun visit(
+            item: BudgetItem,
+            depth: Int,
+        ) {
             if (visible != null && item.id !in visible) return
             val kids = tree.children(item.id).filter { visible == null || it.id in visible }
             val open = if (visible != null) kids.isNotEmpty() else item.id in expanded
-            result += BudgetPickerRow(item, depth, hasChildren = kids.isNotEmpty(), expanded = open && kids.isNotEmpty())
+            result +=
+                BudgetPickerRow(item, depth, hasChildren = kids.isNotEmpty(), expanded = open && kids.isNotEmpty())
             if (open) kids.forEach { visit(it, depth + 1) }
         }
         tree.roots.forEach { visit(it, 0) }
         return result
     }
 
-    fun toggle(expanded: Set<Long>, id: Long): Set<Long> = if (id in expanded) expanded - id else expanded + id
+    fun toggle(
+        expanded: Set<Long>,
+        id: Long,
+    ): Set<Long> = if (id in expanded) expanded - id else expanded + id
 }

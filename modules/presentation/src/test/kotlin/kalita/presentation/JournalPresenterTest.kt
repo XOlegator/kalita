@@ -7,9 +7,9 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import kalita.core.Aggregate
+import kalita.core.JournalColumn
 import kalita.core.JournalFilter
 import kalita.core.SortKey
-import kalita.core.JournalColumn
 import org.junit.jupiter.api.Test
 
 class JournalPresenterTest {
@@ -24,7 +24,8 @@ class JournalPresenterTest {
     @Test
     fun `clearing filter shows all non-deleted operations`() {
         presenter.applyFilter(JournalFilter.NONE)
-        presenter.state.value.rows.shouldNotBeEmpty()
+        presenter.state.value.rows
+            .shouldNotBeEmpty()
     }
 
     @Test
@@ -41,9 +42,13 @@ class JournalPresenterTest {
     @Test
     fun `sort changes the row order`() {
         presenter.applyFilter(JournalFilter.NONE)
-        val unsorted = presenter.state.value.rows.map { it.operation.id }
+        val unsorted =
+            presenter.state.value.rows
+                .map { it.operation.id }
         presenter.setSort(listOf(SortKey(JournalColumn.Amount, descending = true)))
-        val sorted = presenter.state.value.rows.map { it.operation.id }
+        val sorted =
+            presenter.state.value.rows
+                .map { it.operation.id }
         sorted shouldNotBe unsorted
     }
 

@@ -6,6 +6,7 @@ package kalita.agent.api
 import io.kotest.matchers.shouldBe
 import kalita.core.BudgetItem
 import kalita.core.Dataset
+import kalita.core.Dictionaries
 import kalita.core.OperationType
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -18,11 +19,15 @@ class SerbianReceiptDictionaryTest {
     private val chemicals = BudgetItem(4, 1, "Бытовая химия", null)
     private val expense = OperationType(1, "Расход", 1, -1)
 
-    private fun dataset(vararg items: BudgetItem, types: List<OperationType> = listOf(expense)) =
-        Dataset(operationTypes = types, budgetItems = listOf(root, *items))
+    private fun dataset(
+        vararg items: BudgetItem,
+        types: List<OperationType> = listOf(expense),
+    ) = Dataset(dictionaries = Dictionaries(operationTypes = types, budgetItems = listOf(root, *items)))
 
     @Test
-    fun `built in entries can be changed disabled and reset without losing other settings`(@TempDir dir: Path) {
+    fun `built in entries can be changed disabled and reset without losing other settings`(
+        @TempDir dir: Path,
+    ) {
         val store = ReceiptCategorizationStore(dir.toFile())
         val data = dataset(milk, bread)
         val original = store.builtInDictionary().first { it.text == "mleko" }
@@ -79,11 +84,17 @@ class SerbianReceiptDictionaryTest {
         SerbianReceiptDictionary.suggest("mleko", dataset(groceries, groceries.copy(id = 7))) shouldBe null
         SerbianReceiptDictionary.suggest("mleko", dataset(groceries, milk, milk.copy(id = 7))) shouldBe null
         SerbianReceiptDictionary.suggest("mleko", dataset(groceries.copy(deleted = true))) shouldBe null
-        SerbianReceiptDictionary.suggest("mleko", dataset(groceries, types = listOf(expense, OperationType(2, "Доход", 1, 1)))) shouldBe null
+        SerbianReceiptDictionary.suggest(
+            "mleko",
+            dataset(groceries, types = listOf(expense, OperationType(2, "Доход", 1, 1))),
+        ) shouldBe
+            null
     }
 
     @Test
-    fun `overridden food meaning does not fall back to groceries`(@TempDir dir: Path) {
+    fun `overridden food meaning does not fall back to groceries`(
+        @TempDir dir: Path,
+    ) {
         val groceries = BudgetItem(6, 1, "Продукты", null)
         val store = ReceiptCategorizationStore(dir.toFile())
         store.setBuiltInDictionaryEntry("mleko", "хлеб")
@@ -125,7 +136,8 @@ class SerbianReceiptDictionaryTest {
         // Without the group: the exact name; without either: the generic item; two of a name: no guess.
         SerbianReceiptDictionary.suggest("MLEKO", dataset(babyMilk, groceries)) shouldBe babyMilk
         SerbianReceiptDictionary.suggest("MLEKO", dataset(groceries)) shouldBe groceries
-        SerbianReceiptDictionary.suggest("MLEKO", dataset(babyMilk, dairy, dairy.copy(id = 12), groceries)) shouldBe null
+        SerbianReceiptDictionary.suggest("MLEKO", dataset(babyMilk, dairy, dairy.copy(id = 12), groceries)) shouldBe
+            null
     }
 
     @Test
@@ -155,9 +167,18 @@ class SerbianReceiptDictionaryTest {
     @Test
     fun `requires an active unambiguous expense branch`() {
         SerbianReceiptDictionary.suggest("mleko", dataset(milk.copy(deleted = true))) shouldBe null
-        SerbianReceiptDictionary.suggest("mleko", dataset(milk, types = listOf(expense.copy(deleted = true)))) shouldBe null
-        SerbianReceiptDictionary.suggest("mleko", dataset(milk, types = listOf(expense.copy(budgetRootId = null)))) shouldBe null
-        SerbianReceiptDictionary.suggest("mleko", dataset(milk, types = listOf(expense, OperationType(2, "Доход", 1, 1)))) shouldBe null
+        SerbianReceiptDictionary.suggest("mleko", dataset(milk, types = listOf(expense.copy(deleted = true)))) shouldBe
+            null
+        SerbianReceiptDictionary.suggest(
+            "mleko",
+            dataset(milk, types = listOf(expense.copy(budgetRootId = null))),
+        ) shouldBe
+            null
+        SerbianReceiptDictionary.suggest(
+            "mleko",
+            dataset(milk, types = listOf(expense, OperationType(2, "Доход", 1, 1))),
+        ) shouldBe
+            null
         val deletedParent = BudgetItem(5, 1, "Продукты", null, deleted = true)
         SerbianReceiptDictionary.suggest("mleko", dataset(deletedParent, milk.copy(parentId = 5))) shouldBe null
         SerbianReceiptDictionary.suggest("mleko", dataset(milk.copy(parentId = 99))) shouldBe null

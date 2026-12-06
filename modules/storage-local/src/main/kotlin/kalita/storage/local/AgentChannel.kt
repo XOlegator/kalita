@@ -44,15 +44,20 @@ object AgentChannel {
      * `sun_path`-length limits on Unix domain socket paths.
      */
     fun socketPath(dbFile: File): Path {
-        val runtimeDir = System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() } ?: System.getProperty("java.io.tmpdir")
+        val runtimeDir =
+            System.getenv("XDG_RUNTIME_DIR")?.takeIf { it.isNotBlank() } ?: System.getProperty("java.io.tmpdir")
         val digest = MessageDigest.getInstance("SHA-256").digest(dbFile.absoluteFile.canonicalPath.toByteArray())
         val name = digest.joinToString("") { "%02x".format(it.toInt() and 0xFF) }.take(24)
         return File(runtimeDir, "kalita").toPath().resolve("$name.sock")
     }
 
-    internal fun readLine(channel: SocketChannel): String? = Channels.newReader(channel, Charsets.UTF_8).buffered().readLine()
+    internal fun readLine(channel: SocketChannel): String? =
+        Channels.newReader(channel, Charsets.UTF_8).buffered().readLine()
 
-    internal fun writeLine(channel: SocketChannel, line: String) {
+    internal fun writeLine(
+        channel: SocketChannel,
+        line: String,
+    ) {
         val writer = Channels.newWriter(channel, Charsets.UTF_8)
         writer.write(line)
         writer.write("\n")
@@ -63,34 +68,46 @@ object AgentChannel {
 /**
  * Server half: one per open database, run by whichever process holds the write lock (normally the
  * desktop app — [kalita.app.desktop.AppController], not imported from here, same layering as
- * [kalita.agent.api.AgentSession] not being imported by `AgentApiModule`'s own deferred-scope note).
+ * `storage-local` not depending on [kalita.agent.api.AgentSession]).
  * [handler] is that process's own change-submission path, so a remotely-submitted change set updates
  * the exact same in-memory state a locally-made edit would — [handler] runs on a connection thread,
  * never the caller's own thread, so it must be safe to call from somewhere other than a UI thread.
  */
-class AgentChannelServer private constructor(private val serverChannel: ServerSocketChannel, private val path: Path) : AutoCloseable {
+class AgentChannelServer private constructor(
+    private val serverChannel: ServerSocketChannel,
+    private val path: Path,
+) : AutoCloseable {
     @Volatile private var closed = false
 
     private fun run(handler: (ChangeSet) -> SubmitResult) {
         while (!closed) {
-            val client = try {
-                serverChannel.accept()
-            } catch (e: IOException) {
-                if (closed) return else continue
-            }
+            val client =
+                try {
+                    serverChannel.accept()
+                } catch (_: IOException) {
+                    if (closed) return else continue
+                }
             thread(isDaemon = true, name = "kalita-agent-channel-conn") { serve(client, handler) }
         }
     }
 
-    private fun serve(client: SocketChannel, handler: (ChangeSet) -> SubmitResult) {
+    private fun serve(
+        client: SocketChannel,
+        handler: (ChangeSet) -> SubmitResult,
+    ) {
         client.use {
-            val result = try {
-                val line = AgentChannel.readLine(it) ?: return
-                val changeSet = ChangeSetJson.decode(Json.parseToJsonElement(line).jsonObject)
-                handler(changeSet)
-            } catch (e: Exception) {
-                SubmitResult.Failed("agent channel request error: ${e.message}")
-            }
+            val result =
+                try {
+                    val line = AgentChannel.readLine(it) ?: return
+                    val changeSet = ChangeSetJson.decode(Json.parseToJsonElement(line).jsonObject)
+                    handler(changeSet)
+                } catch (e: IOException) {
+                    SubmitResult.Failed("agent channel request error: ${e.message}")
+                } catch (e: IllegalArgumentException) {
+                    SubmitResult.Failed("agent channel request error: ${e.message}")
+                } catch (e: IllegalStateException) {
+                    SubmitResult.Failed("agent channel request error: ${e.message}")
+                }
             runCatching { AgentChannel.writeLine(it, SubmitResultJson.encode(result).toString()) }
         }
     }
@@ -110,7 +127,10 @@ class AgentChannelServer private constructor(private val serverChannel: ServerSo
          * down cleanly, same reasoning [DatabaseLock] itself documents for a stale `.ldb` — safe to
          * delete and rebind rather than treat as still-live.
          */
-        fun start(dbFile: File, handler: (ChangeSet) -> SubmitResult): AgentChannelServer? {
+        fun start(
+            dbFile: File,
+            handler: (ChangeSet) -> SubmitResult,
+        ): AgentChannelServer? {
             val path = AgentChannel.socketPath(dbFile)
             return try {
                 Files.createDirectories(path.parent)
@@ -121,7 +141,9 @@ class AgentChannelServer private constructor(private val serverChannel: ServerSo
                 val server = AgentChannelServer(channel, path)
                 thread(isDaemon = true, name = "kalita-agent-channel") { server.run(handler) }
                 server
-            } catch (e: Exception) {
+            } catch (_: IOException) {
+                null
+            } catch (_: UnsupportedOperationException) {
                 null
             }
         }
@@ -139,23 +161,34 @@ object AgentChannelClient {
      * [kalita.storage.api.StorageSession.submit]. Once connected, an interrupted exchange may
      * already have committed, so it must never trigger a second submission.
      */
-    fun trySubmit(dbFile: File, changeSet: ChangeSet): SubmitResult? {
-        val path = AgentChannel.socketPath(dbFile)
-        if (!Files.exists(path)) return null
-        val channel = try {
-            SocketChannel.open(UnixDomainSocketAddress.of(path))
-        } catch (_: IOException) {
-            return null
-        }
+    fun trySubmit(
+        dbFile: File,
+        changeSet: ChangeSet,
+    ): SubmitResult? {
+        val channel = openChannel(AgentChannel.socketPath(dbFile)) ?: return null
         return try {
             channel.use {
                 AgentChannel.writeLine(it, ChangeSetJson.encode(changeSet).toString())
                 val line = AgentChannel.readLine(it)
-                    ?: return SubmitResult.Failed("No response from Kalita. Check whether the change was saved before retrying.")
-                SubmitResultJson.decode(Json.parseToJsonElement(line).jsonObject)
+                if (line == null) {
+                    SubmitResult.Failed(
+                        "No response from Kalita. Check whether the change was saved before retrying.",
+                    )
+                } else {
+                    SubmitResultJson.decode(Json.parseToJsonElement(line).jsonObject)
+                }
             }
         } catch (e: IOException) {
             SubmitResult.Failed("Lost connection to Kalita. Check whether the change was saved before retrying.", e)
+        }
+    }
+
+    private fun openChannel(path: Path): SocketChannel? {
+        if (!Files.exists(path)) return null
+        return try {
+            SocketChannel.open(UnixDomainSocketAddress.of(path))
+        } catch (_: IOException) {
+            null
         }
     }
 }

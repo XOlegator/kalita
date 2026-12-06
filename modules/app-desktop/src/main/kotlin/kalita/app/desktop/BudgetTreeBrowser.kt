@@ -3,9 +3,9 @@
 
 package kalita.app.desktop
 
+import io.qt.core.QMetaObject
 import io.qt.core.QModelIndex
 import io.qt.core.QSettings
-import io.qt.core.Qt
 import io.qt.gui.QAction
 import io.qt.gui.QKeySequence
 import io.qt.widgets.QAbstractItemView
@@ -18,7 +18,6 @@ import io.qt.widgets.QTreeView
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
 import kalita.core.BudgetItem
-import kalita.core.BudgetTree
 import kalita.presentation.DictKind
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
@@ -31,7 +30,6 @@ class BudgetTreeBrowser(
     private val controller: AppController,
     parent: QWidget? = null,
 ) : QWidget(parent) {
-
     private val treeModel = BudgetTreeModel()
     private val treeView = QTreeView()
     private val searchField = QLineEdit()
@@ -44,90 +42,77 @@ class BudgetTreeBrowser(
         layout.setContentsMargins(0, 0, 0, 0)
 
         val toolbar = QToolBar()
-
-        val addAction = toolbar.addAction(Strings.ADD)
-        addAction.setShortcut(QKeySequence(QKeySequence.StandardKey.InsertLineSeparator))
-        addAction.triggered.connect(this::onAdd)
-
-        val subAction = toolbar.addAction(Strings.ADD_SUBLEVEL)
-        subAction.triggered.connect(this::onAddSublevel)
-
+        toolbar.addToolbarAction(Strings.ADD, QKeySequence(QKeySequence.StandardKey.InsertLineSeparator).toString()) {
+            onAdd()
+        }
+        toolbar.addToolbarAction(Strings.ADD_SUBLEVEL) { onAddSublevel() }
+        toolbar.addSeparator()
+        toolbar.addToolbarAction(Strings.MOVE_UP, "Ctrl+Up") {
+            selectedItem()?.let { handleResult(controller.moveBudgetItemUp(it.id)) }
+        }
+        toolbar.addToolbarAction(Strings.MOVE_DOWN, "Ctrl+Down") {
+            selectedItem()?.let { handleResult(controller.moveBudgetItemDown(it.id)) }
+        }
+        toolbar.addSeparator()
+        toolbar.addToolbarAction(Strings.EDIT, "Ctrl+Return") { onEdit() }
+        toolbar.addToolbarAction(Strings.DELETE, "Ctrl+Delete") { onDelete() }
+        toolbar.addToolbarAction(Strings.RESTORE) {
+            selectedItem()?.takeIf { it.deleted }?.let { handleResult(controller.restoreBudgetItem(it.id)) }
+        }
+        toolbar.addSeparator()
+        toolbar.addToolbarAction(Strings.CUT, "Ctrl+X") { cutItemId = selectedItem()?.id }
+        toolbar.addToolbarAction(Strings.PASTE, "Ctrl+V") { pasteCut(selectedItem()?.id) }
+        toolbar.addToolbarAction(Strings.PASTE_TO_ROOT, "Ctrl+Alt+V") { pasteCut(null) }
         toolbar.addSeparator()
 
-        val upAction = toolbar.addAction(Strings.MOVE_UP)
-        upAction.setShortcut(QKeySequence("Ctrl+Up"))
-        upAction.triggered.connect(this::onMoveUp)
-
-        val downAction = toolbar.addAction(Strings.MOVE_DOWN)
-        downAction.setShortcut(QKeySequence("Ctrl+Down"))
-        downAction.triggered.connect(this::onMoveDown)
-
-        toolbar.addSeparator()
-
-        val editAction = toolbar.addAction(Strings.EDIT)
-        editAction.setShortcut(QKeySequence("Ctrl+Return"))
-        editAction.triggered.connect(this::onEdit)
-
-        val deleteAction = toolbar.addAction(Strings.DELETE)
-        deleteAction.setShortcut(QKeySequence("Ctrl+Delete"))
-        deleteAction.triggered.connect(this::onDelete)
-
-        val restoreAction = toolbar.addAction(Strings.RESTORE)
-        restoreAction.triggered.connect(this::onRestore)
-
-        toolbar.addSeparator()
-
-        val cutAction = toolbar.addAction(Strings.CUT)
-        cutAction.setShortcut(QKeySequence("Ctrl+X"))
-        cutAction.triggered.connect(this::onCut)
-
-        val pasteAction = toolbar.addAction(Strings.PASTE)
-        pasteAction.setShortcut(QKeySequence("Ctrl+V"))
-        pasteAction.triggered.connect(this::onPaste)
-
-        val pasteRootAction = toolbar.addAction(Strings.PASTE_TO_ROOT)
-        pasteRootAction.setShortcut(QKeySequence("Ctrl+Alt+V"))
-        pasteRootAction.triggered.connect(this::onPasteToRoot)
-
-        toolbar.addSeparator()
-
-        showDeletedAction = toolbar.addAction(Strings.SHOW_DELETED)
-        showDeletedAction.setCheckable(true)
-        showDeletedAction.setShortcut(QKeySequence("Ctrl+Shift+D"))
-        showDeletedAction.toggled.connect(this::onShowDeletedToggled)
-
+        showDeletedAction =
+            requireNotNull(toolbar.addAction(Strings.SHOW_DELETED)).also { action ->
+                action.setCheckable(true)
+                action.setShortcut(QKeySequence("Ctrl+Shift+D"))
+                action.toggled.connect(
+                    QMetaObject.Slot1 { show: Boolean ->
+                        controller.dictionary.setShowDeleted(show)
+                        refreshData()
+                    },
+                )
+            }
         layout.addWidget(toolbar)
 
         searchField.setPlaceholderText(Strings.SEARCH)
         searchField.setClearButtonEnabled(true)
-        searchField.textChanged.connect(this::onSearchChanged)
+        searchField.textChanged.connect(
+            QMetaObject.Slot1 { text: String ->
+                controller.dictionary.setSearchQuery(text)
+                refreshData()
+            },
+        )
         layout.addWidget(searchField)
 
         treeView.setModel(treeModel)
         treeView.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         treeView.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         treeView.setAlternatingRowColors(true)
-        treeView.header().setStretchLastSection(true)
-        treeView.doubleClicked.connect(this::onDoubleClicked)
-        treeView.selectionModel().currentChanged.connect(this::onSelectionChanged)
+        treeView.header()?.setStretchLastSection(true)
+        treeView.doubleClicked.connect(QMetaObject.Slot1 { _: QModelIndex -> onEdit() })
+        treeView.selectionModel()?.currentChanged?.connect(
+            QMetaObject.Slot2 { _: QModelIndex, _: QModelIndex -> updateInfo() },
+        )
         layout.addWidget(treeView, 1)
 
         infoLabel.setWordWrap(true)
         layout.addWidget(infoLabel)
 
-        treeView.header().restoreFrom(QSettings(), "dictionary/BudgetItems/header")
-
+        treeView.header()?.restoreFrom(QSettings(), "dictionary/BudgetItems/header")
         refreshData()
     }
 
     /** Column order/width persistence (FR-42), called from [MainWindow.closeEvent]. */
     fun persistHeaderState() {
-        treeView.header().persistTo(QSettings(), "dictionary/BudgetItems/header")
+        treeView.header()?.persistTo(QSettings(), "dictionary/BudgetItems/header")
     }
 
     fun refreshData() {
-        val tree = controller.dictionary.state.value.budgetTree
-        treeModel.setTree(tree)
+        treeModel.setTree(controller.dictionary.state.value.budgetTree)
         treeView.expandAll()
         updateInfo()
     }
@@ -137,107 +122,52 @@ class BudgetTreeBrowser(
         return if (index.isValid) treeModel.itemAt(index) else null
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    private fun onAdd(checked: Boolean = false) {
-        val selected = selectedItem()
-        val parentId = selected?.parentId
+    private fun onAdd() {
+        val parentId = selectedItem()?.parentId
         val name = QInputDialog.getText(this, Strings.ADD, "${Strings.NAME}:")
         if (name.isNullOrBlank()) return
         handleResult(controller.addBudgetItem(parentId, name.trim()))
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    private fun onAddSublevel(checked: Boolean = false) {
+    private fun onAddSublevel() {
         val selected = selectedItem() ?: return
         val name = QInputDialog.getText(this, Strings.ADD_SUBLEVEL, "${Strings.NAME}:")
         if (name.isNullOrBlank()) return
         handleResult(controller.addBudgetItem(selected.id, name.trim()))
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    private fun onEdit(checked: Boolean = false) {
+    private fun onEdit() {
         val item = selectedItem() ?: return
-        val name = QInputDialog.getText(
-            this, Strings.EDIT, "${Strings.NAME}:",
-            QLineEdit.EchoMode.Normal, item.name ?: "",
-        )
+        val name =
+            QInputDialog.getText(
+                this,
+                Strings.EDIT,
+                "${Strings.NAME}:",
+                QLineEdit.EchoMode.Normal,
+                item.name.orEmpty(),
+            )
         if (name.isNullOrBlank()) return
         handleResult(controller.updateBudgetItem(item.id, name.trim()))
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    private fun onDelete(checked: Boolean = false) {
-        val item = selectedItem() ?: return
-        if (item.deleted) return
+    private fun onDelete() {
+        val item = selectedItem()?.takeIf { !it.deleted } ?: return
         val refCount = controller.dictionary.operationReferenceCount(DictKind.BudgetItem, item.id)
-        val message = if (refCount > 0) {
-            Strings.confirmDeleteWithRefs(item.name ?: "?", refCount)
-        } else {
-            Strings.confirmDelete(item.name ?: "?")
-        }
+        val message =
+            if (refCount > 0) {
+                Strings.confirmDeleteWithRefs(item.name ?: "?", refCount)
+            } else {
+                Strings.confirmDelete(item.name ?: "?")
+            }
         val answer = QMessageBox.question(this, Strings.CONFIRM_DELETE_TITLE, message)
         if (answer != QMessageBox.StandardButton.Yes) return
         handleResult(controller.softDeleteBudgetItem(item.id))
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    private fun onRestore(checked: Boolean = false) {
-        val item = selectedItem() ?: return
-        if (!item.deleted) return
-        handleResult(controller.restoreBudgetItem(item.id))
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onMoveUp(checked: Boolean = false) {
-        val item = selectedItem() ?: return
-        handleResult(controller.moveBudgetItemUp(item.id))
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onMoveDown(checked: Boolean = false) {
-        val item = selectedItem() ?: return
-        handleResult(controller.moveBudgetItemDown(item.id))
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onCut(checked: Boolean = false) {
-        val item = selectedItem() ?: return
-        cutItemId = item.id
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onPaste(checked: Boolean = false) {
-        val srcId = cutItemId ?: return
-        val target = selectedItem() ?: return
-        cutItemId = null
-        handleResult(controller.moveBudgetItem(srcId, target.id))
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onPasteToRoot(checked: Boolean = false) {
+    private fun pasteCut(targetId: Long?) {
         val srcId = cutItemId ?: return
         cutItemId = null
-        handleResult(controller.moveBudgetItem(srcId, null))
-    }
-
-    private fun onShowDeletedToggled(show: Boolean) {
-        controller.dictionary.setShowDeleted(show)
-        refreshData()
-    }
-
-    private fun onSearchChanged(text: String) {
-        controller.dictionary.setSearchQuery(text)
-        refreshData()
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onDoubleClicked(index: QModelIndex) {
-        onEdit()
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onSelectionChanged(current: QModelIndex, previous: QModelIndex) {
-        updateInfo()
+        handleResult(controller.moveBudgetItem(srcId, targetId))
     }
 
     private fun updateInfo() {
@@ -253,10 +183,6 @@ class BudgetTreeBrowser(
     }
 
     private fun handleResult(result: SubmitResult) {
-        when (result) {
-            is SubmitResult.Applied -> refreshData()
-            is SubmitResult.Conflicts -> QMessageBox.warning(this, "Конфликт", "Данные изменены извне.")
-            is SubmitResult.Failed -> QMessageBox.critical(this, "Ошибка", result.reason)
-        }
+        showSubmitOutcome(this, result, ::refreshData)
     }
 }

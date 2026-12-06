@@ -32,20 +32,26 @@ import kalita.presentation.Strings
  * built-in or from `plugins/` — with its version, on/off switch, why it isn't running (an
  * incompatible API version, a failed `initialize`) and its settings form.
  */
-class PluginsDialog(parent: QWidget?, private val registry: PluginRegistry, private val onChanged: () -> Unit) : QDialog(parent) {
+class PluginsDialog(
+    parent: QWidget?,
+    private val registry: PluginRegistry,
+    private val onChanged: () -> Unit,
+) : QDialog(parent) {
     private val table = QTableWidget()
     private var entries: List<PluginEntry> = emptyList()
 
     init {
         setWindowTitle(Strings.PLUGINS_TITLE)
-        resize(640, 320)
+        resize(PLUGINS_DIALOG_WIDTH, PLUGINS_DIALOG_HEIGHT)
         val layout = QVBoxLayout(this)
-        table.setColumnCount(4)
-        table.setHorizontalHeaderLabels(listOf(Strings.PLUGIN_ENABLED, Strings.NAME, Strings.PLUGIN_VERSION, Strings.PLUGIN_STATE))
-        table.verticalHeader().setVisible(false)
+        table.setColumnCount(PLUGINS_COLUMN_COUNT)
+        table.setHorizontalHeaderLabels(
+            listOf(Strings.PLUGIN_ENABLED, Strings.NAME, Strings.PLUGIN_VERSION, Strings.PLUGIN_STATE),
+        )
+        table.verticalHeader()?.setVisible(false)
         table.setSelectionBehavior(io.qt.widgets.QAbstractItemView.SelectionBehavior.SelectRows)
         table.setEditTriggers(io.qt.widgets.QAbstractItemView.EditTrigger.NoEditTriggers)
-        table.horizontalHeader().setStretchLastSection(true)
+        table.horizontalHeader()?.setStretchLastSection(true)
         layout.addWidget(table, 1)
         refresh()
 
@@ -75,29 +81,31 @@ class PluginsDialog(parent: QWidget?, private val registry: PluginRegistry, priv
             check.setChecked(entry.enabled)
             check.setEnabled(entry.plugin != null)
             val id = entry.descriptor.id
-            check.toggled.connect(QMetaObject.Slot1 { on: Boolean ->
-                registry.setEnabled(id, on)
-                onChanged()
-                refresh()
-            })
+            check.toggled.connect(
+                QMetaObject.Slot1 { on: Boolean ->
+                    registry.setEnabled(id, on)
+                    onChanged()
+                    refresh()
+                },
+            )
             table.setCellWidget(row, 0, check)
             val name = entry.descriptor.displayName + if (entry.external) " (${Strings.PLUGIN_EXTERNAL})" else ""
             table.setItem(row, 1, QTableWidgetItem(name))
             table.setItem(row, 2, QTableWidgetItem(entry.descriptor.version.toString()))
-            table.setItem(row, 3, QTableWidgetItem(stateText(entry)))
+            table.setItem(row, COL_STATE, QTableWidgetItem(stateText(entry)))
         }
         table.resizeColumnsToContents()
     }
 
-    private fun stateText(entry: PluginEntry): String = when {
-        entry.problem != null -> entry.problem!!
-        !entry.enabled -> Strings.PLUGIN_STATE_DISABLED
-        else -> Strings.PLUGIN_STATE_ACTIVE
-    }
+    private fun stateText(entry: PluginEntry): String =
+        entry.problem
+            ?: if (!entry.enabled) Strings.PLUGIN_STATE_DISABLED else Strings.PLUGIN_STATE_ACTIVE
 
     private fun onSettings() {
         val entry = entries.getOrNull(table.currentRow()) ?: return
-        if (entry.descriptor.settings.fields.isEmpty()) {
+        if (entry.descriptor.settings.fields
+                .isEmpty()
+        ) {
             QMessageBox.information(this, Strings.PLUGINS_TITLE, Strings.PLUGIN_NO_SETTINGS)
             return
         }
@@ -112,33 +120,43 @@ class PluginsDialog(parent: QWidget?, private val registry: PluginRegistry, priv
  * The generic settings form of dev_plan.md §9.11 ("Обе оболочки строят форму настроек по схеме"):
  * one widget per [SettingsField] kind, validated by the schema on OK, secrets never echoed back.
  */
-class PluginSettingsDialog(parent: QWidget?, private val registry: PluginRegistry, private val entry: PluginEntry) : QDialog(parent) {
+class PluginSettingsDialog(
+    parent: QWidget?,
+    private val registry: PluginRegistry,
+    private val entry: PluginEntry,
+) : QDialog(parent) {
     private val editors = LinkedHashMap<String, () -> Any?>()
 
     init {
         setWindowTitle("${entry.descriptor.displayName} — ${Strings.PLUGINS_TITLE}")
-        setMinimumWidth(480)
+        setMinimumWidth(SETTINGS_MIN_WIDTH)
         val layout = QFormLayout(this)
         val values = registry.settingsValues(entry.descriptor.id)
         for (field in entry.descriptor.settings.fields) {
             val current = values[field.id]
             when (field) {
                 is SettingsField.Text -> {
-                    val edit = QLineEdit(current?.toString() ?: "")
+                    val edit = QLineEdit(current?.toString().orEmpty())
                     layout.addRow(field.label, edit)
                     editors[field.id] = { edit.text() }
                 }
                 is SettingsField.Secret -> {
                     val edit = QLineEdit()
                     edit.setEchoMode(QLineEdit.EchoMode.Password)
-                    if (registry.hasSecret(entry.descriptor.id, field.id)) edit.setPlaceholderText(Strings.PLUGIN_SECRET_STORED)
+                    if (registry.hasSecret(
+                            entry.descriptor.id,
+                            field.id,
+                        )
+                    ) {
+                        edit.setPlaceholderText(Strings.PLUGIN_SECRET_STORED)
+                    }
                     layout.addRow(field.label, edit)
                     editors[field.id] = { edit.text() }
                 }
                 is SettingsField.Number -> {
                     val spin = QDoubleSpinBox()
                     spin.setDecimals(0)
-                    spin.setRange(0.0, 1_000_000.0)
+                    spin.setRange(0.0, MAX_SETTINGS_NUMBER)
                     spin.setValue(current.asDoubleOrNull() ?: field.default ?: 0.0)
                     layout.addRow(field.label, spin)
                     editors[field.id] = { spin.value() }
@@ -158,29 +176,47 @@ class PluginSettingsDialog(parent: QWidget?, private val registry: PluginRegistr
                     editors[field.id] = { field.options.getOrNull(combo.currentIndex()) }
                 }
                 is SettingsField.Path -> {
-                    val edit = QLineEdit(current?.toString() ?: "")
+                    val edit = QLineEdit(current?.toString().orEmpty())
                     field.placeholder?.let { edit.setPlaceholderText(it) }
                     val row = QWidget()
                     val rowLayout = QHBoxLayout(row)
                     rowLayout.setContentsMargins(0, 0, 0, 0)
                     rowLayout.addWidget(edit, 1)
                     val browse = QPushButton(Strings.BROWSE)
-                    browse.clicked.connect(QMetaObject.Slot0 {
-                        val picked = if (field.kind == SettingsField.Path.Kind.Directory) {
-                            QFileDialog.getExistingDirectory(this, field.label, edit.text().ifBlank { System.getProperty("user.home") })
-                        } else {
-                            QFileDialog.getOpenFileName(this, field.label, edit.text().ifBlank { System.getProperty("user.home") }).result
-                        }
-                        if (!picked.isNullOrEmpty()) edit.setText(picked)
-                    })
+                    browse.clicked.connect(
+                        QMetaObject.Slot0 {
+                            val picked =
+                                if (field.kind == SettingsField.Path.Kind.Directory) {
+                                    QFileDialog.getExistingDirectory(
+                                        this,
+                                        field.label,
+                                        edit.text().ifBlank { System.getProperty("user.home") },
+                                    )
+                                } else {
+                                    QFileDialog
+                                        .getOpenFileName(
+                                            this,
+                                            field.label,
+                                            edit.text().ifBlank { System.getProperty("user.home") },
+                                        )?.result
+                                }
+                            if (!picked.isNullOrEmpty()) edit.setText(picked)
+                        },
+                    )
                     rowLayout.addWidget(browse)
                     layout.addRow(field.label, row)
                     editors[field.id] = { edit.text() }
                 }
             }
         }
-        val buttons = QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Ok, QDialogButtonBox.StandardButton.Cancel))
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(Strings.CANCEL)
+        val buttons =
+            QDialogButtonBox(
+                QDialogButtonBox.StandardButtons(
+                    QDialogButtonBox.StandardButton.Ok,
+                    QDialogButtonBox.StandardButton.Cancel,
+                ),
+            )
+        buttons.button(QDialogButtonBox.StandardButton.Cancel)?.setText(Strings.CANCEL)
         buttons.accepted.connect(QMetaObject.Slot0 { onOk() })
         buttons.rejected.connect(this::reject)
         layout.addRow(buttons)
@@ -190,8 +226,16 @@ class PluginSettingsDialog(parent: QWidget?, private val registry: PluginRegistr
         val values = editors.mapValues { (_, read) -> read() }
         val errors = registry.updateSettings(entry.descriptor.id, values)
         if (errors.isNotEmpty()) {
-            val labels = entry.descriptor.settings.fields.associate { it.id to it.label }
-            QMessageBox.warning(this, windowTitle(), errors.joinToString("\n") { "${labels[it.fieldId] ?: it.fieldId}: ${it.message}" })
+            val labels =
+                entry.descriptor.settings.fields
+                    .associate { it.id to it.label }
+            QMessageBox.warning(
+                this,
+                windowTitle(),
+                errors.joinToString("\n") {
+                    "${labels[it.fieldId] ?: it.fieldId}: ${it.message}"
+                },
+            )
             return
         }
         accept()
@@ -200,3 +244,10 @@ class PluginSettingsDialog(parent: QWidget?, private val registry: PluginRegistr
 
 /** A row-less label used in place of a form field. */
 internal fun hint(text: String): QLabel = QLabel(text).also { it.setWordWrap(true) }
+
+private const val PLUGINS_DIALOG_WIDTH = 640
+private const val PLUGINS_DIALOG_HEIGHT = 320
+private const val PLUGINS_COLUMN_COUNT = 4
+private const val COL_STATE = 3
+private const val SETTINGS_MIN_WIDTH = 480
+private const val MAX_SETTINGS_NUMBER = 1_000_000.0

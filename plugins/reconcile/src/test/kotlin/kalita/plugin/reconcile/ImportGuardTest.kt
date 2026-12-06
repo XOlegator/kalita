@@ -32,10 +32,13 @@ class ImportGuardTest {
     private val at = Instant.parse("2026-11-11T10:00:00Z")
     private val key = TempKey("new-1")
 
-    private fun prepared() = ReconcileWriter.Prepared(
-        listOf(ReconLink("bank|fixed", listOf(7), LinkKind.EXACT, Instant.EPOCH, "")),
-        listOf("bank|new" to key), 1, 0,
-    )
+    private fun prepared() =
+        ReconcileWriter.Prepared(
+            listOf(ReconLink("bank|fixed", listOf(7), LinkKind.EXACT, Instant.EPOCH, "")),
+            listOf("bank|new" to key),
+            1,
+            0,
+        )
 
     @Test
     fun `recover requires exact confirmation and resolves all keys`() {
@@ -44,14 +47,24 @@ class ImportGuardTest {
         val second = ImportGuard(dir.toFile())
         second.recover { error("live import") } shouldBe ImportGuard.Recovery.BUSY
         first.close()
-        second.recover { actual -> actual shouldBe id; null } shouldBe ImportGuard.Recovery.UNCONFIRMED
-        assertThrows<IllegalArgumentException> { second.recover { throw IllegalArgumentException("history unavailable") } }
+        second.recover { actual ->
+            actual shouldBe id
+            null
+        } shouldBe ImportGuard.Recovery.UNCONFIRMED
+        assertThrows<IllegalArgumentException> {
+            second.recover {
+                throw IllegalArgumentException(
+                    "history unavailable",
+                )
+            }
+        }
         assertThrows<IllegalStateException> { second.recover { emptyMap() } }
         second.recover { mapOf(key to 42L) } shouldBe ImportGuard.Recovery.RECOVERED
-        ReconLinkStore(dir.toFile()).readAll() shouldBe listOf(
-            ReconLink("bank|fixed", listOf(7), LinkKind.EXACT, at, "desktop"),
-            ReconLink("bank|new", listOf(42), LinkKind.CREATED, at, "desktop"),
-        )
+        ReconLinkStore(dir.toFile()).readAll() shouldBe
+            listOf(
+                ReconLink("bank|fixed", listOf(7), LinkKind.EXACT, at, "desktop"),
+                ReconLink("bank|new", listOf(42), LinkKind.CREATED, at, "desktop"),
+            )
         second.recover { error("no marker") } shouldBe ImportGuard.Recovery.NO_MARKER
     }
 
@@ -74,7 +87,13 @@ class ImportGuardTest {
     @Test
     fun `link only recovers without history and malformed markers fail closed`() {
         val guard = ImportGuard(dir.toFile())
-        val links = ReconcileWriter.Prepared(listOf(ReconLink("bank|ignored", emptyList(), LinkKind.IGNORED, Instant.EPOCH, "")), emptyList(), 0, 0)
+        val links =
+            ReconcileWriter.Prepared(
+                listOf(ReconLink("bank|ignored", emptyList(), LinkKind.IGNORED, Instant.EPOCH, "")),
+                emptyList(),
+                0,
+                0,
+            )
         assertThrows<IllegalArgumentException> { guard.begin(links, id, at, "phone") }
         assertThrows<IllegalArgumentException> { guard.begin(prepared(), null, at, "phone") }
         guard.begin(links, null, at, "phone") shouldBe true
@@ -108,9 +127,19 @@ class ImportGuardTest {
             }
             """.trimIndent(),
         )
+
         fun probe(): String {
-            val process = ProcessBuilder(File(System.getProperty("java.home"), "bin/java").path, source.path, dir.resolve("bank-import.lock").toString()).start()
-            val output = process.inputStream.bufferedReader().readText().trim()
+            val process =
+                ProcessBuilder(
+                    File(System.getProperty("java.home"), "bin/java").path,
+                    source.path,
+                    dir.resolve("bank-import.lock").toString(),
+                ).start()
+            val output =
+                process.inputStream
+                    .bufferedReader()
+                    .readText()
+                    .trim()
             process.waitFor() shouldBe 0
             return output
         }

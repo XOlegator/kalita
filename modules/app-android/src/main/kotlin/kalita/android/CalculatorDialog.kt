@@ -34,13 +34,28 @@ import java.math.BigDecimal
  * through [onResult]; the amount field is seeded from [initial].
  */
 @Composable
-fun CalculatorDialog(initial: BigDecimal?, onResult: (BigDecimal) -> Unit, onDismiss: () -> Unit) {
+fun CalculatorDialog(
+    initial: BigDecimal?,
+    onResult: (BigDecimal) -> Unit,
+    onDismiss: () -> Unit,
+) {
     var calc by remember { mutableStateOf(CalculatorState.seeded(initial)) }
 
     @Composable
-    fun Key(label: String, modifier: Modifier = Modifier, primary: Boolean = false, action: (CalculatorState) -> CalculatorState) {
+    fun Key(
+        label: String,
+        modifier: Modifier = Modifier,
+        primary: Boolean = false,
+        action: (CalculatorState) -> CalculatorState,
+    ) {
         val onClick = { calc = action(calc) }
-        if (primary) Button(onClick = onClick, modifier = modifier) { Text(label) } else OutlinedButton(onClick = onClick, modifier = modifier) { Text(label) }
+        if (primary) {
+            Button(onClick = onClick, modifier = modifier) {
+                Text(label)
+            }
+        } else {
+            OutlinedButton(onClick = onClick, modifier = modifier) { Text(label) }
+        }
     }
 
     @Composable
@@ -51,7 +66,11 @@ fun CalculatorDialog(initial: BigDecimal?, onResult: (BigDecimal) -> Unit, onDis
     }
 
     fun digit(c: Char) = Triple(c.toString(), false) { s: CalculatorState -> s.digit(c) }
-    fun op(label: String, o: CalculatorOp) = Triple(label, true) { s: CalculatorState -> s.operator(o) }
+
+    fun op(
+        label: String,
+        o: CalculatorOp,
+    ) = Triple(label, true) { s: CalculatorState -> s.operator(o) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -79,7 +98,11 @@ fun CalculatorDialog(initial: BigDecimal?, onResult: (BigDecimal) -> Unit, onDis
                     Triple(",", false) { s -> s.decimalPoint() },
                     Triple("=", true) { s -> s.evaluate() },
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Key("√", Modifier.weight(1f)) { it.sqrt() }
                     Key("1/x", Modifier.weight(1f)) { it.reciprocal() }
                 }

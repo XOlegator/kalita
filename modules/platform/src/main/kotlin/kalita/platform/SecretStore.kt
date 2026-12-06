@@ -18,7 +18,12 @@ package kalita.platform
  */
 interface SecretStore {
     fun get(key: String): String?
-    fun put(key: String, value: String)
+
+    fun put(
+        key: String,
+        value: String,
+    )
+
     fun remove(key: String)
 }
 
@@ -26,6 +31,11 @@ interface SecretStore {
  * existed (nothing persists across a restart), just named instead of silently absent. */
 object NoopSecretStore : SecretStore {
     override fun get(key: String): String? = null
-    override fun put(key: String, value: String) = Unit
+
+    override fun put(
+        key: String,
+        value: String,
+    ) = Unit
+
     override fun remove(key: String) = Unit
 }

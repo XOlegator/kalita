@@ -27,13 +27,19 @@ import java.math.BigDecimal
  * NAME` reads mode/limits from, so a human sets this up once here instead of repeating
  * `--mode`/`--max-amount`/`--max-daily` on every launch.
  */
-class AgentConnectionsDialog(parent: QWidget?, private val store: AgentConnectionStore) : QDialog(parent) {
+private const val CONNECTIONS_DIALOG_WIDTH = 420
+private const val CONNECTIONS_DIALOG_HEIGHT = 320
+
+class AgentConnectionsDialog(
+    parent: QWidget?,
+    private val store: AgentConnectionStore,
+) : QDialog(parent) {
     private val list = QListWidget()
     private var connections: List<AgentConnection> = emptyList()
 
     init {
         setWindowTitle(Strings.AGENT_CONNECTIONS_TITLE)
-        resize(420, 320)
+        resize(CONNECTIONS_DIALOG_WIDTH, CONNECTIONS_DIALOG_HEIGHT)
         val layout = QVBoxLayout(this)
         layout.addWidget(list, 1)
         refresh()
@@ -68,10 +74,11 @@ class AgentConnectionsDialog(parent: QWidget?, private val store: AgentConnectio
 
     private fun describe(c: AgentConnection): String {
         val mode = modeLabel(c.mode)
-        val limits = listOfNotNull(
-            c.limits.maxOperationAmount?.let { "${Strings.AGENT_CONNECTION_MAX_OPERATION} $it" },
-            c.limits.maxDailyAmount?.let { "${Strings.AGENT_CONNECTION_MAX_DAILY} $it" },
-        ).joinToString(", ")
+        val limits =
+            listOfNotNull(
+                c.limits.maxOperationAmount?.let { "${Strings.AGENT_CONNECTION_MAX_OPERATION} $it" },
+                c.limits.maxDailyAmount?.let { "${Strings.AGENT_CONNECTION_MAX_DAILY} $it" },
+            ).joinToString(", ")
         return "${c.name} — $mode" + if (limits.isNotEmpty()) " ($limits)" else ""
     }
 
@@ -104,19 +111,37 @@ class AgentConnectionsDialog(parent: QWidget?, private val store: AgentConnectio
     }
 }
 
-private fun modeLabel(mode: WriteMode): String = when (mode) {
-    WriteMode.ReadOnly -> Strings.AGENT_MODE_READ_ONLY
-    WriteMode.Draft -> Strings.AGENT_MODE_DRAFT
-    WriteMode.Write -> Strings.AGENT_MODE_WRITE
-}
+private fun modeLabel(mode: WriteMode): String =
+    when (mode) {
+        WriteMode.ReadOnly -> Strings.AGENT_MODE_READ_ONLY
+        WriteMode.Draft -> Strings.AGENT_MODE_DRAFT
+        WriteMode.Write -> Strings.AGENT_MODE_WRITE
+    }
 
 /** Add/edit form for one [AgentConnection]; validates on OK rather than on close, so an invalid
  * amount reopens the same dialog instead of silently discarding what the user typed. */
-private class AgentConnectionEditDialog(parent: QWidget?, existing: AgentConnection?) : QDialog(parent) {
-    private val nameField = QLineEdit(existing?.name ?: "")
+private class AgentConnectionEditDialog(
+    parent: QWidget?,
+    existing: AgentConnection?,
+) : QDialog(parent) {
+    private val nameField = QLineEdit(existing?.name.orEmpty())
     private val modeCombo = QComboBox()
-    private val maxOperationField = QLineEdit(existing?.limits?.maxOperationAmount?.toPlainString() ?: "")
-    private val maxDailyField = QLineEdit(existing?.limits?.maxDailyAmount?.toPlainString() ?: "")
+    private val maxOperationField =
+        QLineEdit(
+            existing
+                ?.limits
+                ?.maxOperationAmount
+                ?.toPlainString()
+                .orEmpty(),
+        )
+    private val maxDailyField =
+        QLineEdit(
+            existing
+                ?.limits
+                ?.maxDailyAmount
+                ?.toPlainString()
+                .orEmpty(),
+        )
     private var enteredConnection: AgentConnection? = null
 
     init {
@@ -132,9 +157,13 @@ private class AgentConnectionEditDialog(parent: QWidget?, existing: AgentConnect
         layout.addRow(Strings.AGENT_CONNECTION_MAX_OPERATION, maxOperationField)
         layout.addRow(Strings.AGENT_CONNECTION_MAX_DAILY, maxDailyField)
 
-        val buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Ok, QDialogButtonBox.StandardButton.Cancel),
-        )
+        val buttons =
+            QDialogButtonBox(
+                QDialogButtonBox.StandardButtons(
+                    QDialogButtonBox.StandardButton.Ok,
+                    QDialogButtonBox.StandardButton.Cancel,
+                ),
+            )
         buttons.accepted.connect(this::onOk)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
@@ -151,16 +180,19 @@ private class AgentConnectionEditDialog(parent: QWidget?, existing: AgentConnect
         val maxDaily = LimitInput.parse(maxDailyField.text())
         if (maxOperation is LimitInput.Invalid || maxDaily is LimitInput.Invalid) {
             QMessageBox.warning(
-                this, Strings.EDIT_AGENT_CONNECTION_TITLE,
+                this,
+                Strings.EDIT_AGENT_CONNECTION_TITLE,
                 "${Strings.AGENT_CONNECTION_MAX_OPERATION}/${Strings.AGENT_CONNECTION_MAX_DAILY}: число или пусто",
             )
             return
         }
         val modes = listOf(WriteMode.ReadOnly, WriteMode.Draft, WriteMode.Write)
-        enteredConnection = AgentConnection(
-            name, modes[modeCombo.currentIndex()],
-            WriteLimits((maxOperation as? LimitInput.Valid)?.value, (maxDaily as? LimitInput.Valid)?.value),
-        )
+        enteredConnection =
+            AgentConnection(
+                name,
+                modes[modeCombo.currentIndex()],
+                WriteLimits((maxOperation as? LimitInput.Valid)?.value, (maxDaily as? LimitInput.Valid)?.value),
+            )
         accept()
     }
 
@@ -170,8 +202,12 @@ private class AgentConnectionEditDialog(parent: QWidget?, existing: AgentConnect
      * error), unparsable text is [Invalid] and makes [onOk] warn and keep the dialog open. */
     private sealed interface LimitInput {
         data object Blank : LimitInput
+
         data object Invalid : LimitInput
-        data class Valid(val value: BigDecimal) : LimitInput
+
+        data class Valid(
+            val value: BigDecimal,
+        ) : LimitInput
 
         companion object {
             fun parse(text: String): LimitInput {

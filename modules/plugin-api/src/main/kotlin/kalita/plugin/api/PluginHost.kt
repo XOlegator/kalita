@@ -13,9 +13,16 @@ import java.time.Clock
  */
 interface PluginHttpClient {
     /** Throws on a non-2xx response or a transport failure; plugins see one failure shape, not a library's. */
-    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String
+    suspend fun get(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+    ): String
 
-    suspend fun post(url: String, body: String, headers: Map<String, String> = emptyMap()): String
+    suspend fun post(
+        url: String,
+        body: String,
+        headers: Map<String, String> = emptyMap(),
+    ): String
 }
 
 /**
@@ -28,7 +35,10 @@ interface PluginHttpClient {
 interface PluginSecretStore {
     fun get(key: String): String?
 
-    fun put(key: String, value: String)
+    fun put(
+        key: String,
+        value: String,
+    )
 
     fun remove(key: String)
 }
@@ -37,7 +47,10 @@ interface PluginSecretStore {
 enum class PluginLogLevel { Debug, Info, Warn, Error }
 
 fun interface PluginLogger {
-    fun log(level: PluginLogLevel, message: String)
+    fun log(
+        level: PluginLogLevel,
+        message: String,
+    )
 }
 
 /**

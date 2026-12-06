@@ -22,9 +22,24 @@ import kotlin.system.exitProcess
  * `kalita` в PATH)") — `kalita mcp --db ... --connection ...` must run the stdio MCP server, not pop
  * up a file-open dialog, which is what plainly ignoring unknown args used to do here.
  */
-private val CLI_SUBCOMMANDS = setOf(
-    "context", "resolve", "op", "balance", "summary", "inbox", "dict", "undo", "receipt", "agent", "schema", "mcp", "xcash", "rates", "version",
-)
+private val CLI_SUBCOMMANDS =
+    setOf(
+        "context",
+        "resolve",
+        "op",
+        "balance",
+        "summary",
+        "inbox",
+        "dict",
+        "undo",
+        "receipt",
+        "agent",
+        "schema",
+        "mcp",
+        "xcash",
+        "rates",
+        "version",
+    )
 
 /** The CLI's options that work without a subcommand. */
 private val CLI_OPTIONS = setOf("--help", "-h", "--version", "-V")
@@ -35,10 +50,14 @@ private val GUI_OPTIONS = setOf("--self-test")
 /** What [main] does with its arguments before Qt is initialized. */
 internal sealed interface Launch {
     /** The CLI handles them; [exitCode] is what it returned. */
-    data class Cli(val exitCode: Int) : Launch
+    data class Cli(
+        val exitCode: Int,
+    ) : Launch
 
     /** An option nobody knows: refused instead of opening a window the person did not ask for. */
-    data class Refused(val message: String) : Launch
+    data class Refused(
+        val message: String,
+    ) : Launch
 
     /** Start the desktop program. */
     data object Gui : Launch
@@ -51,15 +70,22 @@ internal sealed interface Launch {
  * last database and blocked on a warning while the shell that called it waited; anything else
  * (no args, Qt's own single-dash flags, `--self-test`) starts the GUI.
  */
-internal fun launchOf(args: List<String>, cli: (List<String>) -> Int): Launch {
+internal fun launchOf(
+    args: List<String>,
+    cli: (List<String>) -> Int,
+): Launch {
     val first = args.firstOrNull()
-    if (first in CLI_SUBCOMMANDS || first in CLI_OPTIONS) return Launch.Cli(cli(args))
     val unknown = args.firstOrNull { it.startsWith("--") && it !in GUI_OPTIONS }
-        ?: return Launch.Gui
-    return Launch.Refused(
-        "Неизвестный параметр «$unknown».\n" +
-            "`kalita --help` — команды для терминала и агентов (в том числе --version); без параметров — запуск программы.",
-    )
+    return when {
+        first in CLI_SUBCOMMANDS || first in CLI_OPTIONS -> Launch.Cli(cli(args))
+        unknown != null ->
+            Launch.Refused(
+                "Неизвестный параметр «$unknown».\n" +
+                    "`kalita --help` — команды для терминала и агентов (в том числе --version); " +
+                    "без параметров — запуск программы.",
+            )
+        else -> Launch.Gui
+    }
 }
 
 /**
@@ -123,7 +149,7 @@ fun main(args: Array<String>) {
                 "Последняя база «$lastPath» не найдена.\nВыберите базу вручную.",
             )
         }
-        promptOpen(window, settings, controller)
+        promptOpen(window)
     }
 
     window.show()
@@ -141,14 +167,17 @@ private fun loadAppIcon(): QIcon? {
     return if (pixmap.loadFromData(bytes)) QIcon(pixmap) else null
 }
 
-private fun promptOpen(window: MainWindow, settings: AppSettings, controller: AppController) {
-    val dialogResult = QFileDialog.getOpenFileName(
-        window,
-        "Открыть базу данных",
-        System.getProperty("user.home"),
-        "Microsoft Access (*.mdb);;Все файлы (*)",
-    )
-    val path = dialogResult.result
+private const val SELF_TEST_EXPECTED_OPS = 9
+
+private fun promptOpen(window: MainWindow) {
+    val dialogResult =
+        QFileDialog.getOpenFileName(
+            window,
+            "Открыть базу данных",
+            System.getProperty("user.home"),
+            "Microsoft Access (*.mdb);;Все файлы (*)",
+        )
+    val path = dialogResult?.result
     if (!path.isNullOrEmpty()) {
         window.openFile(File(path))
     }
@@ -170,7 +199,9 @@ private fun selfTest() {
     createDemoFixture(fixture, operationCount = 12)
     val operationCount = countOperations(fixture)
     println("kalita self-test: fixture $fixture, $operationCount operations in MDB")
-    check(operationCount == 9) { "expected 9 operations after soft-delete filtering, got $operationCount" }
+    check(operationCount == SELF_TEST_EXPECTED_OPS) {
+        "expected $SELF_TEST_EXPECTED_OPS operations after soft-delete filtering, got $operationCount"
+    }
 
     val settings = AppSettings(Files.createTempDirectory("kalita-selftest-cfg"))
     val controller = AppController(settings)
@@ -179,7 +210,9 @@ private fun selfTest() {
             val state = controller.state.value as AppState.Ready
             val domainOps = state.dataset.operations.count { !it.deleted }
             println("kalita self-test: domain has $domainOps non-deleted operations, readOnly=${result.readOnly}")
-            check(domainOps == 9) { "expected 9 domain operations, got $domainOps" }
+            check(domainOps == SELF_TEST_EXPECTED_OPS) {
+                "expected $SELF_TEST_EXPECTED_OPS domain operations, got $domainOps"
+            }
         }
         is OpenResult.Failure -> error("self-test open failed: ${result.message}")
     }
@@ -202,15 +235,18 @@ private fun selfTest() {
  * [JournalGrid]'s own `Q*Dialog`-based entry points, which would block forever under
  * `QT_QPA_PLATFORM=offscreen` with no one to click them.
  */
-private fun selfTestPanelsAndLayout(controller: AppController, settings: AppSettings) {
+private fun selfTestPanelsAndLayout(
+    controller: AppController,
+    settings: AppSettings,
+) {
     val grid = JournalGrid(controller, settings)
     grid.refreshData()
 
-    grid.togglePin(kalita.core.JournalColumn.Date)
-    grid.hideColumn(kalita.core.JournalColumn.Comment)
+    grid.columns.togglePin(kalita.core.JournalColumn.Date)
+    grid.columns.hideColumn(kalita.core.JournalColumn.Comment)
     val view = grid.captureView("self-test")
     check(view.pinnedColumns == listOf("Date")) { "expected Date pinned, got ${view.pinnedColumns}" }
-    grid.showAllColumns()
+    grid.columns.showAllColumns()
     grid.applyView(view)
     println("kalita self-test: pin/hide/named-view round-trip OK")
 

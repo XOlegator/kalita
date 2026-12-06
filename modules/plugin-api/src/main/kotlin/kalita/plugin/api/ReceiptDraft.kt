@@ -30,18 +30,33 @@ data class ReceiptDraft(
         val bbox: BoundingBox? = null,
     )
 
-    data class BoundingBox(val page: Int, val x: Int, val y: Int, val width: Int, val height: Int)
+    data class BoundingBox(
+        val page: Int,
+        val x: Int,
+        val y: Int,
+        val width: Int,
+        val height: Int,
+    )
 
-    data class Fiscal(val fn: String, val fd: String, val fp: String)
+    data class Fiscal(
+        val fn: String,
+        val fd: String,
+        val fp: String,
+    )
 
     enum class Payment { Cash, Card }
 
     enum class Field { Store, Inn, DateTime, Total, Items, Fiscal, Payment }
 }
 
-/** An opaque reference to one decoded page image; the host owns the actual bytes/storage (§12.4 "изображение сохраняется"). */
+/**
+ * An opaque reference to one decoded page image; the host owns the actual bytes/storage
+ * (§12.4 "изображение сохраняется").
+ */
 @JvmInline
-value class ImageRef(val id: String)
+value class ImageRef(
+    val id: String,
+)
 
 /**
  * Where receipt files come from (dev_plan.md §12.2): a file-picker dialog, drag-and-drop, a
@@ -55,11 +70,20 @@ interface DocumentSource {
 
 /** A decoded receipt file (PDF/image) → [ReceiptDraft] (dev_plan.md §12.1, §12.3). */
 interface ReceiptRecognizer {
-    suspend fun recognize(host: PluginHost, fileBytes: ByteArray, fileName: String): ReceiptDraft
+    suspend fun recognize(
+        host: PluginHost,
+        fileBytes: ByteArray,
+        fileName: String,
+    ): ReceiptDraft
 }
 
 /** One candidate the [Categorizer] proposes for an ambiguous field, with its confidence in `[0, 1]`. */
-data class CategorizerSuggestion(val budgetItemId: Long?, val accountId: Long?, val counterpartyId: Long?, val confidence: Float)
+data class CategorizerSuggestion(
+    val budgetItemId: Long?,
+    val accountId: Long?,
+    val counterpartyId: Long?,
+    val confidence: Float,
+)
 
 /**
  * Proposes a budget item / account / counterparty for a draft operation coming from a receipt
@@ -67,5 +91,9 @@ data class CategorizerSuggestion(val budgetItemId: Long?, val accountId: Long?, 
  * (optionally) a model — in that priority order, decided by the implementation, not by the host.
  */
 interface Categorizer {
-    suspend fun suggest(description: String, merchant: String?, mcc: String?): List<CategorizerSuggestion>
+    suspend fun suggest(
+        description: String,
+        merchant: String?,
+        mcc: String?,
+    ): List<CategorizerSuggestion>
 }

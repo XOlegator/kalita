@@ -38,42 +38,77 @@ internal data class InboxEntry(
  * draft, one line per entry, rewritten whole on every status change (not appended) — simplest
  * correct approach for a file this small, one row per agent-proposed operation awaiting a human.
  */
-internal class InboxStore(dataDirectory: File) {
+internal class InboxStore(
+    dataDirectory: File,
+) {
     private val directory = dataDirectory.canonicalFile
     private val file = File(directory, "inbox.jsonl")
 
     fun <T> locked(block: LockedInbox.() -> T): T {
-        check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) { "Cannot create inbox directory: $directory" }
+        check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
+            "Cannot create inbox directory: $directory"
+        }
         return synchronized(locks.computeIfAbsent(directory.path) { Any() }) {
-            FileChannel.open(File(directory, "inbox.lock").toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
-                channel.lock().use { LockedInbox().block() }
-            }
+            FileChannel
+                .open(
+                    File(directory, "inbox.lock").toPath(),
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE,
+                ).use { channel ->
+                    channel.lock().use { LockedInbox().block() }
+                }
         }
     }
 
     fun readAll(): List<InboxEntry> = locked { readAll() }
 
-    fun add(draft: OperationDraft, device: String, clientRequestId: String): InboxEntry = locked { add(draft, device, clientRequestId) }
+    fun add(
+        draft: OperationDraft,
+        device: String,
+        clientRequestId: String,
+    ): InboxEntry =
+        locked {
+            add(draft, device, clientRequestId)
+        }
 
     inner class LockedInbox {
         fun readAll(): List<InboxEntry> {
             if (!file.isFile) return emptyList()
-            return file.readLines()
+            return file
+                .readLines()
                 .filter { it.isNotBlank() }
                 .map { decode(Json.parseToJsonElement(it).jsonObject) }
         }
 
         fun find(id: String): InboxEntry? = readAll().firstOrNull { it.id == id }
 
-        fun add(draft: OperationDraft, device: String, clientRequestId: String): InboxEntry {
-            val entry = InboxEntry(UUID.randomUUID().toString(), Instant.now(), device, clientRequestId, draft, INBOX_STATUS_PENDING)
+        fun add(
+            draft: OperationDraft,
+            device: String,
+            clientRequestId: String,
+        ): InboxEntry {
+            val entry =
+                InboxEntry(
+                    UUID.randomUUID().toString(),
+                    Instant.now(),
+                    device,
+                    clientRequestId,
+                    draft,
+                    INBOX_STATUS_PENDING,
+                )
             writeAll(readAll() + entry)
             return entry
         }
 
-        fun updateStatus(id: String, status: String) = updateStatuses(listOf(id), status)
+        fun updateStatus(
+            id: String,
+            status: String,
+        ) = updateStatuses(listOf(id), status)
 
-        fun updateStatuses(ids: Collection<String>, status: String) {
+        fun updateStatuses(
+            ids: Collection<String>,
+            status: String,
+        ) {
             val target = ids.toSet()
             if (target.isEmpty()) return
             writeAll(readAll().map { if (it.id in target) it.copy(status = status) else it })
@@ -107,21 +142,23 @@ internal class InboxStore(dataDirectory: File) {
         private val locks = ConcurrentHashMap<String, Any>()
     }
 
-    private fun encode(e: InboxEntry): JsonObject = buildJsonObject {
-        put("id", e.id)
-        put("createdAt", e.createdAt.toString())
-        put("device", e.device)
-        put("clientRequestId", e.clientRequestId)
-        put("draft", OperationDraftJson.encode(e.draft))
-        put("status", e.status)
-    }
+    private fun encode(e: InboxEntry): JsonObject =
+        buildJsonObject {
+            put("id", e.id)
+            put("createdAt", e.createdAt.toString())
+            put("device", e.device)
+            put("clientRequestId", e.clientRequestId)
+            put("draft", OperationDraftJson.encode(e.draft))
+            put("status", e.status)
+        }
 
-    private fun decode(o: JsonObject): InboxEntry = InboxEntry(
-        id = o.getValue("id").jsonPrimitive.content,
-        createdAt = Instant.parse(o.getValue("createdAt").jsonPrimitive.content),
-        device = o.getValue("device").jsonPrimitive.content,
-        clientRequestId = o.getValue("clientRequestId").jsonPrimitive.content,
-        draft = OperationDraftJson.decode(o.getValue("draft").jsonObject),
-        status = o.getValue("status").jsonPrimitive.content,
-    )
+    private fun decode(o: JsonObject): InboxEntry =
+        InboxEntry(
+            id = o.getValue("id").jsonPrimitive.content,
+            createdAt = Instant.parse(o.getValue("createdAt").jsonPrimitive.content),
+            device = o.getValue("device").jsonPrimitive.content,
+            clientRequestId = o.getValue("clientRequestId").jsonPrimitive.content,
+            draft = OperationDraftJson.decode(o.getValue("draft").jsonObject),
+            status = o.getValue("status").jsonPrimitive.content,
+        )
 }

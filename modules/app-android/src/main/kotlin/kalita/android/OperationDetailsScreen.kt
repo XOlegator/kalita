@@ -26,27 +26,40 @@ import kalita.presentation.JournalRowFormatter
 import kalita.presentation.Strings
 
 @Composable
-internal fun OperationDetailsScreen(dataset: Dataset, row: JournalRow, readOnly: Boolean, onBack: () -> Unit, onEdit: () -> Unit) {
+internal fun OperationDetailsScreen(
+    dataset: Dataset,
+    row: JournalRow,
+    readOnly: Boolean,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text("Операция", style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = onBack) { Text("Назад") }
         }
         HorizontalDivider()
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            val fields = listOf(
-                "Тип" to JournalColumn.OperationType,
-                "Сумма" to JournalColumn.Amount,
-                "Валюта" to JournalColumn.Currency,
-                "Дата" to JournalColumn.Date,
-                "Статья бюджета" to JournalColumn.BudgetItem,
-                "Счёт-Откуда" to JournalColumn.AccountFrom,
-                "Счёт-Куда" to JournalColumn.AccountTo,
-                "Кто/Кому" to JournalColumn.Counterparty,
-                "Комментарий" to JournalColumn.Comment,
-                "Сумма в пересчёте" to JournalColumn.ConvertedAmount,
-                "Курс" to JournalColumn.Rate,
-            )
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            val fields =
+                listOf(
+                    "Тип" to JournalColumn.OperationType,
+                    "Сумма" to JournalColumn.Amount,
+                    "Валюта" to JournalColumn.Currency,
+                    "Дата" to JournalColumn.Date,
+                    "Статья бюджета" to JournalColumn.BudgetItem,
+                    "Счёт-Откуда" to JournalColumn.AccountFrom,
+                    "Счёт-Куда" to JournalColumn.AccountTo,
+                    "Кто/Кому" to JournalColumn.Counterparty,
+                    "Комментарий" to JournalColumn.Comment,
+                    "Сумма в пересчёте" to JournalColumn.ConvertedAmount,
+                    "Курс" to JournalColumn.Rate,
+                )
             fields.forEach { (label, column) ->
                 val value = JournalRowFormatter.cellText(dataset, row, column)
                 if (value.isNotBlank()) {

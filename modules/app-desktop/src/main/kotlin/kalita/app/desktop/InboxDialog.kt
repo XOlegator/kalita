@@ -12,8 +12,8 @@ import io.qt.widgets.QPushButton
 import io.qt.widgets.QTabWidget
 import io.qt.widgets.QTableWidget
 import io.qt.widgets.QTableWidgetItem
-import io.qt.widgets.QWidget
 import io.qt.widgets.QVBoxLayout
+import io.qt.widgets.QWidget
 import kalita.agent.api.inboxDuplicatesHint
 import kalita.core.DuplicateCandidate
 import kalita.core.DuplicateCheckMode
@@ -34,10 +34,23 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
-internal val agentHeaders = listOf(
-    "Создано", "Дата", "Сумма", "Валюта", "Тип", "Статья", "Контрагент", "Со счёта", "На счёт", "Комментарий",
-    Strings.INBOX_POSSIBLE_DUPLICATES, "Агент", "Запрос", "ID",
-)
+internal val agentHeaders =
+    listOf(
+        "Создано",
+        "Дата",
+        "Сумма",
+        "Валюта",
+        "Тип",
+        "Статья",
+        "Контрагент",
+        "Со счёта",
+        "На счёт",
+        "Комментарий",
+        Strings.INBOX_POSSIBLE_DUPLICATES,
+        "Агент",
+        "Запрос",
+        "ID",
+    )
 private val agentIdColumn = agentHeaders.indexOf("ID")
 
 internal fun agentInboxRows(
@@ -48,18 +61,33 @@ internal fun agentInboxRows(
     result.getValue("entries").jsonArray.map { element ->
         val entry = element.jsonObject
         val preview = entry.getValue("preview").jsonObject
+
         fun JsonObject.text(key: String) = this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
         val created = entry.text("createdAt")
         val date = preview.text("date")
-        val formattedCreated = runCatching {
-            DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withLocale(locale).format(Instant.parse(created).atZone(zone))
-        }.getOrDefault(created)
-        val formattedDate = runCatching {
-            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(LocalDate.parse(date))
-        }.getOrDefault(date)
+        val formattedCreated =
+            runCatching {
+                DateTimeFormatter
+                    .ofLocalizedDateTime(
+                        FormatStyle.MEDIUM,
+                    ).withLocale(locale)
+                    .format(Instant.parse(created).atZone(zone))
+            }.getOrDefault(created)
+        val formattedDate =
+            runCatching {
+                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(LocalDate.parse(date))
+            }.getOrDefault(date)
         listOf(formattedCreated, formattedDate) +
-            listOf("amount", "currency", "operationType", "budgetItem", "counterparty", "accountFrom", "accountTo", "comment")
-                .map { preview.text(it) } +
+            listOf(
+                "amount",
+                "currency",
+                "operationType",
+                "budgetItem",
+                "counterparty",
+                "accountFrom",
+                "accountTo",
+                "comment",
+            ).map { preview.text(it) } +
             // The journal rows that look like this draft's purchase (dev_plan.md «Контроль дублей»).
             inboxDuplicatesHint(entry) +
             listOf(entry.text("device"), entry.text("clientRequestId"), entry.text("id"))
@@ -71,11 +99,13 @@ internal class InboxDialog(
     /** Runs after a confirmation changed something — the main window's views follow it. */
     private val onChanged: () -> Unit = {},
 ) : QDialog(parent) {
-    internal val agents = table(agentHeaders).apply {
-        setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-    }
+    internal val agents =
+        table(agentHeaders).apply {
+            setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        }
     private val recovery = table(agentHeaders)
-    private val banks = table(listOf("Источник", "ID", "Счёт", "Дата", "Сумма", "Валюта", "Описание", "Продавец", "MCC"))
+    private val banks =
+        table(listOf("Источник", "ID", "Счёт", "Дата", "Сумма", "Валюта", "Описание", "Продавец", "MCC"))
     private val agentStatus = QLabel()
     private val recoveryStatus = QLabel()
     private val bankStatus = QLabel()
@@ -85,7 +115,7 @@ internal class InboxDialog(
 
     init {
         setWindowTitle("Входящие")
-        resize(1100, 600)
+        resize(INBOX_DIALOG_WIDTH, INBOX_DIALOG_HEIGHT)
         val layout = QVBoxLayout(this)
         val tabs = QTabWidget()
         val agentPage = io.qt.widgets.QWidget()
@@ -116,11 +146,13 @@ internal class InboxDialog(
         bankLayout.addWidget(bankStatus)
         bankLayout.addWidget(banks, 1)
         val process = QPushButton("Обработать банковские строки…")
-        process.clicked.connect(QMetaObject.Slot0 {
-            runPendingStatements(this, controller)
-            onChanged()
-            refresh()
-        })
+        process.clicked.connect(
+            QMetaObject.Slot0 {
+                runPendingStatements(this, controller)
+                onChanged()
+                refresh()
+            },
+        )
         bankLayout.addWidget(process)
         tabs.addTab(bankPage, "Банковские строки")
         layout.addWidget(tabs, 1)
@@ -141,36 +173,57 @@ internal class InboxDialog(
             fill(agents, rows)
             fill(recovery, recoveryRows)
             agentStatus.setText("Черновиков: ${rows.size}. Прерванных подтверждений: ${recoveryRows.size}.")
-            recoveryStatus.setText("Проверьте журнал базы и историю изменений. Неоднозначные операции оставьте без восстановления.")
+            recoveryStatus.setText(
+                "Проверьте журнал базы и историю изменений. Неоднозначные операции оставьте без восстановления.",
+            )
         }.onFailure {
             agentStatus.setText("Не удалось прочитать черновики: ${it.message ?: it}")
             recoveryStatus.setText("Не удалось прочитать прерванные подтверждения: ${it.message ?: it}")
         }
-        runCatching { controller.pendingStatements() }.onSuccess { rows ->
-            fill(banks, rows.map { listOf(it.source, it.externalId, it.bankAccount, it.postedAt.toString(), it.amount.toPlainString(), it.currency, it.description, it.merchant.orEmpty(), it.mcc.orEmpty()) })
-            bankStatus.setText("Ожидающих строк: ${rows.size}")
-        }.onFailure { bankStatus.setText("Не удалось прочитать банковские строки: ${it.message ?: it}") }
+        runCatching { controller.pendingStatements() }
+            .onSuccess { rows ->
+                fill(
+                    banks,
+                    rows.map {
+                        listOf(
+                            it.source,
+                            it.externalId,
+                            it.bankAccount,
+                            it.postedAt.toString(),
+                            it.amount.toPlainString(),
+                            it.currency,
+                            it.description,
+                            it.merchant.orEmpty(),
+                            it.mcc.orEmpty(),
+                        )
+                    },
+                )
+                bankStatus.setText("Ожидающих строк: ${rows.size}")
+            }.onFailure { bankStatus.setText("Не удалось прочитать банковские строки: ${it.message ?: it}") }
     }
 
     private fun selectedAgentIds(): List<String> {
-        val rows = agents.selectionModel()?.selectedRows()?.map { it.row() }?.distinct()?.sorted().orEmpty()
+        val rows =
+            agents
+                .selectionModel()
+                ?.selectedRows()
+                ?.map { it.row() }
+                ?.distinct()
+                ?.sorted()
+                .orEmpty()
         return rows.mapNotNull { row -> agents.item(row, agentIdColumn)?.text()?.takeIf { it.isNotEmpty() } }
     }
 
-    private fun decideAgent(approve: Boolean, checkDuplicates: Boolean = false) {
+    private fun decideAgent(
+        approve: Boolean,
+        checkDuplicates: Boolean = false,
+    ) {
         val ids = selectedAgentIds()
         if (ids.isEmpty()) {
             QMessageBox.information(this, "Входящие", "Выберите черновик.")
             return
         }
-        val result = if (approve) {
-            val plan = approvePlan(ids, checkDuplicates) ?: return
-            runCatching { controller.approveAgentInbox(ids, plan) }
-        } else {
-            val prompt = if (ids.size == 1) "Отклонить черновик ${ids.single()}?" else "Отклонить выбранные черновики (${ids.size})?"
-            if (QMessageBox.question(this, "Входящие", prompt) != QMessageBox.StandardButton.Yes) return
-            runCatching { controller.rejectAgentInbox(ids) }
-        }
+        val result = executeAgentDecision(ids, approve, checkDuplicates) ?: return
         result
             .onSuccess {
                 if (it["ok"]?.jsonPrimitive?.booleanOrNull != true) {
@@ -181,6 +234,29 @@ internal class InboxDialog(
         refresh()
     }
 
+    private fun executeAgentDecision(
+        ids: List<String>,
+        approve: Boolean,
+        checkDuplicates: Boolean,
+    ): Result<kotlinx.serialization.json.JsonObject>? =
+        if (approve) {
+            approvePlan(ids, checkDuplicates)?.let { plan ->
+                runCatching { controller.approveAgentInbox(ids, plan) }
+            }
+        } else {
+            val prompt =
+                if (ids.size == 1) {
+                    "Отклонить черновик ${ids.single()}?"
+                } else {
+                    "Отклонить выбранные черновики (${ids.size})?"
+                }
+            if (QMessageBox.question(this, "Входящие", prompt) == QMessageBox.StandardButton.Yes) {
+                runCatching { controller.rejectAgentInbox(ids) }
+            } else {
+                null
+            }
+        }
+
     /**
      * How the selected drafts are confirmed. Any draft (or receipt group) that looks like a
      * purchase already in the journal goes through the universal window (dev_plan.md «Контроль
@@ -189,13 +265,16 @@ internal class InboxDialog(
      * the mode that checks every save, and from «Проверить дубли» in either mode. `null` when the
      * person stepped back: the drafts stay pending and nothing is written.
      */
-    private fun approvePlan(ids: List<String>, checkDuplicates: Boolean): DuplicatePlan? {
+    private fun approvePlan(
+        ids: List<String>,
+        checkDuplicates: Boolean,
+    ): DuplicatePlan? {
         val write = DuplicatePlan(inserts = ids.indices.toSet())
         if (checkDuplicates || controller.duplicateOptions().mode == DuplicateCheckMode.ON_SAVE) {
             val dataset = (controller.state.value as? AppState.Ready)?.dataset
             val drafts = controller.agentInboxDrafts(ids)
             val report = controller.agentInboxDuplicateReport(ids)
-            if (dataset != null && drafts != null && report != null && !report.clean) {
+            if (dataset != null && drafts != null && report?.clean == false) {
                 val candidates = drafts.map { DuplicateCandidate(Strings.INBOX_DRAFT, it) }
                 val session = DuplicateSession(candidates, report, DuplicateSource.INBOX)
                 return when (DuplicateConflictDialog(this, dataset, session).run()) {
@@ -205,7 +284,14 @@ internal class InboxDialog(
             }
             if (checkDuplicates) QMessageBox.information(this, Strings.DUPLICATES_TITLE, Strings.DUPLICATES_NONE)
         }
-        val prompt = if (ids.size == 1) "Подтвердить черновик ${ids.single()}?" else "Подтвердить выбранные черновики (${ids.size})?"
+        val prompt =
+            if (ids.size ==
+                1
+            ) {
+                "Подтвердить черновик ${ids.single()}?"
+            } else {
+                "Подтвердить выбранные черновики (${ids.size})?"
+            }
         return if (QMessageBox.question(this, "Входящие", prompt) == QMessageBox.StandardButton.Yes) write else null
     }
 
@@ -216,29 +302,68 @@ internal class InboxDialog(
             QMessageBox.information(this, "Восстановление", "Выберите прерванное подтверждение.")
             return
         }
-        val outcome = if (committed) "Операция точно записана: черновик будет отмечен подтверждённым. Если это ошибка, операция может быть потеряна." else
-            "Операция точно не записана: черновик вернётся в ожидание. Если это ошибка, повторное подтверждение может создать дубликат."
-        if (QMessageBox.question(this, "Восстановление", "Проверьте журнал базы и историю изменений.\n\n$outcome\n\nВы проверили черновик $id и уверены в результате?") != QMessageBox.StandardButton.Yes) return
+        val outcome =
+            if (committed) {
+                "Операция точно записана: черновик будет отмечен подтверждённым. Если это ошибка, операция может быть потеряна."
+            } else {
+                "Операция точно не записана: черновик вернётся в ожидание. Если это ошибка, повторное подтверждение может создать дубликат."
+            }
+        val question =
+            """
+            Проверьте журнал базы и историю изменений.
+
+            $outcome
+
+            Вы проверили черновик $id и уверены в результате?
+            """.trimIndent()
+        if (QMessageBox.question(this, "Восстановление", question) != QMessageBox.StandardButton.Yes) {
+            return
+        }
         runCatching { controller.resolveAgentInbox(id, committed) }
             .onSuccess { result ->
                 if (result["ok"]?.jsonPrimitive?.booleanOrNull != true) {
                     QMessageBox.warning(this, "Восстановление", "Не удалось восстановить черновик: $result")
                 }
-            }.onFailure { QMessageBox.warning(this, "Восстановление", "Не удалось восстановить черновик: ${it.message ?: it}") }
+            }.onFailure {
+                QMessageBox.warning(
+                    this,
+                    "Восстановление",
+                    "Не удалось восстановить черновик: ${it.message ?: it}",
+                )
+            }
         refresh()
     }
 
-    private fun table(headers: List<String>): QTableWidget = QTableWidget(0, headers.size).also {
-        it.setHorizontalHeaderLabels(headers)
-        it.verticalHeader().setVisible(false)
-        it.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        it.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        it.horizontalHeader().setStretchLastSection(true)
+    private fun table(headers: List<String>): QTableWidget =
+        QTableWidget(0, headers.size).also {
+            it.setHorizontalHeaderLabels(headers)
+            it.verticalHeader()?.setVisible(false)
+            it.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+            it.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+            it.horizontalHeader()?.setStretchLastSection(true)
+        }
+
+    private fun fill(
+        table: QTableWidget,
+        rows: List<List<String>>,
+    ) {
+        table.setRowCount(rows.size)
+        rows.forEachIndexed {
+            row,
+            values,
+            ->
+            values.forEachIndexed {
+                column,
+                value,
+                ->
+                table.setItem(row, column, QTableWidgetItem(value))
+            }
+        }
+        table.resizeColumnsToContents()
     }
 
-    private fun fill(table: QTableWidget, rows: List<List<String>>) {
-        table.setRowCount(rows.size)
-        rows.forEachIndexed { row, values -> values.forEachIndexed { column, value -> table.setItem(row, column, QTableWidgetItem(value)) } }
-        table.resizeColumnsToContents()
+    private companion object {
+        const val INBOX_DIALOG_WIDTH = 1100
+        const val INBOX_DIALOG_HEIGHT = 600
     }
 }

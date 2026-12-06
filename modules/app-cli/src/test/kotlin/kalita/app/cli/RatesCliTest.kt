@@ -30,40 +30,84 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-/** `kalita rates load` end to end against a real file, with the built-in Bank of Russia plugin and a canned HTTP client. */
+/**
+ * `kalita rates load` end to end against a real file, with the built-in Bank of Russia plugin and
+ * a canned HTTP client.
+ */
 class RatesCliTest {
-    private class Result(val code: Int, val out: String, val err: String)
+    private class Result(
+        val code: Int,
+        val out: String,
+        val err: String,
+    )
 
-    private val dollar = """<ValCurs ID="R01235"><Record Date="13.11.2026" Id="R01235"><Nominal>1</Nominal><Value>80,5000</Value></Record>""" +
-        """<Record Date="14.11.2026" Id="R01235"><Nominal>1</Nominal><Value>81,2500</Value></Record></ValCurs>"""
+    private val dollar =
+        """<ValCurs ID="R01235">""" +
+            """<Record Date="13.11.2026" Id="R01235"><Nominal>1</Nominal><Value>80,5000</Value></Record>""" +
+            """<Record Date="14.11.2026" Id="R01235"><Nominal>1</Nominal><Value>81,2500</Value></Record></ValCurs>"""
 
-    private fun cli(http: (String) -> String, vararg args: String): Result {
+    private fun cli(
+        http: (String) -> String,
+        vararg args: String,
+    ): Result {
         val o = ByteArrayOutputStream()
         val e = ByteArrayOutputStream()
-        val client = object : PluginHttpClient {
-            override suspend fun get(url: String, headers: Map<String, String>): String = http(url)
-            override suspend fun post(url: String, body: String, headers: Map<String, String>): String = error("unused")
-        }
-        val command = RatesCommand().subcommands(
-            RatesLoadCommand(PrintStream(o), PrintStream(e), httpClient = { client }, today = { LocalDate.of(2026, 11, 15) }),
-        )
-        val code = try {
-            command.parse(args.toList())
-            0
-        } catch (r: ProgramResult) {
-            r.statusCode
-        }
+        val client =
+            object : PluginHttpClient {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                ): String = http(url)
+
+                override suspend fun post(
+                    url: String,
+                    body: String,
+                    headers: Map<String, String>,
+                ): String = error("unused")
+            }
+        val command =
+            RatesCommand().subcommands(
+                RatesLoadCommand(
+                    PrintStream(o),
+                    PrintStream(e),
+                    httpClient = { client },
+                    today = { LocalDate.of(2026, 11, 15) },
+                ),
+            )
+        val code =
+            try {
+                command.parse(args.toList())
+                0
+            } catch (r: ProgramResult) {
+                r.statusCode
+            }
         return Result(code, o.toString(), e.toString())
     }
 
-    private fun fixture(dir: Path, base: String = "Рубль"): String {
+    private fun fixture(
+        dir: Path,
+        base: String = "Рубль",
+    ): String {
         val file = dir.resolve("a.mdb").toFile()
         createXCashSchemaFixture(file)
-        val ops = listOf(
-            Op.Insert(Table.Currencies, TempKey("rub"), mapOf("Name" to base, "del" to false)),
-            Op.Insert(Table.Currencies, TempKey("usd"), mapOf("Name" to "Доллар", "CB_ID" to "R01235", "del" to false)),
-        )
-        val result = AtomicCommit.commit(file, listOf(ChangeSet(UUID.randomUUID(), "fixture", null, Instant.EPOCH, "fixture", ops)))
+        val ops =
+            listOf(
+                Op.Insert(Table.Currencies, TempKey("rub"), mapOf("Name" to base, "del" to false)),
+                Op.Insert(
+                    Table.Currencies,
+                    TempKey("usd"),
+                    mapOf(
+                        "Name" to "Доллар",
+                        "CB_ID" to "R01235",
+                        "del" to false,
+                    ),
+                ),
+            )
+        val result =
+            AtomicCommit.commit(
+                file,
+                listOf(ChangeSet(UUID.randomUUID(), "fixture", null, Instant.EPOCH, "fixture", ops)),
+            )
         check(result is CommitResult.Committed) { "fixture setup failed: $result" }
         return file.path
     }
@@ -71,7 +115,9 @@ class RatesCliTest {
     private fun rates(db: String) = AgentSession.open(File(db)).use { s -> s.dataset.rates.map { it.date to it.value } }
 
     @Test
-    fun `loads the rate in force today, then finds nothing new on a second run`(@TempDir dir: Path) {
+    fun `loads the rate in force today, then finds nothing new on a second run`(
+        @TempDir dir: Path,
+    ) {
         val db = fixture(dir)
 
         val dry = cli({ dollar }, "load", "--db", db, "--dry-run")
@@ -91,7 +137,9 @@ class RatesCliTest {
     }
 
     @Test
-    fun `reports a refusal, a network failure and bad arguments without writing`(@TempDir dir: Path) {
+    fun `reports a refusal, a network failure and bad arguments without writing`(
+        @TempDir dir: Path,
+    ) {
         val foreign = fixture(dir, base = "Тугрик")
         cli({ dollar }, "load", "--db", foreign).let {
             it.code shouldBe 1
@@ -110,55 +158,116 @@ class RatesCliTest {
         rates(db) shouldHaveSize 0
     }
 
-    private fun dict(lookup: NewCurrencyRateLookup?, vararg args: String): Result {
+    private fun dict(
+        lookup: NewCurrencyRateLookup?,
+        vararg args: String,
+    ): Result {
         val o = ByteArrayOutputStream()
         val e = ByteArrayOutputStream()
-        val command = DictCommand().subcommands(DictAddCommand(PrintStream(o), PrintStream(e), lookup), DictSetCodeCommand(PrintStream(o), PrintStream(e)))
-        val code = try {
-            command.parse(args.toList())
-            0
-        } catch (r: ProgramResult) {
-            r.statusCode
-        }
+        val command =
+            DictCommand().subcommands(
+                DictAddCommand(PrintStream(o), PrintStream(e), lookup),
+                DictSetCodeCommand(PrintStream(o), PrintStream(e)),
+            )
+        val code =
+            try {
+                command.parse(args.toList())
+                0
+            } catch (r: ProgramResult) {
+                r.statusCode
+            }
         return Result(code, o.toString(), e.toString())
     }
 
     @Test
-    fun `dict add stores a new currency with its code, the looked-up rate and the stamp of the usual user`(@TempDir dir: Path) {
+    fun `dict add stores a new currency with its code, the looked-up rate and the stamp of the usual user`(
+        @TempDir dir: Path,
+    ) {
         val db = fixture(dir)
         val day = LocalDate.of(2026, 11, 14)
-        val found: NewCurrencyRateLookup = { _, name, _, _ -> if (name == "Сербский динар") RateLookup.Found(day, BigDecimal("0.772483"), "ЦБ РФ") else RateLookup.Unavailable("источник молчит") }
+        val found: NewCurrencyRateLookup = { _, name, _, _ ->
+            if (name == "Сербский динар") {
+                RateLookup.Found(day, BigDecimal("0.772483"), "ЦБ РФ")
+            } else {
+                RateLookup.Unavailable("источник молчит")
+            }
+        }
 
-        val added = dict(found, "add", "--db", db, "--kind", "currency", "--name", "Сербский динар", "--request-id", UUID.randomUUID().toString())
+        val added = addCurrency(db, found, "Сербский динар")
         added.code shouldBe 0
         added.out shouldContain "код RSD"
         added.out shouldContain "курс 0.772483 на 2026-11-14"
         added.out shouldContain "Курс взят из источника «ЦБ РФ»"
 
         // A failed lookup never blocks the add; an explicit rate needs no lookup at all.
-        dict(found, "add", "--db", db, "--kind", "currency", "--name", "Тугрик", "--request-id", UUID.randomUUID().toString()).out shouldContain "источник молчит"
-        dict({ _, _, _, _ -> error("no lookup expected") }, "add", "--db", db, "--kind", "currency", "--name", "Крона", "--rate", "8.2", "--request-id", UUID.randomUUID().toString())
+        addCurrency(db, found, "Тугрик").out shouldContain "источник молчит"
+        addCurrency(db, { _, _, _, _ -> error("no lookup expected") }, "Крона", "--rate", "8.2")
             .out shouldContain "курс 8.2"
-        dict({ _, _, _, _ -> error("no lookup expected") }, "add", "--db", db, "--kind", "currency", "--name", "Лира", "--no-rate-lookup", "--request-id", UUID.randomUUID().toString())
+        addCurrency(db, { _, _, _, _ -> error("no lookup expected") }, "Лира", "--no-rate-lookup")
             .out shouldContain "No exchange rate"
 
         AgentSession.open(File(db)).use { s ->
             val dinar = s.dataset.currencies.single { it.name == "Сербский динар" }
             dinar.cbId shouldBe "RSD"
-            s.dataset.rates.single { it.currencyId == dinar.id }.value shouldBe 0.772483
-            s.dataset.currencies.single { it.name == "Тугрик" }.cbId shouldBe null
+            s.dataset.rates
+                .single { it.currencyId == dinar.id }
+                .value shouldBe 0.772483
+            s.dataset.currencies
+                .single { it.name == "Тугрик" }
+                .cbId shouldBe null
         }
     }
 
+    private fun addCurrency(
+        db: String,
+        lookup: NewCurrencyRateLookup?,
+        name: String,
+        vararg extraArgs: String,
+    ): Result =
+        dict(
+            lookup,
+            "add",
+            "--db",
+            db,
+            "--kind",
+            "currency",
+            "--name",
+            name,
+            *extraArgs,
+            "--request-id",
+            UUID.randomUUID().toString(),
+        )
+
     @Test
-    fun `dict set-code sets an explicit code or the one the name suggests`(@TempDir dir: Path) {
+    fun `dict set-code sets an explicit code or the one the name suggests`(
+        @TempDir dir: Path,
+    ) {
         val db = fixture(dir)
-        dict(null, "add", "--db", db, "--kind", "currency", "--name", "Белорусский рубль", "--cb-id", "BYR", "--request-id", UUID.randomUUID().toString()).code shouldBe 0
+        dict(
+            null,
+            "add",
+            "--db",
+            db,
+            "--kind",
+            "currency",
+            "--name",
+            "Белорусский рубль",
+            "--cb-id",
+            "BYR",
+            "--request-id",
+            UUID.randomUUID().toString(),
+        ).code shouldBe
+            0
 
         dict(null, "set-code", "--db", db, "--currency", "белорусский рубль").out shouldContain "BYR → BYN"
         dict(null, "set-code", "--db", db, "--currency", "Белорусский рубль").out shouldContain "код уже BYN"
         dict(null, "set-code", "--db", db, "--currency", "Доллар", "--cb-id", "USD").out shouldContain "R01235 → USD"
         dict(null, "set-code", "--db", db, "--currency", "Тугрик").code shouldBe 2
-        AgentSession.open(File(db)).use { s -> s.dataset.currencies.single { it.name == "Белорусский рубль" }.cbId shouldBe "BYN" }
+        AgentSession.open(File(db)).use { s ->
+            s.dataset.currencies
+                .single { it.name == "Белорусский рубль" }
+                .cbId shouldBe
+                "BYN"
+        }
     }
 }

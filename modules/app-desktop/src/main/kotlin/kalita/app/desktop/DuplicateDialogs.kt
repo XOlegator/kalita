@@ -3,21 +3,20 @@
 
 package kalita.app.desktop
 
+import io.qt.core.QDate
 import io.qt.core.QMetaObject
 import io.qt.core.Qt
-import io.qt.core.QDate
-import io.qt.widgets.QBoxLayout
 import io.qt.widgets.QCheckBox
 import io.qt.widgets.QDateEdit
 import io.qt.widgets.QDialog
 import io.qt.widgets.QDialogButtonBox
 import io.qt.widgets.QDoubleSpinBox
+import io.qt.widgets.QFormLayout
 import io.qt.widgets.QGroupBox
 import io.qt.widgets.QHBoxLayout
 import io.qt.widgets.QLabel
-import io.qt.widgets.QMessageBox
-import io.qt.widgets.QFormLayout
 import io.qt.widgets.QLayout
+import io.qt.widgets.QMessageBox
 import io.qt.widgets.QPushButton
 import io.qt.widgets.QRadioButton
 import io.qt.widgets.QScrollArea
@@ -29,8 +28,8 @@ import kalita.core.DuplicateCheckMode
 import kalita.core.DuplicateCheckOptions
 import kalita.core.DuplicateFinding
 import kalita.core.DuplicateSession
-import kalita.core.DuplicateSource
 import kalita.core.EnrichChange
+import kalita.presentation.DuplicateStrings
 import kalita.presentation.DuplicateTexts
 import kalita.presentation.Strings
 import java.math.BigDecimal
@@ -54,19 +53,20 @@ internal class DuplicateConflictDialog(
     private val actionsLayout = QVBoxLayout()
     private val enrichHint = QLabel(Strings.DUPLICATES_ENRICH)
     private val enrichLayout = QVBoxLayout()
+
     // What the window shows for the current question — left open for its test to drive it like a person would.
     internal val progress = QLabel()
     internal val okButton = QPushButton(Strings.APPLY)
     internal val laterButton = QPushButton(Strings.RECEIPT_LATER)
-    internal var radios = listOf<Pair<QRadioButton, DuplicateAction>>()
+    internal var radios = emptyList<Pair<QRadioButton, DuplicateAction>>()
         private set
-    internal var checks = listOf<Pair<QCheckBox, EnrichChange>>()
+    internal var checks = emptyList<Pair<QCheckBox, EnrichChange>>()
         private set
     private var current: DuplicateFinding? = null
 
     init {
         setWindowTitle(Strings.DUPLICATES_TITLE)
-        resize(780, 480)
+        resize(CONFLICT_DIALOG_WIDTH, CONFLICT_DIALOG_HEIGHT)
         val layout = QVBoxLayout(this)
         // Everything the person reads sits in one scroll area, so a long group of rows or many
         // fields to fill in never pushes the buttons off the screen.
@@ -88,9 +88,19 @@ internal class DuplicateConflictDialog(
         layout.addWidget(scroll, 1)
         okButton.setDefault(true)
         okButton.clicked.connect(QMetaObject.Slot1<Boolean> { onOk() })
-        laterButton.clicked.connect(QMetaObject.Slot1<Boolean> { outcome = Result.Later; accept() })
+        laterButton.clicked.connect(
+            QMetaObject.Slot1<Boolean> {
+                outcome = Result.Later
+                accept()
+            },
+        )
         val cancel = QPushButton(Strings.CANCEL)
-        cancel.clicked.connect(QMetaObject.Slot1<Boolean> { outcome = Result.Cancelled; accept() })
+        cancel.clicked.connect(
+            QMetaObject.Slot1<Boolean> {
+                outcome = Result.Cancelled
+                accept()
+            },
+        )
         val buttons = QHBoxLayout()
         buttons.addWidget(okButton)
         buttons.addWidget(laterButton)
@@ -123,28 +133,39 @@ internal class DuplicateConflictDialog(
             return
         }
         current = finding
-        progress.setText(if (session.total > 1) Strings.duplicatesProgress(session.number, session.total) else "")
+        progress.setText(
+            if (session.total >
+                1
+            ) {
+                DuplicateStrings.duplicatesProgress(session.number, session.total)
+            } else {
+                ""
+            },
+        )
         progress.setVisible(session.total > 1)
         info.setText(DuplicateTexts.finding(dataset, session.candidates, finding))
         val actions = session.actions(finding).filterNot { it == DuplicateAction.DISCARD }
         clearLayout(actionsLayout)
         // «Оставить и дополнить» is the cautious answer — nothing new reaches the journal — so it is the default.
-        val default = actions.firstOrNull { it == DuplicateAction.KEEP_OLD }
-            ?: actions.firstOrNull { it == DuplicateAction.KEEP_BOTH }
-            ?: actions.firstOrNull()
-        radios = actions.map { action ->
-            QRadioButton(Strings.duplicateActionLabel(action)).also { radio ->
-                radio.setChecked(action == default)
-                actionsLayout.addWidget(radio)
-            } to action
-        }
+        val default =
+            actions.firstOrNull { it == DuplicateAction.KEEP_OLD }
+                ?: actions.firstOrNull { it == DuplicateAction.KEEP_BOTH }
+                ?: actions.firstOrNull()
+        radios =
+            actions.map { action ->
+                QRadioButton(DuplicateStrings.duplicateActionLabel(action)).also { radio ->
+                    radio.setChecked(action == default)
+                    actionsLayout.addWidget(radio)
+                } to action
+            }
         // Each box keeps its own change: two rows may well take the same text and must still be ticked apart.
-        checks = session.changes(finding).map { change ->
-            QCheckBox(DuplicateTexts.change(dataset, change)).also { check ->
-                check.setChecked(change.suggested)
-                enrichLayout.addWidget(check)
-            } to change
-        }
+        checks =
+            session.changes(finding).map { change ->
+                QCheckBox(DuplicateTexts.change(dataset, change)).also { check ->
+                    check.setChecked(change.suggested)
+                    enrichLayout.addWidget(check)
+                } to change
+            }
         enrichHint.setVisible(checks.isNotEmpty())
         laterButton.setVisible(actions.contains(DuplicateAction.LATER))
     }
@@ -180,7 +201,7 @@ internal class DuplicateSettingsDialog(
 
     init {
         setWindowTitle(Strings.DUPLICATES_TITLE)
-        resize(480, 240)
+        resize(SETTINGS_DIALOG_WIDTH, SETTINGS_DIALOG_HEIGHT)
         val options = controller.duplicateOptions()
         val layout = QVBoxLayout(this)
         val form = QFormLayout()
@@ -189,17 +210,27 @@ internal class DuplicateSettingsDialog(
         form.addRow(onSave)
         form.addRow(manual)
         tolerance.setDecimals(2)
-        tolerance.setRange(0.0, kalita.core.DuplicateSearch.MAX_AMOUNT_TOLERANCE.toDouble())
+        tolerance.setRange(
+            0.0,
+            kalita.core.DuplicateSearch.MAX_AMOUNT_TOLERANCE
+                .toDouble(),
+        )
         tolerance.setSingleStep(1.0)
         tolerance.setValue(options.amountTolerance.toDouble())
         form.addRow(Strings.DUPLICATES_TOLERANCE, tolerance)
-        days.setRange(0, 31)
+        days.setRange(0, MAX_DAYS_WINDOW)
         days.setValue(options.daysWindow)
         form.addRow(Strings.DUPLICATES_DAYS, days)
         layout.addLayout(form)
         layout.addStretch(1)
-        val buttons = QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Ok, QDialogButtonBox.StandardButton.Cancel))
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(Strings.CANCEL)
+        val buttons =
+            QDialogButtonBox(
+                QDialogButtonBox.StandardButtons(
+                    QDialogButtonBox.StandardButton.Ok,
+                    QDialogButtonBox.StandardButton.Cancel,
+                ),
+            )
+        buttons.button(QDialogButtonBox.StandardButton.Cancel)?.setText(Strings.CANCEL)
         buttons.accepted.connect(this::accept)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
@@ -222,13 +253,14 @@ internal class DuplicateScanDialog(
     private val status = QLabel()
     private val results = QVBoxLayout()
     private val resultsWidget = QWidget()
+
     /** One box per group of look-alike rows; «Оставить» hides a box and the count line follows. */
     private val boxes = ArrayList<QGroupBox>()
     private var truncated = false
 
     init {
         setWindowTitle(Strings.DUPLICATES_SCAN_MENU.removeSuffix("…"))
-        resize(860, 620)
+        resize(SCAN_DIALOG_WIDTH, SCAN_DIALOG_HEIGHT)
         // The last month by the calendar, not «this day of the previous one»: on the 29th–31st that
         // would name a day the previous month does not have.
         val initial = initialScanPeriod(LocalDate.now())
@@ -266,72 +298,105 @@ internal class DuplicateScanDialog(
             status.setText(Strings.DUPLICATES_PERIOD_REVERSED)
             return
         }
-        val scan = try {
-            controller.scanDuplicates(f, t)
-        } catch (e: Exception) {
-            status.setText(e.message ?: e.toString())
-            return
-        }
-        if (scan.clean) {
-            status.setText(if (scan.truncated) Strings.DUPLICATES_NONE + " " + Strings.DUPLICATES_TRUNCATED else Strings.DUPLICATES_NONE)
-            return
-        }
+        val scan = runScan(f, t) ?: return
         truncated = scan.truncated
-        val dataset = controller.currentDatabase() ?: return
-        for (group in scan.groups) {
-            val box = QGroupBox(
-                (group.rows.firstOrNull()?.date?.let(kalita.presentation.Formatter::date) ?: "—") +
-                    " — " + (group.rows.lastOrNull()?.date?.let(kalita.presentation.Formatter::date) ?: ""),
-            )
-            val layout = QVBoxLayout(box)
-            val suggested = group.suggested.toList().sorted()
-            for (row in group.rows) {
-                val label = QLabel(
-                    DuplicateTexts.row(dataset, kalita.core.DuplicateOperation(row, false, false)) +
-                        if (row.id in group.suggested) "  ← ${Strings.DUPLICATES_LESS_DETAIL}" else "",
-                )
-                label.setWordWrap(true)
-                layout.addWidget(label)
-            }
-            for (link in group.links) {
-                layout.addWidget(
-                    QLabel(
-                        "  " + link.right.joinToString(" + ", "#${link.left} = ") { "#$it" } +
-                            " · " + Strings.duplicateDiff(link.difference),
-                    ),
-                )
-            }
-            val buttons = QHBoxLayout()
-            if (suggested.isNotEmpty()) {
-                val delete = QPushButton(Strings.duplicatesDeleteSuggested(suggested))
-                delete.clicked.connect(QMetaObject.Slot1<Boolean> {
-                    if (QMessageBox.question(this, Strings.DUPLICATES_TITLE, Strings.duplicatesDeleteSuggested(suggested) + "?") == QMessageBox.StandardButton.Yes) {
-                        val result = controller.softDeleteOperations(suggested)
-                        if (result is kalita.storage.api.SubmitResult.Failed) QMessageBox.warning(this, Strings.DUPLICATES_TITLE, result.reason)
-                        doScan()
-                    }
-                })
-                buttons.addWidget(delete)
-            }
-            val keep = QPushButton(Strings.DUPLICATES_KEEP)
-            keep.clicked.connect(QMetaObject.Slot1<Boolean> { box.setVisible(false); updateStatus() })
-            buttons.addWidget(keep)
-            buttons.addStretch(1)
-            layout.addLayout(buttons)
-            results.addWidget(box)
-            boxes += box
+        val dataset = controller.currentDatabase()
+        if (!scan.clean && dataset != null) {
+            scan.groups.forEach { addGroupBox(dataset, it) }
+            results.addStretch(1)
         }
-        results.addStretch(1)
         updateStatus()
+    }
+
+    private fun runScan(
+        f: LocalDate,
+        t: LocalDate,
+    ): kalita.core.DuplicateScan? =
+        try {
+            controller.scanDuplicates(f, t)
+        } catch (e: IllegalArgumentException) {
+            status.setText(e.message ?: e.toString())
+            null
+        } catch (e: IllegalStateException) {
+            status.setText(e.message ?: e.toString())
+            null
+        }
+
+    private fun addGroupBox(
+        dataset: kalita.core.Dataset,
+        group: kalita.core.DuplicateGroup,
+    ) {
+        val firstDate =
+            group.rows
+                .firstOrNull()
+                ?.date
+                ?.let(kalita.presentation.Formatter::date) ?: "—"
+        val lastDate =
+            group.rows
+                .lastOrNull()
+                ?.date
+                ?.let(kalita.presentation.Formatter::date)
+                .orEmpty()
+        val box = QGroupBox("$firstDate — $lastDate")
+        val layout = QVBoxLayout(box)
+        for (row in group.rows) {
+            val suffix = if (row.id in group.suggested) "  ← ${Strings.DUPLICATES_LESS_DETAIL}" else ""
+            val label = QLabel(DuplicateTexts.row(dataset, kalita.core.DuplicateOperation(row, false, false)) + suffix)
+            label.setWordWrap(true)
+            layout.addWidget(label)
+        }
+        for (link in group.links) {
+            layout.addWidget(
+                QLabel(
+                    "  " + link.right.joinToString(" + ", "#${link.left} = ") { "#$it" } +
+                        " · " + DuplicateStrings.duplicateDiff(link.difference),
+                ),
+            )
+        }
+        val buttons = QHBoxLayout()
+        val suggested = group.suggested.toList().sorted()
+        if (suggested.isNotEmpty()) {
+            val delete = QPushButton(DuplicateStrings.duplicatesDeleteSuggested(suggested))
+            delete.clicked.connect(QMetaObject.Slot1<Boolean> { confirmDeleteSuggested(suggested) })
+            buttons.addWidget(delete)
+        }
+        val keep = QPushButton(Strings.DUPLICATES_KEEP)
+        keep.clicked.connect(
+            QMetaObject.Slot1<Boolean> {
+                box.setVisible(false)
+                updateStatus()
+            },
+        )
+        buttons.addWidget(keep)
+        buttons.addStretch(1)
+        layout.addLayout(buttons)
+        results.addWidget(box)
+        boxes += box
+    }
+
+    private fun confirmDeleteSuggested(suggested: List<Long>) {
+        if (QMessageBox.question(
+                this,
+                Strings.DUPLICATES_TITLE,
+                DuplicateStrings.duplicatesDeleteSuggested(suggested) + "?",
+            ) == QMessageBox.StandardButton.Yes
+        ) {
+            val result = controller.softDeleteOperations(suggested)
+            if (result is kalita.storage.api.SubmitResult.Failed) {
+                QMessageBox.warning(this, Strings.DUPLICATES_TITLE, result.reason)
+            }
+            doScan()
+        }
     }
 
     private fun updateStatus() {
         val left = boxes.count { !it.isHidden }
-        val text = when {
-            left > 0 -> Strings.duplicatesFound(left)
-            boxes.isEmpty() -> Strings.DUPLICATES_NONE
-            else -> Strings.DUPLICATES_ALL_REVIEWED
-        }
+        val text =
+            when {
+                left > 0 -> DuplicateStrings.duplicatesFound(left)
+                boxes.isEmpty() -> Strings.DUPLICATES_NONE
+                else -> Strings.DUPLICATES_ALL_REVIEWED
+            }
         status.setText(text + if (truncated) " " + Strings.DUPLICATES_TRUNCATED else "")
     }
 
@@ -343,3 +408,11 @@ internal class DuplicateScanDialog(
         }
     }
 }
+
+private const val CONFLICT_DIALOG_WIDTH = 780
+private const val CONFLICT_DIALOG_HEIGHT = 480
+private const val SETTINGS_DIALOG_WIDTH = 480
+private const val SETTINGS_DIALOG_HEIGHT = 240
+private const val MAX_DAYS_WINDOW = 31
+private const val SCAN_DIALOG_WIDTH = 860
+private const val SCAN_DIALOG_HEIGHT = 620

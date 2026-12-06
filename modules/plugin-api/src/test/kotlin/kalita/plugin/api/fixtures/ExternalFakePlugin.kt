@@ -15,10 +15,11 @@ import kalita.plugin.api.PluginVersion
  * an actual `URLClassLoader`, not just the in-process `ServiceLoader` call it wraps.
  */
 class ExternalFakePlugin : Plugin {
-    override val descriptor = PluginDescriptor(
-        id = "external-fake",
-        displayName = "External Fake",
-        version = PluginVersion(1, 0, 0),
-        requiredApiVersion = PluginVersion(1, 0, 0),
-    )
+    override val descriptor =
+        PluginDescriptor(
+            id = "external-fake",
+            displayName = "External Fake",
+            version = PluginVersion(1, 0, 0),
+            requiredApiVersion = PluginVersion(1, 0, 0),
+        )
 }

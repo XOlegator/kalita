@@ -18,7 +18,11 @@ import java.io.RandomAccessFile
 import java.time.Instant
 
 /** A change set as applied: [tempKeys] holds the real ids given to the rows it inserted. */
-data class HistoryEntry(val changeSet: ChangeSet, val appliedAt: Instant, val tempKeys: Map<TempKey, Long>)
+data class HistoryEntry(
+    val changeSet: ChangeSet,
+    val appliedAt: Instant,
+    val tempKeys: Map<TempKey, Long>,
+)
 
 /**
  * Append-only local history of applied change sets (FR-7, dev_plan.md §9.4): one JSON object per
@@ -27,7 +31,9 @@ data class HistoryEntry(val changeSet: ChangeSet, val appliedAt: Instant, val te
  * [read] loads the whole file; fine for years of manual entry, but the history viewer (stage 5)
  * should page through it rather than hold it all.
  */
-class ChangeHistory(private val file: File) {
+class ChangeHistory(
+    private val file: File,
+) {
     fun append(entries: List<HistoryEntry>) {
         if (entries.isEmpty()) return
         file.parentFile?.mkdirs()
@@ -50,7 +56,10 @@ class ChangeHistory(private val file: File) {
 
     private fun endsTorn(): Boolean {
         if (!file.isFile || file.length() == 0L) return false
-        return RandomAccessFile(file, "r").use { it.seek(it.length() - 1); it.read() != '\n'.code }
+        return RandomAccessFile(file, "r").use {
+            it.seek(it.length() - 1)
+            it.read() != '\n'.code
+        }
     }
 
     /** Throws if [changeSet] holds a value the history can't store — call before committing it. */
@@ -58,15 +67,29 @@ class ChangeHistory(private val file: File) {
         ChangeSetJson.encode(changeSet)
     }
 
-    private fun encode(e: HistoryEntry) = buildJsonObject {
-        put("appliedAt", kotlinx.serialization.json.JsonPrimitive(e.appliedAt.toString()))
-        put("changeSet", ChangeSetJson.encode(e.changeSet))
-        put("tempKeys", JsonObject(e.tempKeys.entries.associate { (k, v) -> k.value to kotlinx.serialization.json.JsonPrimitive(v) }))
-    }
+    private fun encode(e: HistoryEntry) =
+        buildJsonObject {
+            put("appliedAt", kotlinx.serialization.json.JsonPrimitive(e.appliedAt.toString()))
+            put("changeSet", ChangeSetJson.encode(e.changeSet))
+            put(
+                "tempKeys",
+                JsonObject(
+                    e.tempKeys.entries.associate { (k, v) ->
+                        k.value to
+                            kotlinx.serialization.json.JsonPrimitive(v)
+                    },
+                ),
+            )
+        }
 
-    private fun decode(o: JsonObject) = HistoryEntry(
-        changeSet = ChangeSetJson.decode(o.getValue("changeSet").jsonObject),
-        appliedAt = Instant.parse(o.getValue("appliedAt").jsonPrimitive.content),
-        tempKeys = o.getValue("tempKeys").jsonObject.entries.associate { (k, v) -> TempKey(k) to v.jsonPrimitive.long },
-    )
+    private fun decode(o: JsonObject) =
+        HistoryEntry(
+            changeSet = ChangeSetJson.decode(o.getValue("changeSet").jsonObject),
+            appliedAt = Instant.parse(o.getValue("appliedAt").jsonPrimitive.content),
+            tempKeys =
+                o
+                    .getValue("tempKeys")
+                    .jsonObject.entries
+                    .associate { (k, v) -> TempKey(k) to v.jsonPrimitive.long },
+        )
 }

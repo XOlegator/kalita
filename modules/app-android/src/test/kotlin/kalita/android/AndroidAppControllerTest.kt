@@ -20,7 +20,9 @@ import java.nio.file.Path
 // ART, which is what the instrumented XCashScenarioInstrumentedTest exists to prove instead.
 class AndroidAppControllerTest {
     @Test
-    fun `importAndOpen opens a picked database and feeds the journal presenter`(@TempDir tempDir: Path) {
+    fun `importAndOpen opens a picked database and feeds the journal presenter`(
+        @TempDir tempDir: Path,
+    ) {
         val fixture = createDemoFixture(tempDir.resolve("picked.mdb").toFile(), operationCount = 12)
         val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
 
@@ -36,7 +38,9 @@ class AndroidAppControllerTest {
     }
 
     @Test
-    fun `a broken database surfaces as an error state, not a crash`(@TempDir tempDir: Path) {
+    fun `a broken database surfaces as an error state, not a crash`(
+        @TempDir tempDir: Path,
+    ) {
         val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
 
         "not an mdb file".byteInputStream().use { controller.importAndOpen(it) }
@@ -45,7 +49,9 @@ class AndroidAppControllerTest {
     }
 
     @Test
-    fun `closeDatabase returns to NoDatabase`(@TempDir tempDir: Path) {
+    fun `closeDatabase returns to NoDatabase`(
+        @TempDir tempDir: Path,
+    ) {
         val fixture = createDemoFixture(tempDir.resolve("picked.mdb").toFile(), operationCount = 1)
         val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
         fixture.inputStream().use { controller.importAndOpen(it) }
@@ -56,7 +62,9 @@ class AndroidAppControllerTest {
     }
 
     @Test
-    fun `openIfExists does nothing on a fresh install`(@TempDir tempDir: Path) {
+    fun `openIfExists does nothing on a fresh install`(
+        @TempDir tempDir: Path,
+    ) {
         val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
 
         runBlocking { controller.openIfExists() }
@@ -65,7 +73,9 @@ class AndroidAppControllerTest {
     }
 
     @Test
-    fun `a database left over from a previous launch reopens by itself`(@TempDir tempDir: Path) {
+    fun `a database left over from a previous launch reopens by itself`(
+        @TempDir tempDir: Path,
+    ) {
         val privateDir = tempDir.resolve("private").toFile().apply { mkdirs() }
         // Simulates FR-A1's "the last database opens at launch": no picker involved here, the
         // file is simply already sitting in app storage from a previous process, same as it
@@ -82,7 +92,9 @@ class AndroidAppControllerTest {
     }
 
     @Test
-    fun `exportTo copies the current database out byte for byte`(@TempDir tempDir: Path) {
+    fun `exportTo copies the current database out byte for byte`(
+        @TempDir tempDir: Path,
+    ) {
         val fixture = createDemoFixture(tempDir.resolve("picked.mdb").toFile(), operationCount = 2)
         val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
         fixture.inputStream().use { controller.importAndOpen(it) }

@@ -17,8 +17,11 @@ import java.nio.channels.FileLock
  * `.ldb` lock file — makes no sense here (X-Cash never opens this cache), and reusing it would
  * pull `sync` into depending on `storage-local`, which §9.3 reserves for local-mode-only code.
  */
-class CacheLock private constructor(private val raf: RandomAccessFile, private val channel: FileChannel, private val lock: FileLock) :
-    AutoCloseable {
+class CacheLock private constructor(
+    private val raf: RandomAccessFile,
+    private val channel: FileChannel,
+    private val lock: FileLock,
+) : AutoCloseable {
     override fun close() {
         lock.release()
         channel.close()
@@ -31,19 +34,16 @@ class CacheLock private constructor(private val raf: RandomAccessFile, private v
             dataDirectory.mkdirs()
             val raf = RandomAccessFile(File(dataDirectory, "cache.lock"), "rw")
             val channel = raf.channel
-            val lock = try {
-                channel.tryLock()
-            } catch (e: Exception) {
-                channel.close()
-                raf.close()
-                throw e
+            var lock: FileLock? = null
+            return try {
+                lock = channel.tryLock()
+                lock?.let { CacheLock(raf, channel, it) }
+            } finally {
+                if (lock == null) {
+                    runCatching { channel.close() }
+                    runCatching { raf.close() }
+                }
             }
-            if (lock == null) {
-                channel.close()
-                raf.close()
-                return null
-            }
-            return CacheLock(raf, channel, lock)
         }
     }
 }

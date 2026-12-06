@@ -11,11 +11,14 @@ package kalita.core
  * The file declares no foreign keys, so the tree is taken as found: an item whose parent does not
  * exist is treated as a root, and a parent cycle is cut where it closes instead of looping.
  */
-class BudgetTree(items: List<BudgetItem>) {
+class BudgetTree(
+    items: List<BudgetItem>,
+) {
     private val byId = items.associateBy { it.id }
-    private val children: Map<Long?, List<BudgetItem>> = items
-        .groupBy { item -> item.parentId?.takeIf { it in byId && it != item.id } }
-        .mapValues { (_, list) -> list.sortedWith(siblingOrder) }
+    private val children: Map<Long?, List<BudgetItem>> =
+        items
+            .groupBy { item -> item.parentId?.takeIf { it in byId && it != item.id } }
+            .mapValues { (_, list) -> list.sortedWith(siblingOrder) }
 
     /** Top-level items in display order. */
     val roots: List<BudgetItem> get() = children[null].orEmpty()
@@ -51,6 +54,7 @@ class BudgetTree(items: List<BudgetItem>) {
     fun preorder(): List<BudgetItem> {
         val result = ArrayList<BudgetItem>(byId.size)
         val seen = HashSet<Long>()
+
         fun visit(item: BudgetItem) {
             if (!seen.add(item.id)) return
             result += item

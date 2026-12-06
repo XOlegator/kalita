@@ -34,5 +34,8 @@ interface Plugin {
      * Called once after the version check passes and the user's settings for this plugin (per
      * [PluginDescriptor.settings]) are available, before any extension-point method is invoked.
      */
-    fun initialize(host: PluginHost, settings: Map<String, Any?>) {}
+    fun initialize(
+        host: PluginHost,
+        settings: Map<String, Any?>,
+    ) {}
 }

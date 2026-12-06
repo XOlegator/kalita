@@ -18,14 +18,16 @@ val jackcessLibrary = libs.findLibrary(if (jackcessLine == "upstream") "jackcess
 
 // Resolved separately from the normal dependency graph so we can patch it before it reaches the
 // device — see PatchJackcessForAndroidTask (build-logic) and dev_plan.md's stage 0.4 finding.
-val jackcessForPatch: Configuration = configurations.create("jackcessForPatch") {
-    isCanBeConsumed = false
-}
+val jackcessForPatch: Configuration =
+    configurations.create("jackcessForPatch") {
+        isCanBeConsumed = false
+    }
 
-val patchJackcessForAndroid = tasks.register<PatchJackcessForAndroidTask>("patchJackcessForAndroid") {
-    inputJar.fileProvider(project.provider { jackcessForPatch.singleFile })
-    outputJar.set(layout.buildDirectory.file("jackcess-android-patched/jackcess-android-patched.jar"))
-}
+val patchJackcessForAndroid =
+    tasks.register<PatchJackcessForAndroidTask>("patchJackcessForAndroid") {
+        inputJar.fileProvider(project.provider { jackcessForPatch.singleFile })
+        outputJar.set(layout.buildDirectory.file("jackcess-android-patched/jackcess-android-patched.jar"))
+    }
 
 // AGP creates Android variant configurations lazily, after this script evaluates, under
 // per-build-type names like "debugRuntimeClasspath"/"debugAndroidTestRuntimeClasspath" — not
@@ -69,6 +71,7 @@ dependencies {
     // The boot splash's gold-rings animated icon (Theme.Kalita.Starting, themes.xml) — needs no
     // AppCompat/Material Components, same as every other androidx import here.
     implementation(libs.findLibrary("androidx-core-splashscreen").get())
+    implementation(libs.findLibrary("androidx-exifinterface").get())
 
     // Plain JVM (AndroidAppControllerTest, not an instrumented test) — createDemoFixture, same as
     // storage-mdb's own unit tests, unpatched Jackcess runs fine on a desktop JVM.

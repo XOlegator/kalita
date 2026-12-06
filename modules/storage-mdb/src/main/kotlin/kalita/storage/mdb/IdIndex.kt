@@ -9,13 +9,17 @@ package kalita.storage.mdb
  * `createPrimaryKeyCursor` / `findRowByPrimaryKey` fail with "No primary key index found".
  */
 internal fun idIndex(table: JetTable): JetIndex =
-    table.indexes.firstOrNull { it.isPrimaryKey }
-        ?: table.indexes.firstOrNull { idx -> idx.isUnique && idx.columns.singleOrNull()?.name == "id" }
-        ?: throw IllegalStateException("No index on id found (table ${table.name})")
+    checkNotNull(
+        table.indexes.firstOrNull { it.isPrimaryKey }
+            ?: table.indexes.firstOrNull { idx -> idx.isUnique && idx.columns.singleOrNull()?.name == "id" },
+    ) { "No index on id found (table ${table.name})" }
 
 internal fun idCursor(table: JetTable): IndexCursor = Jackcess.cursor(idIndex(table))
 
-internal fun findRowById(table: JetTable, id: Any): JetRow? {
+internal fun findRowById(
+    table: JetTable,
+    id: Any,
+): JetRow? {
     val cursor = idCursor(table)
     return if (cursor.findFirstRow(mapOf("id" to id))) cursor.currentRow else null
 }

@@ -28,17 +28,20 @@ import java.nio.file.StandardCopyOption
  * Whole-file rewrite through a temp file + atomic move, same as every other small JSON store in
  * this project — a crash mid-write leaves the previous file, never a truncated one.
  */
-class PluginSettingsStore(private val file: File) {
+class PluginSettingsStore(
+    private val file: File,
+) {
     private var cache: JsonObject? = null
 
     private fun root(): JsonObject {
         cache?.let { return it }
-        val loaded = if (file.isFile) {
-            val text = file.readText()
-            if (text.isBlank()) JsonObject(emptyMap()) else Json.parseToJsonElement(text).jsonObject
-        } else {
-            JsonObject(emptyMap())
-        }
+        val loaded =
+            if (file.isFile) {
+                val text = file.readText()
+                if (text.isBlank()) JsonObject(emptyMap()) else Json.parseToJsonElement(text).jsonObject
+            } else {
+                JsonObject(emptyMap())
+            }
         cache = loaded
         return loaded
     }
@@ -48,7 +51,10 @@ class PluginSettingsStore(private val file: File) {
     /** Plugins start enabled: a freshly installed one shows up working, and the user switches it off, not on. */
     fun isEnabled(pluginId: String): Boolean = entry(pluginId)["enabled"]?.jsonPrimitive?.booleanOrNull ?: true
 
-    fun setEnabled(pluginId: String, enabled: Boolean) {
+    fun setEnabled(
+        pluginId: String,
+        enabled: Boolean,
+    ) {
         write(pluginId, enabled = enabled, values = values(pluginId))
     }
 
@@ -56,21 +62,29 @@ class PluginSettingsStore(private val file: File) {
     fun values(pluginId: String): Map<String, Any?> =
         entry(pluginId)["values"]?.jsonObject?.mapValues { (_, v) -> fromJson(v) }.orEmpty()
 
-    fun saveValues(pluginId: String, values: Map<String, Any?>) {
+    fun saveValues(
+        pluginId: String,
+        values: Map<String, Any?>,
+    ) {
         write(pluginId, enabled = isEnabled(pluginId), values = values)
     }
 
-    private fun write(pluginId: String, enabled: Boolean, values: Map<String, Any?>) {
-        val updated = buildJsonObject {
-            for ((id, e) in root()) if (id != pluginId) put(id, e)
-            put(
-                pluginId,
-                buildJsonObject {
-                    put("enabled", enabled)
-                    put("values", JsonObject(values.filterValues { it != null }.mapValues { (_, v) -> toJson(v) }))
-                },
-            )
-        }
+    private fun write(
+        pluginId: String,
+        enabled: Boolean,
+        values: Map<String, Any?>,
+    ) {
+        val updated =
+            buildJsonObject {
+                for ((id, e) in root()) if (id != pluginId) put(id, e)
+                put(
+                    pluginId,
+                    buildJsonObject {
+                        put("enabled", enabled)
+                        put("values", JsonObject(values.filterValues { it != null }.mapValues { (_, v) -> toJson(v) }))
+                    },
+                )
+            }
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(updated.toString())
@@ -78,17 +92,21 @@ class PluginSettingsStore(private val file: File) {
         cache = updated
     }
 
-    private fun toJson(value: Any?): JsonElement = when (value) {
-        null -> JsonNull
-        is Boolean -> JsonPrimitive(value)
-        is Number -> JsonPrimitive(value)
-        else -> JsonPrimitive(value.toString())
-    }
+    private fun toJson(value: Any?): JsonElement =
+        when (value) {
+            null -> JsonNull
+            is Boolean -> JsonPrimitive(value)
+            is Number -> JsonPrimitive(value)
+            else -> JsonPrimitive(value.toString())
+        }
 
     private fun fromJson(e: JsonElement): Any? {
-        val p = e as? JsonPrimitive ?: return e.toString()
-        if (p is JsonNull) return null
-        if (p.isString) return p.content
-        return p.booleanOrNull ?: p.doubleOrNull ?: p.contentOrNull
+        val p = e as? JsonPrimitive
+        return when {
+            p == null -> e.toString()
+            p is JsonNull -> null
+            p.isString -> p.content
+            else -> p.booleanOrNull ?: p.doubleOrNull ?: p.contentOrNull
+        }
     }
 }

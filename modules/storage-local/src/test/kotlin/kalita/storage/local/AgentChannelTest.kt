@@ -30,21 +30,39 @@ class AgentChannelTest {
     private fun cs(vararg ops: Op) = ChangeSet(UUID.randomUUID(), "test", null, Instant.EPOCH, "t", ops.toList())
 
     @Test
-    fun `no running server, trySubmit comes back null`(@TempDir dir: Path) {
+    fun `no running server, trySubmit comes back null`(
+        @TempDir dir: Path,
+    ) {
         val db = createXCashSchemaFixture(dir.resolve("Data.mdb").toFile())
-        AgentChannelClient.trySubmit(db, cs(Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Cash", "del" to false)))) shouldBe null
+        AgentChannelClient.trySubmit(
+            db,
+            cs(
+                Op.Insert(
+                    Table.Accounts,
+                    TempKey("a"),
+                    mapOf(
+                        "Name" to "Cash",
+                        "del" to false,
+                    ),
+                ),
+            ),
+        ) shouldBe
+            null
     }
 
     @Test
-    fun `a change set submitted through the client reaches the server's handler and the real database`(@TempDir dir: Path) {
+    fun `a change set submitted through the client reaches the server's handler and the real database`(
+        @TempDir dir: Path,
+    ) {
         val db = createXCashSchemaFixture(dir.resolve("Data.mdb").toFile())
         LocalStorageProvider.open(DbLocation.Local(db, dir.resolve("data").toFile())).use { session ->
             val server = AgentChannelServer.start(db) { changeSet -> session.submit(changeSet) }
             checkNotNull(server).use {
-                val result = AgentChannelClient.trySubmit(
-                    db,
-                    cs(Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Cash", "del" to false))),
-                )
+                val result =
+                    AgentChannelClient.trySubmit(
+                        db,
+                        cs(Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Cash", "del" to false))),
+                    )
                 val applied = result.shouldBeInstanceOf<SubmitResult.Applied>()
                 val id = applied.tempKeys.getValue(TempKey("a"))
                 session.snapshot.row(Table.Accounts, id)!!["Name"] shouldBe "Cash"
@@ -53,21 +71,26 @@ class AgentChannelTest {
     }
 
     @Test
-    fun `a conflict from the handler round-trips back through the client unchanged`(@TempDir dir: Path) {
+    fun `a conflict from the handler round-trips back through the client unchanged`(
+        @TempDir dir: Path,
+    ) {
         val db = createXCashSchemaFixture(dir.resolve("Data.mdb").toFile())
         LocalStorageProvider.open(DbLocation.Local(db, dir.resolve("data").toFile())).use { session ->
             AgentChannelServer.start(db) { changeSet -> session.submit(changeSet) }!!.use {
-                val result = AgentChannelClient.trySubmit(
-                    db,
-                    cs(Op.Update(Table.Accounts, RowRef.Existing(42), mapOf("Name" to FieldChange("x", "y")))),
-                )
+                val result =
+                    AgentChannelClient.trySubmit(
+                        db,
+                        cs(Op.Update(Table.Accounts, RowRef.Existing(42), mapOf("Name" to FieldChange("x", "y")))),
+                    )
                 result.shouldBeInstanceOf<SubmitResult.Conflicts>()
             }
         }
     }
 
     @Test
-    fun `closing the server removes the socket file, trySubmit falls back to null again`(@TempDir dir: Path) {
+    fun `closing the server removes the socket file, trySubmit falls back to null again`(
+        @TempDir dir: Path,
+    ) {
         val db = createXCashSchemaFixture(dir.resolve("Data.mdb").toFile())
         val server = AgentChannelServer.start(db) { SubmitResult.Failed("unused") }
         checkNotNull(server)
@@ -78,7 +101,9 @@ class AgentChannelTest {
     }
 
     @Test
-    fun `starting a second server for the same database file replaces the stale socket, not an error`(@TempDir dir: Path) {
+    fun `starting a second server for the same database file replaces the stale socket, not an error`(
+        @TempDir dir: Path,
+    ) {
         val db = createXCashSchemaFixture(dir.resolve("Data.mdb").toFile())
         val first = AgentChannelServer.start(db) { SubmitResult.Failed("first") }
         checkNotNull(first)

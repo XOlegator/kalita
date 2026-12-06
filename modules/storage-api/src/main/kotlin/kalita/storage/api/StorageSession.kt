@@ -13,10 +13,15 @@ typealias Row = Map<String, Any?>
  * database is small enough to be loaded whole). Soft-deleted rows (`del = true`) are included —
  * hiding them is a domain rule, not a storage one.
  */
-class DbSnapshot(private val tables: Map<Table, List<Row>>) {
+class DbSnapshot(
+    private val tables: Map<Table, List<Row>>,
+) {
     fun rows(table: Table): List<Row> = tables[table].orEmpty()
 
-    fun row(table: Table, id: Long): Row? = byId(table)[id]
+    fun row(
+        table: Table,
+        id: Long,
+    ): Row? = byId(table)[id]
 
     private val index = HashMap<Table, Map<Long, Row>>()
 
@@ -33,8 +38,12 @@ class DbSnapshot(private val tables: Map<Table, List<Row>>) {
      */
     val auditUserId: Int? by lazy {
         listOf(Table.Operations, Table.BudgetItems, Table.Accounts).firstNotNullOfOrNull { table ->
-            rows(table).mapNotNull { (it["Editor"] ?: it["Creator"]) as? Number }
-                .groupingBy { it.toInt() }.eachCount().maxByOrNull { it.value }?.key
+            rows(table)
+                .mapNotNull { (it["Editor"] ?: it["Creator"]) as? Number }
+                .groupingBy { it.toInt() }
+                .eachCount()
+                .maxByOrNull { it.value }
+                ?.key
         }
     }
 
@@ -45,7 +54,10 @@ class DbSnapshot(private val tables: Map<Table, List<Row>>) {
 
 sealed interface DbLocation {
     /** [dataDirectory] is the device-local folder for backups and history (§9.4). */
-    data class Local(val file: File, val dataDirectory: File) : DbLocation
+    data class Local(
+        val file: File,
+        val dataDirectory: File,
+    ) : DbLocation
 
     /**
      * A `Data.mdb` kept on a Nextcloud server (dev_plan.md §10): [server] is the base URL
@@ -69,30 +81,45 @@ sealed interface SyncStatus {
     data object Local : SyncStatus
 
     /** Writing is refused, e.g. because the original X-Cash or another Kalita has the file open (FR-4). */
-    data class ReadOnly(val reason: String) : SyncStatus
+    data class ReadOnly(
+        val reason: String,
+    ) : SyncStatus
 
     /** Nextcloud: the local copy matches the server as of the last successful round trip. */
     data object Synced : SyncStatus
 
     /** Nextcloud: [queued] change sets applied locally but not yet confirmed on the server. */
-    data class Pending(val queued: Int) : SyncStatus
+    data class Pending(
+        val queued: Int,
+    ) : SyncStatus
 
     /** Nextcloud: the last attempt to reach the server failed; the local copy is still usable. */
-    data class Offline(val reason: String) : SyncStatus
+    data class Offline(
+        val reason: String,
+    ) : SyncStatus
 
     /** Nextcloud: rebasing the queue onto the server's latest version hit a real conflict (§10.5). */
-    data class Conflicted(val conflicts: List<Conflict>) : SyncStatus
+    data class Conflicted(
+        val conflicts: List<Conflict>,
+    ) : SyncStatus
 }
 
 sealed interface SubmitResult {
     /** Applied; [tempKeys] maps the inserted rows to their real ids. */
-    data class Applied(val tempKeys: Map<TempKey, Long>) : SubmitResult
+    data class Applied(
+        val tempKeys: Map<TempKey, Long>,
+    ) : SubmitResult
 
     /** Nothing was written; the change set stays valid only once the conflicts are resolved. */
-    data class Conflicts(val conflicts: List<Conflict>) : SubmitResult
+    data class Conflicts(
+        val conflicts: List<Conflict>,
+    ) : SubmitResult
 
     /** Nothing was written (read-only mode, I/O error, failed verification, unknown schema). */
-    data class Failed(val reason: String, val cause: Throwable? = null) : SubmitResult
+    data class Failed(
+        val reason: String,
+        val cause: Throwable? = null,
+    ) : SubmitResult
 }
 
 interface StorageProvider {
@@ -107,6 +134,9 @@ interface StorageSession : AutoCloseable {
     /** Applies one user action atomically; on [SubmitResult.Applied] [snapshot] already reflects it. */
     fun submit(change: ChangeSet): SubmitResult
 
-    /** Re-reads the database (e.g. after an external change, FR-8). Returns true if the content differs from [snapshot]. */
+    /**
+     * Re-reads the database (e.g. after an external change, FR-8).
+     * Returns true if the content differs from [snapshot].
+     */
     fun refresh(): Boolean
 }

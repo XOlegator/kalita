@@ -22,12 +22,21 @@ enum class ResolveKind { Account, BudgetItem, Currency, Counterparty, OperationT
  * covers), then nothing. Full fuzzy/typo-tolerant matching (e.g. Levenshtein) is not implemented —
  * exact+substring is an honest, useful MVP for this slice, not the final word on "нечёткий поиск".
  */
-class ResolveTool(private val dataset: Dataset) {
-    fun execute(query: String, kinds: Set<ResolveKind>, limit: Int = 10): JsonObject {
-        val candidates = kinds.flatMap(::namesOf)
-            .mapNotNull { (kind, id, name) -> name?.let { score(query, it) }?.let { Candidate(kind, id, name, it) } }
-            .sortedByDescending { it.confidence }
-            .take(limit.coerceIn(1, MAX_LIMIT))
+class ResolveTool(
+    private val dataset: Dataset,
+) {
+    fun execute(
+        query: String,
+        kinds: Set<ResolveKind>,
+        limit: Int = 10,
+    ): JsonObject {
+        val candidates =
+            kinds
+                .flatMap(::namesOf)
+                .mapNotNull { (kind, id, name) ->
+                    name?.let { score(query, it) }?.let { Candidate(kind, id, name, it) }
+                }.sortedByDescending { it.confidence }
+                .take(limit.coerceIn(1, MAX_LIMIT))
         return buildJsonObject {
             put("query", query)
             put(
@@ -46,25 +55,51 @@ class ResolveTool(private val dataset: Dataset) {
         }
     }
 
-    private data class Candidate(val kind: ResolveKind, val id: Long, val name: String, val confidence: Double)
+    private data class Candidate(
+        val kind: ResolveKind,
+        val id: Long,
+        val name: String,
+        val confidence: Double,
+    )
 
-    private fun namesOf(kind: ResolveKind): List<Triple<ResolveKind, Long, String?>> = when (kind) {
-        ResolveKind.Account -> dataset.accounts.filter { !it.deleted }.map { Triple(kind, it.id, it.name) }
-        ResolveKind.BudgetItem -> dataset.budgetItems.filter { !it.deleted }.map { Triple(kind, it.id, it.name) }
-        ResolveKind.Currency -> dataset.currencies.filter { !it.deleted }.map { Triple(kind, it.id, it.name) }
-        ResolveKind.Counterparty -> dataset.counterparties.filter { !it.deleted }.map { Triple(kind, it.id, it.name) }
-        ResolveKind.OperationType -> dataset.operationTypes.filter { !it.deleted }.map { Triple(kind, it.id, it.name) }
-    }
+    private fun namesOf(kind: ResolveKind): List<Triple<ResolveKind, Long, String?>> =
+        when (kind) {
+            ResolveKind.Account -> dataset.accounts.filter { !it.deleted }.map { Triple(kind, it.id, it.name) }
+            ResolveKind.BudgetItem -> dataset.budgetItems.filter { !it.deleted }.map { Triple(kind, it.id, it.name) }
+            ResolveKind.Currency -> dataset.currencies.filter { !it.deleted }.map { Triple(kind, it.id, it.name) }
+            ResolveKind.Counterparty ->
+                dataset.counterparties.filter { !it.deleted }.map {
+                    Triple(
+                        kind,
+                        it.id,
+                        it.name,
+                    )
+                }
+            ResolveKind.OperationType ->
+                dataset.operationTypes.filter { !it.deleted }.map {
+                    Triple(
+                        kind,
+                        it.id,
+                        it.name,
+                    )
+                }
+        }
 
     /** `null` for no match; 1.0 exact; otherwise `query.length / name.length`, capped below 1.0. */
-    private fun score(query: String, name: String): Double? {
-        if (query.isBlank()) return null
-        if (name.equals(query, ignoreCase = true)) return 1.0
-        if (!name.contains(query, ignoreCase = true)) return null
-        return (query.length.toDouble() / name.length).coerceIn(0.05, 0.9)
-    }
+    private fun score(
+        query: String,
+        name: String,
+    ): Double? =
+        when {
+            query.isBlank() -> null
+            name.equals(query, ignoreCase = true) -> 1.0
+            !name.contains(query, ignoreCase = true) -> null
+            else -> (query.length.toDouble() / name.length).coerceIn(MIN_SUBSTRING_SCORE, MAX_SUBSTRING_SCORE)
+        }
 
     private companion object {
         const val MAX_LIMIT = 10
+        const val MIN_SUBSTRING_SCORE = 0.05
+        const val MAX_SUBSTRING_SCORE = 0.9
     }
 }

@@ -15,32 +15,52 @@ import java.nio.file.Path
 
 class ResolveToolTest {
     @Test
-    fun `exact match ranks first with confidence 1_0`(@TempDir dir: Path) {
+    fun `exact match ranks first with confidence 1_0`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
             val result = ResolveTool(session.dataset).execute("Карта", setOf(ResolveKind.Account))
             val candidates = result.getValue("candidates").jsonArray
-            candidates[0].jsonObject.getValue("id").jsonPrimitive.content shouldBe ids.accountCard.toString()
-            candidates[0].jsonObject.getValue("confidence").jsonPrimitive.double shouldBe 1.0
+            candidates[0]
+                .jsonObject
+                .getValue("id")
+                .jsonPrimitive.content shouldBe ids.accountCard.toString()
+            candidates[0]
+                .jsonObject
+                .getValue("confidence")
+                .jsonPrimitive.double shouldBe 1.0
         }
     }
 
     @Test
-    fun `substring match ranks below exact and below 1_0`(@TempDir dir: Path) {
+    fun `substring match ranks below exact and below 1_0`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         buildDemoFixture(file)
         AgentSession.open(file).use { session ->
             val result = ResolveTool(session.dataset).execute("Каф", setOf(ResolveKind.BudgetItem))
             val candidates = result.getValue("candidates").jsonArray
             candidates.size shouldBe 1
-            candidates[0].jsonObject.getValue("name").jsonPrimitive.content shouldBe "Кафе"
-            (candidates[0].jsonObject.getValue("confidence").jsonPrimitive.double < 1.0) shouldBe true
+            candidates[0]
+                .jsonObject
+                .getValue("name")
+                .jsonPrimitive.content shouldBe "Кафе"
+            (
+                candidates[0]
+                    .jsonObject
+                    .getValue("confidence")
+                    .jsonPrimitive.double < 1.0
+            ) shouldBe true
         }
     }
 
     @Test
-    fun `no match returns an empty candidate list`(@TempDir dir: Path) {
+    fun `no match returns an empty candidate list`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         buildDemoFixture(file)
         AgentSession.open(file).use { session ->
@@ -50,14 +70,22 @@ class ResolveToolTest {
     }
 
     @Test
-    fun `searches across several kinds at once`(@TempDir dir: Path) {
+    fun `searches across several kinds at once`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         buildDemoFixture(file)
         AgentSession.open(file).use { session ->
-            val result = ResolveTool(session.dataset).execute("Иван", setOf(ResolveKind.Counterparty, ResolveKind.Account))
+            val result =
+                ResolveTool(
+                    session.dataset,
+                ).execute("Иван", setOf(ResolveKind.Counterparty, ResolveKind.Account))
             val candidates = result.getValue("candidates").jsonArray
             candidates.size shouldBe 1
-            candidates[0].jsonObject.getValue("kind").jsonPrimitive.content shouldBe "Counterparty"
+            candidates[0]
+                .jsonObject
+                .getValue("kind")
+                .jsonPrimitive.content shouldBe "Counterparty"
         }
     }
 }

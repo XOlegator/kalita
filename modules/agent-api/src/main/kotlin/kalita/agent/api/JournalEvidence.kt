@@ -5,8 +5,15 @@ package kalita.agent.api
 
 import kalita.core.Dataset
 
-/** The journal's answer for a product word: the item its rows favour, that item's share of the votes, and how many rows. */
-internal data class JournalAnswer(val itemId: Long, val share: Double, val rows: Int)
+/**
+ * The journal's answer for a product word: the item its rows favour, that item's share of the votes,
+ * and how many rows.
+ */
+internal data class JournalAnswer(
+    val itemId: Long,
+    val share: Double,
+    val rows: Int,
+)
 
 /**
  * What the journal itself says about a product word, built once per request from the live expense
@@ -17,10 +24,18 @@ internal data class JournalAnswer(val itemId: Long, val share: Double, val rows:
  * outweighs the person's visible habit — and a word the journal has nothing to say about is left
  * to the dictionaries.
  */
-internal class JournalEvidence(dataset: Dataset) {
-    private class Line(val tokens: List<String>, val itemId: Long)
+internal class JournalEvidence(
+    dataset: Dataset,
+) {
+    private class Line(
+        val tokens: List<String>,
+        val itemId: Long,
+    )
 
-    private class Hit(val line: Int, val position: Int)
+    private class Hit(
+        val line: Int,
+        val position: Int,
+    )
 
     private val lines = ArrayList<Line>()
 
@@ -28,17 +43,32 @@ internal class JournalEvidence(dataset: Dataset) {
     private val byWord = HashMap<String, ArrayList<Hit>>()
 
     init {
-        val active = dataset.budgetItems.filter { activeExpenseItem(dataset, it.id) }.map { it.id }.toHashSet()
+        val active =
+            dataset.budgetItems
+                .filter { activeExpenseItem(dataset, it.id) }
+                .map { it.id }
+                .toHashSet()
         for (op in dataset.operations) {
-            if (op.deleted) continue
-            val item = op.budgetItemId ?: continue
-            if (item !in active || op.comment.isNullOrBlank()) continue
-            for (text in commentLines(op.comment!!)) {
-                val tokens = SerbianReceiptDictionary.tokens(text)
-                if (tokens.isEmpty()) continue
-                val index = lines.size
-                lines += Line(tokens, item)
-                tokens.forEachIndexed { position, word -> byWord.getOrPut(word) { ArrayList() }.add(Hit(index, position)) }
+            val item = op.budgetItemId
+            val comment = op.comment?.takeIf { it.isNotBlank() }
+            val eligible = !op.deleted && item != null && item in active
+            if (eligible && comment != null) {
+                indexComment(comment, item)
+            }
+        }
+    }
+
+    private fun indexComment(
+        comment: String,
+        item: Long,
+    ) {
+        for (text in commentLines(comment)) {
+            val tokens = SerbianReceiptDictionary.tokens(text)
+            if (tokens.isEmpty()) continue
+            val index = lines.size
+            lines += Line(tokens, item)
+            tokens.forEachIndexed { position, word ->
+                byWord.getOrPut(word) { ArrayList() }.add(Hit(index, position))
             }
         }
     }
@@ -72,7 +102,13 @@ internal class JournalEvidence(dataset: Dataset) {
         val total = weight.values.sum()
         val best = weight.maxBy { it.value }
         val share = best.value / total
-        return if (total >= STRONG_WEIGHT && share >= STRONG_SHARE) JournalAnswer(best.key, share, rows.getValue(best.key)) else null
+        return if (total >= STRONG_WEIGHT &&
+            share >= STRONG_SHARE
+        ) {
+            JournalAnswer(best.key, share, rows.getValue(best.key))
+        } else {
+            null
+        }
     }
 
     /**
@@ -80,7 +116,11 @@ internal class JournalEvidence(dataset: Dataset) {
      * in brackets («Burek meso (бурек с мясом)») — it is the same line said twice.
      */
     private fun commentLines(comment: String): List<String> =
-        gloss.replace(comment.substringAfter(':', comment), " ").split(';').map { it.trim() }.filter { it.isNotEmpty() }
+        gloss
+            .replace(comment.substringAfter(':', comment), " ")
+            .split(';')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
 
     private companion object {
         val gloss = Regex("\\([^)]*\\)")

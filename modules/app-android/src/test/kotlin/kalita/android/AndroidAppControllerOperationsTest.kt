@@ -23,13 +23,16 @@ import java.time.LocalDate
 // FR-A3's write path (plain JVM, same reasoning as AndroidAppControllerTest: no android.* here).
 class AndroidAppControllerOperationsTest {
     @Test
-    fun `addOperation inserts a row and refreshes the dataset and journal`(@TempDir tempDir: Path) {
+    fun `addOperation inserts a row and refreshes the dataset and journal`(
+        @TempDir tempDir: Path,
+    ) {
         val fixture = createDemoFixture(tempDir.resolve("picked.mdb").toFile(), operationCount = 1)
         val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
         fixture.inputStream().use { controller.importAndOpen(it) }
         val before = (controller.state.value as AndroidAppState.Ready).dataset.operations.count { !it.deleted }
 
-        val draft = OperationDraft(date = LocalDate.of(2026, 11, 7), amount = BigDecimal("150"), typeId = 2, accountFrom = 1)
+        val draft =
+            OperationDraft(date = LocalDate.of(2026, 11, 7), amount = BigDecimal("150"), typeId = 2, accountFrom = 1)
         val result = controller.addOperation(draft)
 
         result.shouldBeInstanceOf<SubmitResult.Applied>()
@@ -42,7 +45,9 @@ class AndroidAppControllerOperationsTest {
     }
 
     @Test
-    fun `addOperation refuses to write when the session is read-only`(@TempDir tempDir: Path) {
+    fun `addOperation refuses to write when the session is read-only`(
+        @TempDir tempDir: Path,
+    ) {
         val privateDir = tempDir.resolve("private").toFile().apply { mkdirs() }
         val dbFile = File(privateDir, "Data.mdb")
         createDemoFixture(dbFile, operationCount = 1)
@@ -62,7 +67,9 @@ class AndroidAppControllerOperationsTest {
     }
 
     @Test
-    fun `addOperation on a fresh install with no database open fails cleanly`(@TempDir tempDir: Path) {
+    fun `addOperation on a fresh install with no database open fails cleanly`(
+        @TempDir tempDir: Path,
+    ) {
         val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
 
         val result = controller.addOperation(OperationDraft(date = LocalDate.now(), amount = BigDecimal.ONE))
@@ -75,14 +82,17 @@ class AndroidAppControllerOperationsTest {
     // addOperation tests above, so this covers the new methods' own mapping, not the gate again).
 
     @Test
-    fun `updateOperation overwrites an existing row in place`(@TempDir tempDir: Path) {
+    fun `updateOperation overwrites an existing row in place`(
+        @TempDir tempDir: Path,
+    ) {
         val fixture = createDemoFixture(tempDir.resolve("picked.mdb").toFile(), operationCount = 1)
         val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
         fixture.inputStream().use { controller.importAndOpen(it) }
         val before = (controller.state.value as AndroidAppState.Ready).dataset
         val id = before.operations.first { !it.deleted }.id
 
-        val draft = OperationDraft(date = LocalDate.of(2026, 11, 7), amount = BigDecimal("999"), typeId = 2, accountFrom = 1)
+        val draft =
+            OperationDraft(date = LocalDate.of(2026, 11, 7), amount = BigDecimal("999"), typeId = 2, accountFrom = 1)
         val result = controller.updateOperation(id, draft)
 
         result.shouldBeInstanceOf<SubmitResult.Applied>()
@@ -96,7 +106,9 @@ class AndroidAppControllerOperationsTest {
     }
 
     @Test
-    fun `softDeleteOperations marks a row deleted without removing it`(@TempDir tempDir: Path) {
+    fun `softDeleteOperations marks a row deleted without removing it`(
+        @TempDir tempDir: Path,
+    ) {
         val fixture = createDemoFixture(tempDir.resolve("picked.mdb").toFile(), operationCount = 1)
         val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
         fixture.inputStream().use { controller.importAndOpen(it) }
@@ -114,7 +126,9 @@ class AndroidAppControllerOperationsTest {
     }
 
     @Test
-    fun `restoreOperations undoes a soft delete`(@TempDir tempDir: Path) {
+    fun `restoreOperations undoes a soft delete`(
+        @TempDir tempDir: Path,
+    ) {
         // softDeleteEvery defaults to 4 — createDemoFixture already soft-deletes every 4th row.
         val fixture = createDemoFixture(tempDir.resolve("picked.mdb").toFile(), operationCount = 4)
         val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
@@ -130,7 +144,9 @@ class AndroidAppControllerOperationsTest {
     }
 
     @Test
-    fun `addOperation with an account also refreshes the saldo presenter`(@TempDir tempDir: Path) {
+    fun `addOperation with an account also refreshes the saldo presenter`(
+        @TempDir tempDir: Path,
+    ) {
         // FR-A5's wiring (AndroidAppController.saldo), not FR-A4's — grouped here with the other
         // submitChange-triggered refresh checks rather than its own file. createDemoFixture's own
         // operations have no AccountFrom/AccountTo (see XCashFixture.kt), so SaldoService.compute
@@ -141,7 +157,8 @@ class AndroidAppControllerOperationsTest {
         fixture.inputStream().use { controller.importAndOpen(it) }
         controller.saldo.state.value.saldo.lines shouldBe emptyList()
 
-        val draft = OperationDraft(date = LocalDate.of(2026, 11, 7), amount = BigDecimal("500"), typeId = 2, accountFrom = 1)
+        val draft =
+            OperationDraft(date = LocalDate.of(2026, 11, 7), amount = BigDecimal("500"), typeId = 2, accountFrom = 1)
         controller.addOperation(draft).shouldBeInstanceOf<SubmitResult.Applied>()
 
         val lines = controller.saldo.state.value.saldo.lines
@@ -152,14 +169,20 @@ class AndroidAppControllerOperationsTest {
     }
 
     @Test
-    fun `updateOperation refuses to write when the session is read-only`(@TempDir tempDir: Path) {
+    fun `updateOperation refuses to write when the session is read-only`(
+        @TempDir tempDir: Path,
+    ) {
         val privateDir = tempDir.resolve("private").toFile().apply { mkdirs() }
         val dbFile = File(privateDir, "Data.mdb")
         createDemoFixture(dbFile, operationCount = 1)
         val blockingSession = LocalStorageProvider.open(DbLocation.Local(dbFile, defaultDataDirectory(dbFile)))
         val controller = AndroidAppController(privateDir)
         runBlocking { controller.openIfExists() }
-        val id = (controller.state.value as AndroidAppState.Ready).dataset.operations.first().id
+        val id =
+            (controller.state.value as AndroidAppState.Ready)
+                .dataset.operations
+                .first()
+                .id
 
         val result = controller.updateOperation(id, OperationDraft(date = LocalDate.now(), amount = BigDecimal.TEN))
 

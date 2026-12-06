@@ -23,7 +23,10 @@ import java.nio.file.Path
 import java.time.Instant
 import java.util.UUID
 
-private fun cs(device: String = "test", vararg ops: Op) = ChangeSet(UUID.randomUUID(), device, null, Instant.EPOCH, "test", ops.toList())
+private fun cs(
+    device: String = "test",
+    vararg ops: Op,
+) = ChangeSet(UUID.randomUUID(), device, null, Instant.EPOCH, "test", ops.toList())
 
 // The core scenario this срез exists to prove (dev_plan.md §10.3's "муж и жена"), automated: two
 // independent NextcloudDatabase instances (simulating two devices) against one FakeNextcloudServer.
@@ -44,11 +47,21 @@ class NextcloudDatabaseTest {
         return server.seedFile(remotePath, fixture.readBytes())
     }
 
-    private fun openDevice(name: String, tempDir: Path) =
-        NextcloudDatabase.open(server.baseUrl, server.loginName, "app-password", remotePath, tempDir.resolve(name).toFile())
+    private fun openDevice(
+        name: String,
+        tempDir: Path,
+    ) = NextcloudDatabase.open(
+        server.baseUrl,
+        server.loginName,
+        "app-password",
+        remotePath,
+        tempDir.resolve(name).toFile(),
+    )
 
     @Test
-    fun `opening a fresh location downloads the server's current copy`(@TempDir tempDir: Path) {
+    fun `opening a fresh location downloads the server's current copy`(
+        @TempDir tempDir: Path,
+    ) {
         val etag = seedServer(tempDir)
         val expected = server.currentEtag(remotePath)
         etag shouldBe expected
@@ -61,12 +74,29 @@ class NextcloudDatabaseTest {
     }
 
     @Test
-    fun `submit applies locally and queues without touching the network`(@TempDir tempDir: Path) {
+    fun `submit applies locally and queues without touching the network`(
+        @TempDir tempDir: Path,
+    ) {
         seedServer(tempDir)
         val db = openDevice("device", tempDir)
         server.close() // the server is gone; submit must not need it
 
-        val result = db.submit(cs(ops = arrayOf(Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Новый счёт", "del" to false)))))
+        val result =
+            db.submit(
+                cs(
+                    ops =
+                        arrayOf(
+                            Op.Insert(
+                                Table.Accounts,
+                                TempKey("a"),
+                                mapOf(
+                                    "Name" to "Новый счёт",
+                                    "del" to false,
+                                ),
+                            ),
+                        ),
+                ),
+            )
 
         result.shouldBeInstanceOf<CommitResult.Committed>()
         db.queueSize shouldBe 1
@@ -75,12 +105,26 @@ class NextcloudDatabaseTest {
     }
 
     @Test
-    fun `two devices' non-conflicting changes both survive and end up on both copies`(@TempDir tempDir: Path) {
+    fun `two devices' non-conflicting changes both survive and end up on both copies`(
+        @TempDir tempDir: Path,
+    ) {
         seedServer(tempDir)
         val husband = openDevice("husband", tempDir)
         val wife = openDevice("wife", tempDir)
 
-        husband.submit(cs("husband", Op.Insert(Table.Accounts, TempKey("h"), mapOf("Name" to "Шиномонтаж", "del" to false))))
+        husband.submit(
+            cs(
+                "husband",
+                Op.Insert(
+                    Table.Accounts,
+                    TempKey("h"),
+                    mapOf(
+                        "Name" to "Шиномонтаж",
+                        "del" to false,
+                    ),
+                ),
+            ),
+        )
         wife.submit(cs("wife", Op.Insert(Table.People, TempKey("w"), mapOf("Name" to "Аптека", "del" to false))))
 
         // Wife syncs first (empty server queue on her side rebases trivially), then the husband —
@@ -105,28 +149,55 @@ class NextcloudDatabaseTest {
     }
 
     @Test
-    fun `conflicting edits to the same field of the same row surface as Conflicted, not silently merged`(@TempDir tempDir: Path) {
+    fun `conflicting edits to the same field of the same row surface as Conflicted, not silently merged`(
+        @TempDir tempDir: Path,
+    ) {
         seedServer(tempDir)
         val husband = openDevice("husband", tempDir)
         val wife = openDevice("wife", tempDir)
 
         // Both start from the same base value for Account #1's name, each changing it differently.
-        husband.submit(cs("husband", Op.Update(Table.Accounts, RowRef.Existing(1), mapOf("Name" to FieldChange("Кошелёк", "Основной счёт")))))
-        wife.submit(cs("wife", Op.Update(Table.Accounts, RowRef.Existing(1), mapOf("Name" to FieldChange("Кошелёк", "Общий счёт")))))
+        husband.submit(
+            cs(
+                "husband",
+                Op.Update(
+                    Table.Accounts,
+                    RowRef.Existing(1),
+                    mapOf(
+                        "Name" to FieldChange("Кошелёк", "Основной счёт"),
+                    ),
+                ),
+            ),
+        )
+        wife.submit(
+            cs(
+                "wife",
+                Op.Update(
+                    Table.Accounts,
+                    RowRef.Existing(1),
+                    mapOf(
+                        "Name" to FieldChange("Кошелёк", "Общий счёт"),
+                    ),
+                ),
+            ),
+        )
 
         husband.trySync() shouldBe SyncOutcome.Pushed
         val outcome = wife.trySync()
 
         outcome.shouldBeInstanceOf<SyncOutcome.Conflicted>()
         wife.queueSize shouldBe 1 // the conflicting change stays queued for the user to resolve (§10.5)
-        MdbSnapshotReader.read(wife.file).row(Table.Accounts, 1)?.get("Name") shouldBe "Основной счёт" // the husband's write, pulled
+        // check the husband's write, pulled
+        MdbSnapshotReader.read(wife.file).row(Table.Accounts, 1)?.get("Name") shouldBe "Основной счёт"
 
         husband.close()
         wife.close()
     }
 
     @Test
-    fun `a second process cannot open the same cache directory at the same time`(@TempDir tempDir: Path) {
+    fun `a second process cannot open the same cache directory at the same time`(
+        @TempDir tempDir: Path,
+    ) {
         seedServer(tempDir)
         val first = openDevice("device", tempDir)
 
@@ -137,17 +208,28 @@ class NextcloudDatabaseTest {
     }
 
     @Test
-    fun `moveLocalDatabaseToNextcloud uploads once and refuses a second time`(@TempDir tempDir: Path) {
+    fun `moveLocalDatabaseToNextcloud uploads once and refuses a second time`(
+        @TempDir tempDir: Path,
+    ) {
         val local = createDemoFixture(tempDir.resolve("local.mdb").toFile(), operationCount = 1)
-        val location = kalita.storage.api.DbLocation.Nextcloud(
-            server.baseUrl, server.loginName, "app-password", remotePath, tempDir.resolve("cache").toFile(),
-        )
+        val location =
+            kalita.storage.api.DbLocation.Nextcloud(
+                server.baseUrl,
+                server.loginName,
+                "app-password",
+                remotePath,
+                tempDir.resolve("cache").toFile(),
+            )
 
         val first = NextcloudStorageProvider.moveLocalDatabaseToNextcloud(local, location)
         first.shouldBeInstanceOf<NextcloudStorageProvider.MoveResult.Moved>()
         File(location.dataDirectory, "server-copy.mdb").readBytes().contentEquals(local.readBytes()) shouldBe true
 
-        val second = NextcloudStorageProvider.moveLocalDatabaseToNextcloud(local, location.copy(dataDirectory = tempDir.resolve("cache2").toFile()))
+        val second =
+            NextcloudStorageProvider.moveLocalDatabaseToNextcloud(
+                local,
+                location.copy(dataDirectory = tempDir.resolve("cache2").toFile()),
+            )
         second.shouldBeInstanceOf<NextcloudStorageProvider.MoveResult.AlreadyExistsOnServer>()
     }
 }

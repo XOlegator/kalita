@@ -38,6 +38,7 @@ androidx-test-ext-junit = "1.3.0"
 # latest stable versions confirmed against dl.google.com/android/maven2 at the time of writing.
 androidx-core-ktx = "1.19.1"
 androidx-core-splashscreen = "1.2.0"
+androidx-exifinterface = "1.4.2"
 androidx-activity-compose = "1.13.0"
 androidx-lifecycle-runtime-ktx = "2.11.0"
 androidx-compose-bom = "2026.09.00"
@@ -49,6 +50,9 @@ qtjambi = "6.10.2"
 # build-logic (a separate included build, dev_plan.md §9.2) cannot read this catalog — kept here
 # only so Renovate tracks it and a human knows what to also bump in build-logic/build.gradle.kts.
 cyclonedx = "3.6.1"
+detekt = "2.0.0-alpha.7"
+ktlint-gradle = "14.2.0"
+konsist = "1.0.0-beta.1"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit-bom" }
@@ -56,6 +60,7 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 kotest-assertions-core = { module = "io.kotest:kotest-assertions-core", version.ref = "kotest" }
 jqwik = { module = "net.jqwik:jqwik", version.ref = "jqwik" }
+konsist = { module = "com.lemonappdev:konsist", version.ref = "konsist" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
@@ -81,6 +86,7 @@ androidx-test-runner = { module = "androidx.test:runner", version.ref = "android
 androidx-test-ext-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-test-ext-junit" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core-ktx" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "androidx-core-splashscreen" }
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "androidx-exifinterface" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity-compose" }
 androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "androidx-lifecycle-runtime-ktx" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "androidx-compose-bom" }

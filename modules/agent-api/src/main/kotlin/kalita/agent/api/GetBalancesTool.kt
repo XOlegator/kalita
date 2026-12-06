@@ -13,7 +13,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** `get_balances` (dev_plan.md §12.13): wraps [SaldoService] — balances per account/currency and ИТОГО. */
-class GetBalancesTool(private val dataset: Dataset) {
+class GetBalancesTool(
+    private val dataset: Dataset,
+) {
     fun execute(reductionCurrencyId: Long? = RateService.of(dataset).baseCurrencyId): JsonObject {
         val rates = RateService.of(dataset)
         val saldo = SaldoService.compute(dataset, rates, reductionCurrencyId)

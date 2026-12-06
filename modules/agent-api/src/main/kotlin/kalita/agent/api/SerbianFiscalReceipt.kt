@@ -16,7 +16,9 @@ import java.time.OffsetDateTime
 import javax.net.ssl.HttpsURLConnection
 
 /** Failures deliberately contain neither the verification URL nor the server response. */
-class FiscalVerificationException(message: String) : Exception(message)
+class FiscalVerificationException(
+    message: String,
+) : Exception(message)
 
 /** Blocking transport seam. Implementations must not follow redirects or disclose the URL in errors. */
 fun interface FiscalVerificationTransport {
@@ -24,6 +26,14 @@ fun interface FiscalVerificationTransport {
 }
 
 private const val MAX_RESPONSE_BYTES = 1_048_576
+private const val CONNECT_TIMEOUT_MS = 20_000
+private const val READ_TIMEOUT_MS = 30_000
+private const val HTTP_OK = 200
+private const val HTTPS_PORT = 443
+private const val COPY_BUFFER_SIZE = 8192
+private const val MAX_FISCAL_URL_LENGTH = 8192
+private const val MAX_AMOUNT_LENGTH = 32
+private const val MAX_RECEIPT_ITEMS = 10_000
 
 /** Default transport: HTTPS GET, no redirects, bounded response and finite timeouts. */
 object HttpFiscalVerificationTransport : FiscalVerificationTransport {
@@ -43,34 +53,52 @@ object HttpFiscalVerificationTransport : FiscalVerificationTransport {
 internal fun readFiscalResponse(connection: HttpURLConnection): ByteArray {
     try {
         connection.instanceFollowRedirects = false
-        connection.connectTimeout = 20_000
-        connection.readTimeout = 30_000
+        connection.connectTimeout = CONNECT_TIMEOUT_MS
+        connection.readTimeout = READ_TIMEOUT_MS
         connection.requestMethod = "GET"
         connection.setRequestProperty("Accept", "application/json")
         connection.setRequestProperty("Content-Type", "application/json")
-        if (connection.responseCode != 200) throw FiscalVerificationException("Сервис проверки вернул ошибку HTTP")
-        if (connection.contentLengthLong > MAX_RESPONSE_BYTES) throw FiscalVerificationException("Ответ сервиса слишком велик")
-        return connection.inputStream.use { input ->
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                if (output.size() + count > MAX_RESPONSE_BYTES) throw FiscalVerificationException("Ответ сервиса слишком велик")
-                output.write(buffer, 0, count)
-            }
-            output.toByteArray()
+        if (connection.responseCode != HTTP_OK) {
+            throw FiscalVerificationException("Сервис проверки вернул ошибку HTTP")
         }
+        if (connection.contentLengthLong > MAX_RESPONSE_BYTES) {
+            throw FiscalVerificationException("Ответ сервиса слишком велик")
+        }
+        return readBoundedBody(connection)
     } finally {
         connection.disconnect()
     }
 }
 
+private fun readBoundedBody(connection: HttpURLConnection): ByteArray =
+    connection.inputStream.use { input ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(COPY_BUFFER_SIZE)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (output.size() + count > MAX_RESPONSE_BYTES) {
+                throw FiscalVerificationException("Ответ сервиса слишком велик")
+            }
+            output.write(buffer, 0, count)
+        }
+        output.toByteArray()
+    }
+
 private fun validateFiscalUrl(uri: URI) {
-    if (!uri.isAbsolute || uri.isOpaque || !uri.scheme.equals("https", true) ||
-        !uri.host.equals("suf.purs.gov.rs", true) || uri.rawUserInfo != null ||
-        (uri.port != -1 && uri.port != 443) || uri.rawFragment != null || uri.rawAuthority?.endsWith(":") == true
-    ) throw FiscalVerificationException("Недопустимый адрес проверки чека")
+    val validOrigin =
+        uri.isAbsolute &&
+            !uri.isOpaque &&
+            uri.scheme.equals("https", true) &&
+            uri.host.equals("suf.purs.gov.rs", true)
+    val cleanAuthority =
+        uri.rawUserInfo == null &&
+            (uri.port == -1 || uri.port == HTTPS_PORT) &&
+            uri.rawFragment == null &&
+            uri.rawAuthority?.endsWith(":") != true
+    if (!validOrigin || !cleanAuthority) {
+        throw FiscalVerificationException("Недопустимый адрес проверки чека")
+    }
 }
 
 /**
@@ -78,25 +106,36 @@ private fun validateFiscalUrl(uri: URI) {
  * Call off the UI thread; the caller chooses account, currency and categories during review.
  * Only the production Tax Administration host is accepted. The URL is never stored in the result.
  */
-class SerbianFiscalReceiptClient(private val transport: FiscalVerificationTransport = HttpFiscalVerificationTransport) {
+class SerbianFiscalReceiptClient(
+    private val transport: FiscalVerificationTransport = HttpFiscalVerificationTransport,
+) {
     fun verify(url: String): ReceiptProposalInput {
-        val uri = try {
-            if (url.length > 8192) throw IllegalArgumentException()
-            URI(url).also(::validateFiscalUrl)
-        } catch (_: Exception) {
-            throw FiscalVerificationException("Недопустимый адрес проверки чека")
-        }
-        val bytes = try {
-            transport.get(uri)
-        } catch (_: Exception) {
-            throw FiscalVerificationException("Не удалось получить ответ сервиса проверки чека")
-        }
-        if (bytes.size > MAX_RESPONSE_BYTES) throw FiscalVerificationException("Ответ сервиса слишком велик")
+        val uri = parseAndValidateUrl(url)
+        val bytes = fetchValidatedBytes(uri)
         return try {
             parseFiscalReceipt(bytes.toString(Charsets.UTF_8))
         } catch (_: Exception) {
             throw FiscalVerificationException("Ответ проверки чека недействителен или не поддерживается")
         }
+    }
+
+    private fun parseAndValidateUrl(url: String): URI =
+        try {
+            require(url.length <= MAX_FISCAL_URL_LENGTH) { "URL is too long" }
+            URI(url).also(::validateFiscalUrl)
+        } catch (_: Exception) {
+            throw FiscalVerificationException("Недопустимый адрес проверки чека")
+        }
+
+    private fun fetchValidatedBytes(uri: URI): ByteArray {
+        val bytes =
+            try {
+                transport.get(uri)
+            } catch (_: Exception) {
+                throw FiscalVerificationException("Не удалось получить ответ сервиса проверки чека")
+            }
+        if (bytes.size > MAX_RESPONSE_BYTES) throw FiscalVerificationException("Ответ сервиса слишком велик")
+        return bytes
     }
 }
 
@@ -105,23 +144,37 @@ private fun parseFiscalReceipt(text: String): ReceiptProposalInput {
     require((root["isValid"] as? JsonPrimitive)?.let { !it.isString && it.booleanOrNull == true } == true)
     val request = root["invoiceRequest"] as JsonObject
     val result = root["invoiceResult"] as JsonObject
-    fun zero(name: String): Boolean = (request[name] as? JsonPrimitive)?.let { !it.isString && it.content == "0" } == true
+
+    fun zero(name: String): Boolean =
+        (request[name] as? JsonPrimitive)?.let { !it.isString && it.content == "0" } == true
     require(zero("invoiceType") && zero("transactionType"))
+
     fun amount(value: Any?): BigDecimal {
         val p = value as JsonPrimitive
-        require(!p.isString && p.content.length <= 32 && p.content.matches(Regex("[0-9]+(\\.[0-9]+)?")))
+        require(!p.isString && p.content.length <= MAX_AMOUNT_LENGTH && p.content.matches(Regex("[0-9]+(\\.[0-9]+)?")))
         return BigDecimal(p.content).also { require(it.signum() > 0) }
     }
     val total = amount(result["totalAmount"])
     val items = request["items"] as JsonArray
-    require(items.isNotEmpty() && items.size <= 10_000)
-    val lines = items.map {
-        val item = it as JsonObject
-        val name = (item["name"] as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim()
-        ReceiptLine(name?.takeIf(String::isNotEmpty) ?: "Позиция чека", amount(item["totalPrice"]), null)
-    }
+    require(items.isNotEmpty() && items.size <= MAX_RECEIPT_ITEMS)
+    val lines =
+        items.map {
+            val item = it as JsonObject
+            val name = (item["name"] as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim()
+            ReceiptLine(name?.takeIf(String::isNotEmpty) ?: "Позиция чека", amount(item["totalPrice"]), null)
+        }
     require(lines.fold(BigDecimal.ZERO) { sum, line -> sum + line.amount }.compareTo(total) == 0)
-    val date = (result["sdcTime"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { OffsetDateTime.parse(it).toLocalDate() }
-    val merchant = (request["businessName"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.ifEmpty { null }
+    val date =
+        (result["sdcTime"] as? JsonPrimitive)
+            ?.takeIf {
+                it.isString
+            }?.content
+            ?.let { OffsetDateTime.parse(it).toLocalDate() }
+    val merchant =
+        (request["businessName"] as? JsonPrimitive)
+            ?.takeIf { it.isString }
+            ?.content
+            ?.trim()
+            ?.ifEmpty { null }
     return ReceiptProposalInput(merchant, date, null, null, total, null, null, lines)
 }

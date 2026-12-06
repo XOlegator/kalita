@@ -29,24 +29,46 @@ class PluginHostServices(
     /** The same scoping [forPlugin] gives a plugin — the registry writes a plugin's secrets through this. */
     fun secretStoreFor(pluginId: String): PluginSecretStore = ScopedSecrets(pluginId)
 
-    private inner class ScopedSecrets(private val pluginId: String) : PluginSecretStore {
+    private inner class ScopedSecrets(
+        private val pluginId: String,
+    ) : PluginSecretStore {
         private fun key(key: String) = "plugin|$pluginId|$key"
+
         override fun get(key: String): String? = secretStore.get(key(key))
-        override fun put(key: String, value: String) = secretStore.put(key(key), value)
+
+        override fun put(
+            key: String,
+            value: String,
+        ) = secretStore.put(key(key), value)
+
         override fun remove(key: String) = secretStore.remove(key(key))
     }
 
-    private inner class Scoped(private val pluginId: String) : PluginHost {
+    private inner class Scoped(
+        pluginId: String,
+    ) : PluginHost {
         override val httpClient: PluginHttpClient get() = this@PluginHostServices.httpClient
         override val secretStore: PluginSecretStore = ScopedSecrets(pluginId)
-        override val logger = PluginLogger { level: PluginLogLevel, message: String -> this@PluginHostServices.logger.log(level, "[$pluginId] $message") }
+        override val logger =
+            PluginLogger { level: PluginLogLevel, message: String ->
+                this@PluginHostServices.logger.log(level, "[$pluginId] $message")
+            }
         override val clock: Clock get() = this@PluginHostServices.clock
+
         override fun database(): DatabaseContext? = this@PluginHostServices.database()
     }
 }
 
 /** A [PluginHttpClient] for shells that give plugins no network at all (nothing in this slice needs one). */
 object NoNetworkHttpClient : PluginHttpClient {
-    override suspend fun get(url: String, headers: Map<String, String>): String = throw IllegalStateException("network access is not available to plugins in this shell")
-    override suspend fun post(url: String, body: String, headers: Map<String, String>): String = get(url, headers)
+    override suspend fun get(
+        url: String,
+        headers: Map<String, String>,
+    ): String = error("network access is not available to plugins in this shell")
+
+    override suspend fun post(
+        url: String,
+        body: String,
+        headers: Map<String, String>,
+    ): String = get(url, headers)
 }

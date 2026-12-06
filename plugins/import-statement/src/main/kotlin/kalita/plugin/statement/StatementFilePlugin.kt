@@ -22,17 +22,23 @@ import kalita.plugin.api.StatementImporter
  * - [BankTransaction.externalId] is the bank's own id when the file has one (`FITID`, an id
  *   column), otherwise a hash of the line plus its ordinal among identical lines (FR-B6).
  */
-class StatementFilePlugin : Plugin, StatementImporter {
-    override val descriptor = PluginDescriptor(
-        id = ID,
-        displayName = "Импорт выписки CSV / OFX",
-        version = PluginVersion(1, 0, 0),
-        requiredApiVersion = PluginVersion(1, 1, 0),
-    )
+class StatementFilePlugin :
+    Plugin,
+    StatementImporter {
+    override val descriptor =
+        PluginDescriptor(
+            id = ID,
+            displayName = "Импорт выписки CSV / OFX",
+            version = PluginVersion(1, 0, 0),
+            requiredApiVersion = PluginVersion(1, 1, 0),
+        )
 
     override val supportedExtensions: Set<String> = setOf("csv", "ofx", "qfx")
 
-    override suspend fun import(fileBytes: ByteArray, fileName: String): List<BankTransaction> =
+    override suspend fun import(
+        fileBytes: ByteArray,
+        fileName: String,
+    ): List<BankTransaction> =
         when (fileName.substringAfterLast('.', "").lowercase()) {
             "ofx", "qfx" -> parseOfxStatement(fileBytes, ID)
             else -> parseCsvStatement(decodeText(fileBytes), ID, fileName)
@@ -42,7 +48,12 @@ class StatementFilePlugin : Plugin, StatementImporter {
     fun previewCsv(fileBytes: ByteArray): CsvPreview = previewCsv(decodeText(fileBytes))
 
     /** Import CSV with explicit columns and the zero-based first data row in [CsvPreview.rows]. */
-    fun importCsv(fileBytes: ByteArray, fileName: String, dataStartRow: Int, columns: CsvColumns): List<BankTransaction> {
+    fun importCsv(
+        fileBytes: ByteArray,
+        fileName: String,
+        dataStartRow: Int,
+        columns: CsvColumns,
+    ): List<BankTransaction> {
         val rows = previewCsv(fileBytes).rows
         validateCsvMapping(rows, dataStartRow, columns)
         return parseCsvRows(rows, ID, fileName, dataStartRow, columns)

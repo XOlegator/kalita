@@ -55,16 +55,17 @@ class RatePresenter {
 
     private fun recompute() {
         val s = _state.value
-        _state.value = s.copy(
-            rates = dataset.rates
-                .filter { s.showDeleted || !it.deleted }
-                .filter { s.filterCurrencyId == null || it.currencyId == s.filterCurrencyId }
-                .filter { rate ->
-                    val date = rate.date ?: return@filter true
-                    (s.filterFrom == null || !date.isBefore(s.filterFrom)) &&
-                        (s.filterTo == null || !date.isAfter(s.filterTo))
-                }
-                .sortedWith(compareByDescending<Rate> { it.date }.thenByDescending { it.id }),
-        )
+        _state.value =
+            s.copy(
+                rates =
+                    dataset.rates
+                        .filter { s.showDeleted || !it.deleted }
+                        .filter { s.filterCurrencyId == null || it.currencyId == s.filterCurrencyId }
+                        .filter { rate ->
+                            val date = rate.date ?: return@filter true
+                            (s.filterFrom == null || !date.isBefore(s.filterFrom)) &&
+                                (s.filterTo == null || !date.isAfter(s.filterTo))
+                        }.sortedWith(compareByDescending<Rate> { it.date }.thenByDescending { it.id }),
+            )
     }
 }

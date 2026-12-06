@@ -27,10 +27,14 @@ sealed interface SyncOutcome {
     data object PulledOnly : SyncOutcome
 
     /** A queued change set could not be rebased onto the server's latest version (§10.5). */
-    data class Conflicted(val conflicts: List<Conflict>) : SyncOutcome
+    data class Conflicted(
+        val conflicts: List<Conflict>,
+    ) : SyncOutcome
 
     /** Couldn't reach the server; the local copy (and queue) are untouched and still usable. */
-    data class Offline(val reason: String) : SyncOutcome
+    data class Offline(
+        val reason: String,
+    ) : SyncOutcome
 }
 
 /**
@@ -41,15 +45,34 @@ sealed interface SyncOutcome {
  * `PROPFIND`/`GET`/rebase/`PUT` cycle), reusing `storage-mdb`'s `AtomicCommit`/`MdbEngine` against
  * the cache file exactly as `LocalDatabase` uses them against the shared local file.
  */
-class NextcloudDatabase private constructor(
+private data class SyncCacheFiles(
     val file: File,
+    val stateFile: File,
+    val queue: PendingQueue,
+)
+
+private sealed interface PullResult {
+    data class Ready(
+        val pulled: Boolean,
+        val rebased: List<ChangeSet>,
+        val conflicts: List<Conflict>,
+    ) : PullResult
+
+    data class Stop(
+        val outcome: SyncOutcome,
+    ) : PullResult
+}
+
+class NextcloudDatabase private constructor(
+    private val cache: SyncCacheFiles,
     private val client: NextcloudClient,
     private val remotePath: String,
-    private val queue: PendingQueue,
-    private val stateFile: File,
     private val lock: CacheLock,
     private var baseEtag: String,
 ) : AutoCloseable {
+    val file: File get() = cache.file
+    private val queue: PendingQueue get() = cache.queue
+    private val stateFile: File get() = cache.stateFile
     val queueSize: Int get() = queue.read().size
 
     @Synchronized
@@ -75,49 +98,76 @@ class NextcloudDatabase private constructor(
 
     private fun trySyncOnce(): SyncOutcome {
         val pending = queue.read()
-        val remoteInfo = try {
-            client.stat(remotePath)
-        } catch (e: IOException) {
-            return SyncOutcome.Offline(e.message ?: e.javaClass.simpleName)
-        } ?: return SyncOutcome.Offline("the file no longer exists on the server")
-
-        // Queue items not yet reflected in the cache file: only non-empty right after a rebase
-        // below, since `submit` already committed every queued item to `file` as it was added.
-        var rebased: List<ChangeSet> = emptyList()
-        var conflicts: List<Conflict> = emptyList()
-        val pulled = remoteInfo.etag != baseEtag
-        if (pulled) {
-            val remote = try {
-                client.get(remotePath)
-            } catch (e: IOException) {
-                return SyncOutcome.Offline(e.message ?: e.javaClass.simpleName)
-            } ?: return SyncOutcome.Offline("the file no longer exists on the server")
-            file.writeBytes(remote.bytes)
-            baseEtag = remote.etag
-            writeState()
-            for (cs in pending) {
-                when (val result = AtomicCommit.commit(file, listOf(cs))) {
-                    is CommitResult.Committed -> rebased = rebased + cs
-                    is CommitResult.Conflicts -> {
-                        conflicts = result.conflicts
-                        break
-                    }
-                    is CommitResult.Failed -> return SyncOutcome.Offline(result.reason)
-                }
+        val remoteEtagResult = fetchRemoteEtag()
+        val remoteEtag =
+            remoteEtagResult?.getOrElse { err ->
+                return SyncOutcome.Offline(err.message ?: err.javaClass.simpleName)
             }
+        return if (remoteEtag == null) {
+            SyncOutcome.Offline("the file no longer exists on the server")
         } else {
-            rebased = pending
+            syncWithEtag(remoteEtag, pending)
+        }
+    }
+
+    private fun syncWithEtag(
+        remoteEtag: String,
+        pending: List<ChangeSet>,
+    ): SyncOutcome =
+        when (val pulled = pullAndRebase(remoteEtag, pending)) {
+            is PullResult.Stop -> pulled.outcome
+            is PullResult.Ready ->
+                if (pulled.rebased.isEmpty()) {
+                    idleOutcome(pulled)
+                } else {
+                    pushRebased(pulled.rebased, pulled.conflicts)
+                }
         }
 
-        if (rebased.isEmpty()) {
-            return when {
-                conflicts.isNotEmpty() -> SyncOutcome.Conflicted(conflicts)
-                pulled -> SyncOutcome.PulledOnly
-                else -> SyncOutcome.UpToDate
-            }
+    private fun fetchRemoteEtag(): Result<String>? =
+        try {
+            client.stat(remotePath)?.let { Result.success(it.etag) }
+        } catch (e: IOException) {
+            Result.failure(e)
         }
 
-        return when (val put = client.put(remotePath, file.readBytes(), baseEtag)) {
+    private fun pullAndRebase(
+        remoteEtag: String,
+        pending: List<ChangeSet>,
+    ): PullResult {
+        if (remoteEtag == baseEtag) {
+            return PullResult.Ready(pulled = false, rebased = pending, conflicts = emptyList())
+        }
+        val remoteResult = downloadRemote()
+        return if (remoteResult == null) {
+            PullResult.Stop(SyncOutcome.Offline("the file no longer exists on the server"))
+        } else {
+            remoteResult.fold(
+                onSuccess = { remote ->
+                    file.writeBytes(remote.bytes)
+                    baseEtag = remote.etag
+                    writeState()
+                    rebasePending(file, pending)
+                },
+                onFailure = { err ->
+                    PullResult.Stop(SyncOutcome.Offline(err.message ?: err.javaClass.simpleName))
+                },
+            )
+        }
+    }
+
+    private fun downloadRemote(): Result<NextcloudFile>? =
+        try {
+            client.get(remotePath)?.let { Result.success(it) }
+        } catch (e: IOException) {
+            Result.failure(e)
+        }
+
+    private fun pushRebased(
+        rebased: List<ChangeSet>,
+        conflicts: List<Conflict>,
+    ): SyncOutcome =
+        when (val put = client.put(remotePath, file.readBytes(), baseEtag)) {
             is NextcloudPutResult.Applied -> {
                 baseEtag = put.etag
                 writeState()
@@ -127,7 +177,6 @@ class NextcloudDatabase private constructor(
             is NextcloudPutResult.PreconditionFailed -> RaceRetry
             is NextcloudPutResult.Failed -> SyncOutcome.Offline("HTTP ${put.code}: ${put.message}")
         }
-    }
 
     private fun writeState() {
         stateFile.parentFile?.mkdirs()
@@ -144,36 +193,91 @@ class NextcloudDatabase private constructor(
          * the cache directory is already locked by another process on this device, or the initial
          * download fails.
          */
-        fun open(server: String, loginName: String, appPassword: String, remotePath: String, dataDirectory: File): NextcloudDatabase {
-            val lock = CacheLock.tryAcquire(dataDirectory) ?: error("another Kalita process already has this database open on this device")
-            try {
+        fun open(
+            server: String,
+            loginName: String,
+            appPassword: String,
+            remotePath: String,
+            dataDirectory: File,
+        ): NextcloudDatabase {
+            val lock =
+                CacheLock.tryAcquire(dataDirectory)
+                    ?: error("another Kalita process already has this database open on this device")
+            var opened: NextcloudDatabase? = null
+            return try {
                 val client = NextcloudClient(server, loginName, appPassword)
-                val file = File(dataDirectory, "server-copy.mdb")
-                val stateFile = File(dataDirectory, "sync-state.json")
-                val baseEtag = if (file.isFile && stateFile.isFile) {
-                    readState(stateFile)
-                } else {
-                    val remote = client.get(remotePath) ?: error("no such file on the server: $remotePath")
-                    file.writeBytes(remote.bytes)
-                    remote.etag
-                }
-                val db = NextcloudDatabase(file, client, remotePath, PendingQueue(File(dataDirectory, "queue.json")), stateFile, lock, baseEtag)
-                if (!stateFile.isFile) db.writeState()
-                return db
-            } catch (e: Exception) {
-                lock.close()
-                throw e
+                val cache =
+                    SyncCacheFiles(
+                        file = File(dataDirectory, "server-copy.mdb"),
+                        stateFile = File(dataDirectory, "sync-state.json"),
+                        queue = PendingQueue(File(dataDirectory, "queue.json")),
+                    )
+                val baseEtag =
+                    if (cache.file.isFile && cache.stateFile.isFile) {
+                        readState(cache.stateFile)
+                    } else {
+                        val remote = client.get(remotePath) ?: error("no such file on the server: $remotePath")
+                        cache.file.writeBytes(remote.bytes)
+                        remote.etag
+                    }
+                val db = NextcloudDatabase(cache, client, remotePath, lock, baseEtag)
+                if (!cache.stateFile.isFile) db.writeState()
+                db.also { opened = it }
+            } finally {
+                if (opened == null) lock.close()
             }
         }
 
-        /** FR-S1 "Переместить базу в Nextcloud": seeds a fresh cache for a database just uploaded by [NextcloudStorageProvider.moveLocalDatabaseToNextcloud]. */
-        internal fun seedCache(localFile: File, etag: String, dataDirectory: File) {
+        /**
+         * FR-S1 "Переместить базу в Nextcloud": seeds a fresh cache for a database just
+         * uploaded by [NextcloudStorageProvider.moveLocalDatabaseToNextcloud].
+         */
+        internal fun seedCache(
+            localFile: File,
+            etag: String,
+            dataDirectory: File,
+        ) {
             dataDirectory.mkdirs()
             File(dataDirectory, "server-copy.mdb").writeBytes(localFile.readBytes())
-            File(dataDirectory, "sync-state.json").writeText(buildJsonObject { put("baseEtag", etag) }.toString(), Charsets.UTF_8)
+            File(
+                dataDirectory,
+                "sync-state.json",
+            ).writeText(buildJsonObject { put("baseEtag", etag) }.toString(), Charsets.UTF_8)
         }
 
         private fun readState(stateFile: File): String =
-            Json.parseToJsonElement(stateFile.readText(Charsets.UTF_8)).jsonObject.getValue("baseEtag").jsonPrimitive.content
+            Json
+                .parseToJsonElement(
+                    stateFile.readText(Charsets.UTF_8),
+                ).jsonObject
+                .getValue("baseEtag")
+                .jsonPrimitive.content
     }
 }
+
+private fun rebasePending(
+    file: File,
+    pending: List<ChangeSet>,
+): PullResult {
+    val rebased = ArrayList<ChangeSet>(pending.size)
+    var conflicts: List<Conflict> = emptyList()
+    var stopOutcome: SyncOutcome? = null
+    var index = 0
+    while (index < pending.size && stopOutcome == null && conflicts.isEmpty()) {
+        val cs = pending[index++]
+        when (val result = AtomicCommit.commit(file, listOf(cs))) {
+            is CommitResult.Committed -> rebased += cs
+            is CommitResult.Conflicts -> conflicts = result.conflicts
+            is CommitResult.Failed -> stopOutcome = SyncOutcome.Offline(result.reason)
+        }
+    }
+    return stopOutcome?.let(PullResult::Stop)
+        ?: PullResult.Ready(pulled = true, rebased = rebased, conflicts = conflicts)
+}
+
+private fun idleOutcome(pulled: PullResult.Ready): SyncOutcome =
+    when {
+        pulled.conflicts.isNotEmpty() -> SyncOutcome.Conflicted(pulled.conflicts)
+        pulled.pulled -> SyncOutcome.PulledOnly
+        else -> SyncOutcome.UpToDate
+    }

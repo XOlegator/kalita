@@ -15,6 +15,7 @@ import io.qt.widgets.QDialog
 import io.qt.widgets.QDialogButtonBox
 import io.qt.widgets.QDoubleSpinBox
 import io.qt.widgets.QFormLayout
+import io.qt.widgets.QFrame
 import io.qt.widgets.QHBoxLayout
 import io.qt.widgets.QInputDialog
 import io.qt.widgets.QLabel
@@ -22,7 +23,6 @@ import io.qt.widgets.QLineEdit
 import io.qt.widgets.QListWidget
 import io.qt.widgets.QListWidgetItem
 import io.qt.widgets.QMenu
-import io.qt.widgets.QFrame
 import io.qt.widgets.QPushButton
 import io.qt.widgets.QScrollArea
 import io.qt.widgets.QStackedWidget
@@ -47,7 +47,10 @@ import java.math.BigDecimal
 import java.time.LocalDate
 
 /** One field of the panel (dev_plan.md §6.3) — bold ones are "справочные" (reference fields). */
-private enum class FilterField(val label: String, val bold: Boolean) {
+private enum class FilterField(
+    val label: String,
+    val bold: Boolean,
+) {
     Date(Strings.DATE, false),
     OperationType(Strings.OPERATION_TYPE, true),
     BudgetItem(Strings.BUDGET_ITEM, true),
@@ -60,31 +63,38 @@ private enum class FilterField(val label: String, val bold: Boolean) {
     Account(Strings.ACCOUNT, true),
 }
 
-private fun fieldOf(condition: FilterCondition): FilterField = when (condition) {
-    is DateCondition -> FilterField.Date
-    is AmountCondition -> FilterField.Amount
-    is TextCondition -> FilterField.Comment
-    is RefCondition -> when (condition.field) {
-        RefField.OperationType -> FilterField.OperationType
-        RefField.BudgetItem -> FilterField.BudgetItem
-        RefField.Currency -> FilterField.Currency
-        RefField.Counterparty -> FilterField.Counterparty
-        RefField.AccountFrom -> FilterField.AccountFrom
-        RefField.AccountTo -> FilterField.AccountTo
-        RefField.Account -> FilterField.Account
+private fun fieldOf(condition: FilterCondition): FilterField =
+    when (condition) {
+        is DateCondition -> FilterField.Date
+        is AmountCondition -> FilterField.Amount
+        is TextCondition -> FilterField.Comment
+        is RefCondition ->
+            when (condition.field) {
+                RefField.OperationType -> FilterField.OperationType
+                RefField.BudgetItem -> FilterField.BudgetItem
+                RefField.Currency -> FilterField.Currency
+                RefField.Counterparty -> FilterField.Counterparty
+                RefField.AccountFrom -> FilterField.AccountFrom
+                RefField.AccountTo -> FilterField.AccountTo
+                RefField.Account -> FilterField.Account
+            }
     }
-}
 
 /** One field's editor page in the panel's `QStackedWidget`. */
 private interface FieldEditor {
     val widget: QWidget
+
     fun buildCondition(): FilterCondition
+
     fun loadCondition(condition: FilterCondition)
+
     fun reset()
 }
 
 /** Date field editor: current day/month/quarter/year, one fixed interval, or several (§6.3). */
-private class DateFieldEditor : QWidget(), FieldEditor {
+private class DateFieldEditor :
+    QWidget(),
+    FieldEditor {
     override val widget: QWidget get() = this
     private val modeCombo = QComboBox()
     private val customRow = QWidget()
@@ -141,8 +151,8 @@ private class DateFieldEditor : QWidget(), FieldEditor {
     }
 
     private fun onModeChanged(index: Int) {
-        customRow.setVisible(index == 4)
-        multiRow.setVisible(index == 5)
+        customRow.setVisible(index == MODE_CUSTOM)
+        multiRow.setVisible(index == MODE_MULTI)
     }
 
     @Suppress("UNUSED_PARAMETER")
@@ -165,14 +175,18 @@ private class DateFieldEditor : QWidget(), FieldEditor {
     }
 
     override fun buildCondition(): FilterCondition {
-        val intervals = when (modeCombo.currentIndex()) {
-            0 -> listOf(DateInterval.TODAY)
-            1 -> listOf(DateInterval.CURRENT_MONTH)
-            2 -> listOf(DateInterval.CURRENT_QUARTER)
-            3 -> listOf(DateInterval(DateBound.Relative(DateAnchor.YearStart), DateBound.Relative(DateAnchor.YearEnd)))
-            4 -> listOf(DateInterval(fixedBound(fromEdit), fixedBound(toEdit)))
-            else -> multiIntervals.toList().ifEmpty { listOf(DateInterval.CURRENT_MONTH) }
-        }
+        val intervals =
+            when (modeCombo.currentIndex()) {
+                0 -> listOf(DateInterval.TODAY)
+                1 -> listOf(DateInterval.CURRENT_MONTH)
+                2 -> listOf(DateInterval.CURRENT_QUARTER)
+                MODE_YEAR ->
+                    listOf(
+                        DateInterval(DateBound.Relative(DateAnchor.YearStart), DateBound.Relative(DateAnchor.YearEnd)),
+                    )
+                MODE_CUSTOM -> listOf(DateInterval(fixedBound(fromEdit), fixedBound(toEdit)))
+                else -> multiIntervals.toList().ifEmpty { listOf(DateInterval.CURRENT_MONTH) }
+            }
         return DateCondition(intervals, emptyCheck.isChecked(), invertedCheck.isChecked())
     }
 
@@ -185,13 +199,13 @@ private class DateFieldEditor : QWidget(), FieldEditor {
             condition.intervals == listOf(DateInterval.CURRENT_MONTH) -> modeCombo.setCurrentIndex(1)
             condition.intervals == listOf(DateInterval.CURRENT_QUARTER) -> modeCombo.setCurrentIndex(2)
             condition.intervals.size == 1 && condition.intervals.single().from is DateBound.Fixed -> {
-                modeCombo.setCurrentIndex(4)
+                modeCombo.setCurrentIndex(MODE_CUSTOM)
                 val interval = condition.intervals.single()
                 (interval.from as? DateBound.Fixed)?.let { fromEdit.setDate(toQDate(it.date)) }
                 (interval.to as? DateBound.Fixed)?.let { toEdit.setDate(toQDate(it.date)) }
             }
             else -> {
-                modeCombo.setCurrentIndex(5)
+                modeCombo.setCurrentIndex(MODE_MULTI)
                 multiIntervals.clear()
                 multiList.clear()
                 condition.intervals.forEach {
@@ -227,7 +241,9 @@ private class DateFieldEditor : QWidget(), FieldEditor {
 private fun toQDate(date: LocalDate): QDate = QDate(date.year, date.monthValue, date.dayOfMonth)
 
 /** Small dialog for one fixed interval, added to the Date field's "Несколько интервалов" list. */
-private class DateIntervalDialog(parent: QWidget?) : QDialog(parent) {
+private class DateIntervalDialog(
+    parent: QWidget?,
+) : QDialog(parent) {
     private val fromEdit = QDateEdit()
     private val toEdit = QDateEdit()
 
@@ -241,9 +257,13 @@ private class DateIntervalDialog(parent: QWidget?) : QDialog(parent) {
         toEdit.setDate(today)
         layout.addRow(Strings.FROM_DATE, fromEdit)
         layout.addRow(Strings.TO_DATE, toEdit)
-        val buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Ok, QDialogButtonBox.StandardButton.Cancel),
-        )
+        val buttons =
+            QDialogButtonBox(
+                QDialogButtonBox.StandardButtons(
+                    QDialogButtonBox.StandardButton.Ok,
+                    QDialogButtonBox.StandardButton.Cancel,
+                ),
+            )
         buttons.accepted.connect(this::accept)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
@@ -260,7 +280,11 @@ private class DateIntervalDialog(parent: QWidget?) : QDialog(parent) {
 }
 
 /** Reference field editor: a checkable list of the dictionary's live entries. */
-private class RefFieldEditor(private val refField: RefField, private val withSublevels: Boolean) : QWidget(), FieldEditor {
+private class RefFieldEditor(
+    private val refField: RefField,
+    private val withSublevels: Boolean,
+) : QWidget(),
+    FieldEditor {
     override val widget: QWidget get() = this
     private val list = QListWidget()
     private val sublevelsCheck = QCheckBox(Strings.SHOW_SUBLEVELS)
@@ -290,13 +314,18 @@ private class RefFieldEditor(private val refField: RefField, private val withSub
 
     private fun checkedIds(): Set<Long> =
         (0 until list.count()).mapNotNullTo(LinkedHashSet()) { i ->
-            val item = list.item(i)
+            val item = list.item(i) ?: return@mapNotNullTo null
             if (item.checkState() == Qt.CheckState.Checked) item.data(Qt.ItemDataRole.UserRole) as? Long else null
         }
 
-    override fun buildCondition(): FilterCondition = RefCondition(
-        refField, checkedIds(), withSublevels && sublevelsCheck.isChecked(), emptyCheck.isChecked(), invertedCheck.isChecked(),
-    )
+    override fun buildCondition(): FilterCondition =
+        RefCondition(
+            refField,
+            checkedIds(),
+            withSublevels && sublevelsCheck.isChecked(),
+            emptyCheck.isChecked(),
+            invertedCheck.isChecked(),
+        )
 
     override fun loadCondition(condition: FilterCondition) {
         condition as RefCondition
@@ -304,9 +333,17 @@ private class RefFieldEditor(private val refField: RefField, private val withSub
         invertedCheck.setChecked(condition.inverted)
         if (withSublevels) sublevelsCheck.setChecked(condition.withDescendants)
         for (i in 0 until list.count()) {
-            val item = list.item(i)
+            val item = list.item(i) ?: continue
             val id = item.data(Qt.ItemDataRole.UserRole) as? Long
-            item.setCheckState(if (id != null && id in condition.ids) Qt.CheckState.Checked else Qt.CheckState.Unchecked)
+            item.setCheckState(
+                if (id != null &&
+                    id in condition.ids
+                ) {
+                    Qt.CheckState.Checked
+                } else {
+                    Qt.CheckState.Unchecked
+                },
+            )
         }
     }
 
@@ -314,12 +351,14 @@ private class RefFieldEditor(private val refField: RefField, private val withSub
         emptyCheck.setChecked(false)
         invertedCheck.setChecked(false)
         sublevelsCheck.setChecked(false)
-        for (i in 0 until list.count()) list.item(i).setCheckState(Qt.CheckState.Unchecked)
+        for (i in 0 until list.count()) list.item(i)?.setCheckState(Qt.CheckState.Unchecked)
     }
 }
 
 /** Amount field editor: от/до, 0 meaning unbounded (`Summa` is always positive — dev_plan.md §5.1). */
-private class AmountFieldEditor : QWidget(), FieldEditor {
+private class AmountFieldEditor :
+    QWidget(),
+    FieldEditor {
     override val widget: QWidget get() = this
     private val fromSpin = QDoubleSpinBox()
     private val toSpin = QDoubleSpinBox()
@@ -331,7 +370,7 @@ private class AmountFieldEditor : QWidget(), FieldEditor {
         for (spin in listOf(fromSpin, toSpin)) {
             spin.setDecimals(2)
             spin.setMinimum(0.0)
-            spin.setMaximum(999999999.0)
+            spin.setMaximum(MAX_FILTER_AMOUNT)
             spin.setSpecialValueText(" ")
         }
         layout.addRow("${Strings.FROM_DATE}:", fromSpin)
@@ -340,12 +379,13 @@ private class AmountFieldEditor : QWidget(), FieldEditor {
         layout.addRow(invertedCheck)
     }
 
-    override fun buildCondition(): FilterCondition = AmountCondition(
-        fromSpin.value().takeIf { it > 0.0 }?.let(BigDecimal::valueOf),
-        toSpin.value().takeIf { it > 0.0 }?.let(BigDecimal::valueOf),
-        emptyCheck.isChecked(),
-        invertedCheck.isChecked(),
-    )
+    override fun buildCondition(): FilterCondition =
+        AmountCondition(
+            fromSpin.value().takeIf { it > 0.0 }?.let(BigDecimal::valueOf),
+            toSpin.value().takeIf { it > 0.0 }?.let(BigDecimal::valueOf),
+            emptyCheck.isChecked(),
+            invertedCheck.isChecked(),
+        )
 
     override fun loadCondition(condition: FilterCondition) {
         condition as AmountCondition
@@ -364,7 +404,9 @@ private class AmountFieldEditor : QWidget(), FieldEditor {
 }
 
 /** Comment field editor: one substring box (always `TextField.Comment` — the panel's only text field). */
-private class TextFieldEditor : QWidget(), FieldEditor {
+private class TextFieldEditor :
+    QWidget(),
+    FieldEditor {
     override val widget: QWidget get() = this
     private val lineEdit = QLineEdit()
     private val emptyCheck = QCheckBox(Strings.FLAG_EMPTY)
@@ -405,7 +447,6 @@ class FilterPanel(
     private val settings: AppSettings,
     parent: QWidget? = null,
 ) : QWidget(parent) {
-
     var quickFilterPanel: QuickFilterPanel? = null
 
     /** Set by [MainWindow] to repaint [JournalGrid] — applying/clearing/loading a filter here
@@ -416,18 +457,19 @@ class FilterPanel(
     private val stack = QStackedWidget()
     private val fieldItems = LinkedHashMap<FilterField, QListWidgetItem>()
 
-    private val editors: Map<FilterField, FieldEditor> = mapOf(
-        FilterField.Date to DateFieldEditor(),
-        FilterField.OperationType to RefFieldEditor(RefField.OperationType, withSublevels = false),
-        FilterField.BudgetItem to RefFieldEditor(RefField.BudgetItem, withSublevels = true),
-        FilterField.Amount to AmountFieldEditor(),
-        FilterField.Currency to RefFieldEditor(RefField.Currency, withSublevels = false),
-        FilterField.Comment to TextFieldEditor(),
-        FilterField.Counterparty to RefFieldEditor(RefField.Counterparty, withSublevels = false),
-        FilterField.AccountFrom to RefFieldEditor(RefField.AccountFrom, withSublevels = false),
-        FilterField.AccountTo to RefFieldEditor(RefField.AccountTo, withSublevels = false),
-        FilterField.Account to RefFieldEditor(RefField.Account, withSublevels = false),
-    )
+    private val editors: Map<FilterField, FieldEditor> =
+        mapOf(
+            FilterField.Date to DateFieldEditor(),
+            FilterField.OperationType to RefFieldEditor(RefField.OperationType, withSublevels = false),
+            FilterField.BudgetItem to RefFieldEditor(RefField.BudgetItem, withSublevels = true),
+            FilterField.Amount to AmountFieldEditor(),
+            FilterField.Currency to RefFieldEditor(RefField.Currency, withSublevels = false),
+            FilterField.Comment to TextFieldEditor(),
+            FilterField.Counterparty to RefFieldEditor(RefField.Counterparty, withSublevels = false),
+            FilterField.AccountFrom to RefFieldEditor(RefField.AccountFrom, withSublevels = false),
+            FilterField.AccountTo to RefFieldEditor(RefField.AccountTo, withSublevels = false),
+            FilterField.Account to RefFieldEditor(RefField.Account, withSublevels = false),
+        )
 
     private val favoritesButton = QToolButton()
     private val favoritesMenu = QMenu(this)
@@ -450,7 +492,11 @@ class FilterPanel(
             fieldItems[field] = item
             stack.addWidget(editors.getValue(field).widget)
         }
-        fieldList.currentRowChanged.connect(this::onFieldSelected)
+        fieldList.currentRowChanged.connect(
+            QMetaObject.Slot1 { row: Int ->
+                if (row in FilterField.entries.indices) stack.setCurrentIndex(row)
+            },
+        )
         fieldList.setCurrentRow(0)
         layout.addWidget(fieldList)
 
@@ -496,23 +542,11 @@ class FilterPanel(
         // A floor low enough to free up most of the dock's space, but still tall enough to show
         // part of the field list and the button row — not the "shrink to nothing" the dock's
         // close (×) button already does.
-        scrollArea.setMinimumHeight(70)
+        scrollArea.setMinimumHeight(MIN_FILTER_SCROLL_HEIGHT)
 
         val outer = QVBoxLayout(this)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(scrollArea)
-    }
-
-    private fun isFieldChecked(field: FilterField): Boolean =
-        fieldItems.getValue(field).checkState() == Qt.CheckState.Checked
-
-    private fun setFieldChecked(field: FilterField, checked: Boolean) {
-        fieldItems.getValue(field).setCheckState(if (checked) Qt.CheckState.Checked else Qt.CheckState.Unchecked)
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onFieldSelected(row: Int) {
-        if (row in FilterField.entries.indices) stack.setCurrentIndex(row)
     }
 
     /** Repopulates every reference field's live entries from the currently open database. */
@@ -542,21 +576,21 @@ class FilterPanel(
 
     @Suppress("UNUSED_PARAMETER")
     fun applyFilterPanel(checked: Boolean = false) {
-        val conditions = FilterField.entries.filter { isFieldChecked(it) }.map { editors.getValue(it).buildCondition() }
-        applyAndNotify(JournalFilter(conditions))
+        val conditions =
+            FilterField.entries
+                .filter { fieldItems.getValue(it).checkState() == Qt.CheckState.Checked }
+                .map { editors.getValue(it).buildCondition() }
+        controller.applyFilter(JournalFilter(conditions))
+        onFilterApplied?.invoke()
     }
 
     @Suppress("UNUSED_PARAMETER")
     fun clearFilterPanel(checked: Boolean = false) {
         FilterField.entries.forEach {
-            setFieldChecked(it, false)
+            fieldItems.getValue(it).setCheckState(Qt.CheckState.Unchecked)
             editors.getValue(it).reset()
         }
-        applyAndNotify(JournalFilter.NONE)
-    }
-
-    private fun applyAndNotify(filter: JournalFilter) {
-        controller.applyFilter(filter)
+        controller.applyFilter(JournalFilter.NONE)
         onFilterApplied?.invoke()
     }
 
@@ -570,7 +604,10 @@ class FilterPanel(
     fun saveCurrentFilter(checked: Boolean = false) {
         val name = QInputDialog.getText(this, Strings.SAVE_FILTER, Strings.SAVE_FILTER_PROMPT)
         if (name.isNullOrBlank()) return
-        val conditions = FilterField.entries.filter { isFieldChecked(it) }.map { editors.getValue(it).buildCondition() }
+        val conditions =
+            FilterField.entries
+                .filter { fieldItems.getValue(it).checkState() == Qt.CheckState.Checked }
+                .map { editors.getValue(it).buildCondition() }
         val json = JournalFilterJson.encodeToString(JournalFilter(conditions))
         settings.addOrReplaceSavedFilter(SavedFilter(name.trim(), json))
         refreshFavoritesMenu()
@@ -586,13 +623,18 @@ class FilterPanel(
     }
 
     private fun loadFilter(filter: JournalFilter) {
-        FilterField.entries.forEach { setFieldChecked(it, false) }
+        FilterField.entries.forEach { fieldItems.getValue(it).setCheckState(Qt.CheckState.Unchecked) }
         for (condition in filter.conditions) {
             val field = fieldOf(condition)
             editors.getValue(field).loadCondition(condition)
-            setFieldChecked(field, true)
+            fieldItems.getValue(field).setCheckState(Qt.CheckState.Checked)
         }
-        applyAndNotify(filter)
+        controller.applyFilter(filter)
+        onFilterApplied?.invoke()
+    }
+
+    private companion object {
+        const val MIN_FILTER_SCROLL_HEIGHT = 70
     }
 
     private fun refreshFavoritesMenu() {
@@ -604,13 +646,18 @@ class FilterPanel(
         }
         for (f in favorites) {
             val action = favoritesMenu.addAction(f.name)
-            action?.triggered?.connect(QMetaObject.Slot0 { loadFilter(JournalFilterJson.decodeFromString(f.filterJson)) })
+            action?.triggered?.connect(
+                QMetaObject.Slot0 { loadFilter(JournalFilterJson.decodeFromString(f.filterJson)) },
+            )
         }
     }
 }
 
 /** Dialog listing saved filters (§6.3 "Загрузить фильтр"), with delete and favorite-toggle. */
-private class LoadFilterDialog(parent: QWidget?, private val settings: AppSettings) : QDialog(parent) {
+private class LoadFilterDialog(
+    parent: QWidget?,
+    private val settings: AppSettings,
+) : QDialog(parent) {
     private val list = QListWidget()
     private var filters: List<SavedFilter> = emptyList()
 
@@ -629,9 +676,13 @@ private class LoadFilterDialog(parent: QWidget?, private val settings: AppSettin
         actionRow.addWidget(deleteButton)
         layout.addLayout(actionRow)
 
-        val buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Ok, QDialogButtonBox.StandardButton.Cancel),
-        )
+        val buttons =
+            QDialogButtonBox(
+                QDialogButtonBox.StandardButtons(
+                    QDialogButtonBox.StandardButton.Ok,
+                    QDialogButtonBox.StandardButton.Cancel,
+                ),
+            )
         buttons.accepted.connect(this::accept)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
@@ -663,3 +714,8 @@ private class LoadFilterDialog(parent: QWidget?, private val settings: AppSettin
 
     fun selectedFilter(): SavedFilter? = filters.getOrNull(list.currentRow())
 }
+
+private const val MODE_YEAR = 3
+private const val MODE_CUSTOM = 4
+private const val MODE_MULTI = 5
+private const val MAX_FILTER_AMOUNT = 999_999_999.0

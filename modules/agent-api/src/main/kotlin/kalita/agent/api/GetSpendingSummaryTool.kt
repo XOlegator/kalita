@@ -6,6 +6,7 @@ package kalita.agent.api
 import kalita.core.Dataset
 import kalita.core.RateService
 import kalita.core.SpendingSummaryService
+import kalita.core.SummaryPeriod
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -21,7 +22,9 @@ import java.time.LocalDate
  * decision not to wait for it — period-to-period comparison, trends and the rest of §12.8 are not
  * in scope here.
  */
-class GetSpendingSummaryTool(private val dataset: Dataset) {
+class GetSpendingSummaryTool(
+    private val dataset: Dataset,
+) {
     fun execute(
         dateFrom: LocalDate? = null,
         dateTo: LocalDate? = null,
@@ -29,7 +32,14 @@ class GetSpendingSummaryTool(private val dataset: Dataset) {
         today: LocalDate = LocalDate.now(),
     ): JsonObject {
         val rates = RateService.of(dataset)
-        val summary = SpendingSummaryService.compute(dataset, rates, dateFrom, dateTo, reductionCurrencyId, today)
+        val summary =
+            SpendingSummaryService.compute(
+                dataset,
+                rates,
+                SummaryPeriod(dateFrom, dateTo),
+                reductionCurrencyId,
+                today,
+            )
         return buildJsonObject {
             putDate("dateFrom", dateFrom)
             putDate("dateTo", dateTo)

@@ -15,10 +15,7 @@ import com.github.ajalt.clikt.parameters.options.required
 import com.github.ajalt.clikt.parameters.types.double
 import com.github.ajalt.clikt.parameters.types.int
 import com.github.ajalt.clikt.parameters.types.long
-import java.io.File
-import java.io.PrintStream
-import java.math.BigDecimal
-import java.time.LocalDate
+import kalita.agent.api.AddOperationsRequest
 import kalita.agent.api.AddOperationsTool
 import kalita.agent.api.AgentConnection
 import kalita.agent.api.AgentConnectionStore
@@ -30,6 +27,7 @@ import kalita.agent.api.GetBalancesTool
 import kalita.agent.api.GetContextTool
 import kalita.agent.api.GetSpendingSummaryTool
 import kalita.agent.api.ListInboxTool
+import kalita.agent.api.ListOperationsQuery
 import kalita.agent.api.ListOperationsTool
 import kalita.agent.api.RejectInboxTool
 import kalita.agent.api.ResolveKind
@@ -52,16 +50,26 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.io.File
+import java.io.PrintStream
+import java.math.BigDecimal
+import java.time.LocalDate
 
 private const val DEVICE = "agent:cli"
 
-internal class RootCommand(private val err: PrintStream) : CliktCommand(name = "kalita") {
+internal class RootCommand(
+    private val err: PrintStream,
+) : CliktCommand(name = "kalita") {
     init {
         // `kalita --version`: the number alone on its own line, nothing else — what a person, a
         // script or an agent that only wants to know what is installed compares. (The installed
         // `kalita` is the GUI launcher too, and used to open a second window for this.) Eager, so
         // that it runs before Clikt notices no subcommand was given — [run] is never reached then.
-        eagerOption("-V", "--version", help = "Show the version and exit") { throw PrintMessage(KalitaVersion.current()) }
+        eagerOption(
+            "-V",
+            "--version",
+            help = "Show the version and exit",
+        ) { throw PrintMessage(KalitaVersion.current()) }
     }
 
     override fun run() {
@@ -73,14 +81,19 @@ internal class RootCommand(private val err: PrintStream) : CliktCommand(name = "
 }
 
 /** `kalita version`: the same number as `--version`, for the person who types it as a command. */
-internal class VersionCommand(private val out: PrintStream) : CliktCommand(name = "version") {
+internal class VersionCommand(
+    private val out: PrintStream,
+) : CliktCommand(name = "version") {
     override fun run() {
         out.println(KalitaVersion.current())
     }
 }
 
 /** `kalita context --json [--db <path>]` (dev_plan.md §12.17). */
-internal class ContextCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "context") {
+internal class ContextCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "context") {
     private val dbPath by option("--db").required()
     private val asJson by option("--json").flag()
 
@@ -88,7 +101,12 @@ internal class ContextCommand(private val out: PrintStream, private val err: Pri
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
         val result = AgentSession.open(file).use { session -> GetContextTool(session.dataset).execute() }
         printResult(result, asJson, out) { r ->
-            val base = r["baseCurrency"]?.jsonObject?.get("name")?.jsonPrimitive?.content
+            val base =
+                r["baseCurrency"]
+                    ?.jsonObject
+                    ?.get("name")
+                    ?.jsonPrimitive
+                    ?.content
             "Сегодня: ${r.getValue("today").jsonPrimitive.content}. Валюта по умолчанию: ${base ?: "—"}."
         }
         throw ProgramResult(exitCodeFor(result))
@@ -96,7 +114,10 @@ internal class ContextCommand(private val out: PrintStream, private val err: Pri
 }
 
 /** `kalita resolve <query> --kind account|budget-item|currency|counterparty|type --json [--db <path>]`. */
-internal class ResolveCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "resolve") {
+internal class ResolveCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "resolve") {
     private val query by argument()
     private val kindArg by option("--kind").required()
     private val dbPath by option("--db").required()
@@ -104,10 +125,7 @@ internal class ResolveCommand(private val out: PrintStream, private val err: Pri
 
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
-        val kind = parseResolveKind(kindArg) ?: run {
-            err.println("unknown --kind: $kindArg")
-            throw ProgramResult(2)
-        }
+        val kind = resolveKindOrExit()
         val result = AgentSession.open(file).use { session -> ResolveTool(session.dataset).execute(query, setOf(kind)) }
         printResult(result, asJson, out) { r ->
             val candidates = r.getValue("candidates").jsonArray
@@ -116,22 +134,33 @@ internal class ResolveCommand(private val out: PrintStream, private val err: Pri
             } else {
                 candidates.joinToString("\n") { c ->
                     val o = c.jsonObject
-                    "${o.getValue("name").jsonPrimitive.content} (id=${o.getValue("id").jsonPrimitive.content}, confidence=${o.getValue("confidence").jsonPrimitive.content})"
+                    "${o.getValue(
+                        "name",
+                    ).jsonPrimitive.content} (id=${o.getValue(
+                        "id",
+                    ).jsonPrimitive.content}, confidence=${o.getValue("confidence").jsonPrimitive.content})"
                 }
             }
         }
         throw ProgramResult(0)
     }
+
+    private fun resolveKindOrExit(): ResolveKind =
+        parseResolveKind(kindArg) ?: run {
+            err.println("unknown --kind: $kindArg")
+            throw ProgramResult(2)
+        }
 }
 
-internal fun parseResolveKind(s: String): ResolveKind? = when (s) {
-    "account" -> ResolveKind.Account
-    "budget-item" -> ResolveKind.BudgetItem
-    "currency" -> ResolveKind.Currency
-    "counterparty" -> ResolveKind.Counterparty
-    "type" -> ResolveKind.OperationType
-    else -> null
-}
+internal fun parseResolveKind(s: String): ResolveKind? =
+    when (s) {
+        "account" -> ResolveKind.Account
+        "budget-item" -> ResolveKind.BudgetItem
+        "currency" -> ResolveKind.Currency
+        "counterparty" -> ResolveKind.Counterparty
+        "type" -> ResolveKind.OperationType
+        else -> null
+    }
 
 /** `kalita op` — parent of `list`/`add`. */
 internal class OpCommand : CliktCommand(name = "op") {
@@ -140,7 +169,10 @@ internal class OpCommand : CliktCommand(name = "op") {
 
 /** `kalita op list [--from DATE] [--to DATE] [--category NAME] [--account NAME] [--type NAME]
  * [--currency NAME] [--text SUBSTR] [--sum] [--offset N] [--limit N] --json [--db <path>]`. */
-internal class OpListCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "list") {
+internal class OpListCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "list") {
     private val dbPath by option("--db").required()
     private val from by option("--from")
     private val to by option("--to")
@@ -157,40 +189,63 @@ internal class OpListCommand(private val out: PrintStream, private val err: Prin
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
         AgentSession.open(file).use { session ->
-            val dataset = session.dataset
-            val resolveTool = ResolveTool(dataset)
-            val budgetItemIds = category?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.BudgetItem, "статью", asJson, out, err)) }.orEmpty()
-            val accountIds = account?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.Account, "счёт", asJson, out, err)) }.orEmpty()
-            val typeIds = type?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.OperationType, "тип операции", asJson, out, err)) }.orEmpty()
-            val currencyIds = currency?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.Currency, "валюту", asJson, out, err)) }.orEmpty()
-            val result = ListOperationsTool(dataset).execute(
-                dateFrom = from?.let(LocalDate::parse),
-                dateTo = to?.let(LocalDate::parse),
-                budgetItemIds = budgetItemIds,
-                accountIds = accountIds,
-                currencyIds = currencyIds,
-                typeIds = typeIds,
-                commentSubstring = text,
-                offset = offset,
-                limit = limit,
-            )
-            printResult(result, asJson, out) { r ->
-                buildString {
-                    append("Найдено операций: ${r.getValue("totalCount").jsonPrimitive.content}\n")
-                    r.getValue("rows").jsonArray.forEach { row ->
-                        val o = row.jsonObject
-                        append("${o["date"]?.jsonPrimitive?.content} ${o["amount"]?.jsonPrimitive?.content} ${o["budgetItem"]?.jsonPrimitive?.content ?: ""}\n")
-                    }
-                    if (sum) append("Сумма: ${r.getValue("aggregate").jsonObject.getValue("sumAmount").jsonPrimitive.content}")
-                }
-            }
+            val result = ListOperationsTool(session.dataset).execute(buildQuery(ResolveTool(session.dataset)))
+            printResult(result, asJson, out, ::formatListResult)
             throw ProgramResult(exitCodeFor(result))
         }
     }
+
+    private fun buildQuery(resolveTool: ResolveTool): ListOperationsQuery {
+        val output = CliOutput(asJson, out, err)
+        return ListOperationsQuery(
+            dateFrom = from?.let(LocalDate::parse),
+            dateTo = to?.let(LocalDate::parse),
+            budgetItemIds =
+                category
+                    ?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.BudgetItem, "статью", output)) }
+                    .orEmpty(),
+            accountIds =
+                account
+                    ?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.Account, "счёт", output)) }
+                    .orEmpty(),
+            currencyIds =
+                currency
+                    ?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.Currency, "валюту", output)) }
+                    .orEmpty(),
+            typeIds =
+                type
+                    ?.let {
+                        setOf(resolveIdOrExit(resolveTool, it, ResolveKind.OperationType, "тип операции", output))
+                    }.orEmpty(),
+            commentSubstring = text,
+            offset = offset,
+            limit = limit,
+        )
+    }
+
+    private fun formatListResult(r: JsonObject): String =
+        buildString {
+            append("Найдено операций: ${r.getValue("totalCount").jsonPrimitive.content}\n")
+            r.getValue("rows").jsonArray.forEach { row ->
+                val o = row.jsonObject
+                val dateVal = o["date"]?.jsonPrimitive?.content
+                val amountVal = o["amount"]?.jsonPrimitive?.content
+                val itemVal = o["budgetItem"]?.jsonPrimitive?.content.orEmpty()
+                append("$dateVal $amountVal $itemVal\n")
+            }
+            if (sum) {
+                append(
+                    "Сумма: ${r.getValue("aggregate").jsonObject.getValue("sumAmount").jsonPrimitive.content}",
+                )
+            }
+        }
 }
 
 /** `kalita op add ...` — a single operation from flags, or `--batch <file.json>` (dev_plan.md §12.17). */
-internal class OpAddCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "add") {
+internal class OpAddCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "add") {
     private val dbPath by option("--db").required()
     private val batch by option("--batch")
     private val type by option("--type")
@@ -210,56 +265,70 @@ internal class OpAddCommand(private val out: PrintStream, private val err: Print
 
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
-        if (batch != null && currency != null) {
-            err.println("--currency cannot be used with --batch; specify currency in each batch item")
-            throw ProgramResult(2)
-        }
-        val writeMode = parseWriteMode(mode) ?: run {
-            err.println("unknown --mode: $mode (expected read-only|draft|write)")
-            throw ProgramResult(2)
-        }
+        val writeMode = validateArgsAndMode()
         val limits = WriteLimits(maxAmount?.let(::BigDecimal), maxDaily?.let(::BigDecimal))
+        val output = CliOutput(asJson, out, err)
 
         AgentSession.open(file).use { session ->
             val dataset = session.dataset
             val resolveTool = ResolveTool(dataset)
             val today = LocalDate.now()
-            val paramsList = if (batch != null) {
-                readBatch(File(requireNotNull(batch)))
-            } else {
-                listOf(singleParams())
-            }
-            val drafts = paramsList.map { buildDraft(dataset, resolveTool, it, today, asJson, out, err) }
+            val paramsList =
+                if (batch != null) {
+                    readBatch(File(requireNotNull(batch)))
+                } else {
+                    listOf(singleParams())
+                }
+            val drafts = paramsList.map { buildDraft(dataset, resolveTool, it, today, output) }
 
-            val result = AddOperationsTool(session).execute(
-                drafts = drafts,
-                mode = writeMode,
-                limits = limits,
-                dryRun = dryRun,
-                clientRequestId = requestId,
-                device = DEVICE,
-                today = today,
-            )
+            val result =
+                AddOperationsTool(session).execute(
+                    AddOperationsRequest(
+                        drafts = drafts,
+                        mode = writeMode,
+                        limits = limits,
+                        dryRun = dryRun,
+                        clientRequestId = requestId,
+                        device = DEVICE,
+                        today = today,
+                    ),
+                )
             printResult(result, asJson, out) { r -> humanOpAddSummary(r) }
             throw ProgramResult(exitCodeFor(result))
         }
     }
 
-    private fun singleParams(): OpAddParams = OpAddParams(
-        type = requireFlag(type, "--type"),
-        amount = BigDecimal(requireFlag(amount, "--amount")),
-        category = requireFlag(category, "--category"),
-        account = requireFlag(account, "--account"),
-        accountTo = accountTo,
-        date = requireFlag(date, "--date"),
-        comment = comment,
-        currency = currency,
-    )
-
-    private fun requireFlag(value: String?, name: String): String = value ?: run {
-        err.println("missing required option: $name (or use --batch)")
-        throw ProgramResult(2)
+    private fun validateArgsAndMode(): WriteMode {
+        if (batch != null && currency != null) {
+            err.println("--currency cannot be used with --batch; specify currency in each batch item")
+            throw ProgramResult(2)
+        }
+        return parseWriteMode(mode) ?: run {
+            err.println("unknown --mode: $mode (expected read-only|draft|write)")
+            throw ProgramResult(2)
+        }
     }
+
+    private fun singleParams(): OpAddParams =
+        OpAddParams(
+            type = requireFlag(type, "--type"),
+            amount = BigDecimal(requireFlag(amount, "--amount")),
+            category = requireFlag(category, "--category"),
+            account = requireFlag(account, "--account"),
+            accountTo = accountTo,
+            date = requireFlag(date, "--date"),
+            comment = comment,
+            currency = currency,
+        )
+
+    private fun requireFlag(
+        value: String?,
+        name: String,
+    ): String =
+        value ?: run {
+            err.println("missing required option: $name (or use --batch)")
+            throw ProgramResult(2)
+        }
 
     private fun readBatch(file: File): List<OpAddParams> {
         if (!file.isFile) {
@@ -274,7 +343,10 @@ internal class OpAddCommand(private val out: PrintStream, private val err: Print
 /** `kalita op update <id> --type ... --amount ... --category ... --account ... [--account-to]
  * --date ... [--comment] --request-id ... --json [--db <path>]`. Write mode only (dev_plan.md
  * §12.14: "только если включено пользователем") — unlike `op add`, there is no `--mode` flag. */
-internal class OpUpdateCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "update") {
+internal class OpUpdateCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "update") {
     private val id by argument().long()
     private val dbPath by option("--db").required()
     private val type by option("--type").required()
@@ -295,22 +367,30 @@ internal class OpUpdateCommand(private val out: PrintStream, private val err: Pr
             val resolveTool = ResolveTool(dataset)
             val today = LocalDate.now()
             val params = OpAddParams(type, BigDecimal(amount), category, account, accountTo, date, comment, currency)
-            val draft = buildDraft(dataset, resolveTool, params, today, asJson, out, err)
-            val result = UpdateOperationTool(session).execute(
-                id = id,
-                draft = draft,
-                mode = WriteMode.Write,
-                clientRequestId = requestId,
-                device = DEVICE,
-            )
-            printResult(result, asJson, out) { r -> if (r.ok()) "Изменено: $id" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+            val draft = buildDraft(dataset, resolveTool, params, today, CliOutput(asJson, out, err))
+            val result =
+                UpdateOperationTool(session).execute(
+                    id = id,
+                    draft = draft,
+                    mode = WriteMode.Write,
+                    clientRequestId = requestId,
+                    device = DEVICE,
+                )
+            printResult(
+                result,
+                asJson,
+                out,
+            ) { r -> if (r.ok()) "Изменено: $id" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
             throw ProgramResult(exitCodeFor(result))
         }
     }
 }
 
 /** `kalita op delete <id> --request-id ... --json [--db <path>]`. Write mode only. */
-internal class OpDeleteCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "delete") {
+internal class OpDeleteCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "delete") {
     private val id by argument().long()
     private val dbPath by option("--db").required()
     private val requestId by option("--request-id").required()
@@ -318,14 +398,24 @@ internal class OpDeleteCommand(private val out: PrintStream, private val err: Pr
 
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
-        val result = AgentSession.open(file).use { session -> DeleteOperationTool(session).execute(id, WriteMode.Write, requestId, DEVICE) }
-        printResult(result, asJson, out) { r -> if (r.ok()) "Удалено: $id" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+        val result =
+            AgentSession.open(file).use { session ->
+                DeleteOperationTool(session).execute(id, WriteMode.Write, requestId, DEVICE)
+            }
+        printResult(
+            result,
+            asJson,
+            out,
+        ) { r -> if (r.ok()) "Удалено: $id" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
         throw ProgramResult(exitCodeFor(result))
     }
 }
 
 /** `kalita op restore <id> --request-id ... --json [--db <path>]`. Write mode only. */
-internal class OpRestoreCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "restore") {
+internal class OpRestoreCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "restore") {
     private val id by argument().long()
     private val dbPath by option("--db").required()
     private val requestId by option("--request-id").required()
@@ -333,8 +423,15 @@ internal class OpRestoreCommand(private val out: PrintStream, private val err: P
 
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
-        val result = AgentSession.open(file).use { session -> RestoreOperationTool(session).execute(id, WriteMode.Write, requestId, DEVICE) }
-        printResult(result, asJson, out) { r -> if (r.ok()) "Восстановлено: $id" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+        val result =
+            AgentSession.open(file).use { session ->
+                RestoreOperationTool(session).execute(id, WriteMode.Write, requestId, DEVICE)
+            }
+        printResult(
+            result,
+            asJson,
+            out,
+        ) { r -> if (r.ok()) "Восстановлено: $id" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
         throw ProgramResult(exitCodeFor(result))
     }
 }
@@ -343,7 +440,10 @@ internal class OpRestoreCommand(private val out: PrintStream, private val err: P
  * fallback — reverses a changeSetId returned by an earlier write-mode call (`op add`/`update`/
  * `delete`/`restore`, `dict add` or `inbox approve`), scoped to this same device (dev_plan.md
  * §12.13's `undo_changes`: "rollback of batches created by this agent"). */
-internal class UndoCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "undo") {
+internal class UndoCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "undo") {
     private val changeSetId by argument()
     private val dbPath by option("--db").required()
     private val requestId by option("--request-id").required()
@@ -351,8 +451,15 @@ internal class UndoCommand(private val out: PrintStream, private val err: PrintS
 
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
-        val result = AgentSession.open(file).use { session -> UndoChangesTool(session).execute(changeSetId, WriteMode.Write, requestId, DEVICE) }
-        printResult(result, asJson, out) { r -> if (r.ok()) "Откат выполнен: $changeSetId" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+        val result =
+            AgentSession.open(file).use { session ->
+                UndoChangesTool(session).execute(changeSetId, WriteMode.Write, requestId, DEVICE)
+            }
+        printResult(
+            result,
+            asJson,
+            out,
+        ) { r -> if (r.ok()) "Откат выполнен: $changeSetId" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
         throw ProgramResult(exitCodeFor(result))
     }
 }
@@ -382,83 +489,135 @@ internal class DictAddCommand(
 
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
-        val kind = parseDictionaryKind(kindArg) ?: run {
+        val kind = resolveKindOrExit()
+        val output = CliOutput(asJson, out, err)
+        AgentSession.open(file).use { session ->
+            val parentId =
+                if (kind == DictionaryKind.BudgetItem) {
+                    parent?.let {
+                        resolveIdOrExit(
+                            ResolveTool(session.dataset),
+                            it,
+                            ResolveKind.BudgetItem,
+                            "статью-родитель",
+                            output,
+                        )
+                    }
+                } else {
+                    null
+                }
+            val result =
+                addDictionaryItemWithRate(
+                    session,
+                    NewDictionaryItemSpec(
+                        kind = kind,
+                        name = name,
+                        parentId = parentId,
+                        cbId = cbId,
+                        explicitRate = rate,
+                        date = LocalDate.now(),
+                        clientRequestId = requestId,
+                        device = DEVICE,
+                    ),
+                    rateLookup.takeUnless { noRateLookup },
+                )
+            printResult(result, asJson, out, ::formatDictAddResult)
+            throw ProgramResult(exitCodeFor(result))
+        }
+    }
+
+    private fun resolveKindOrExit(): DictionaryKind =
+        parseDictionaryKind(kindArg) ?: run {
             err.println("unknown --kind: $kindArg")
             throw ProgramResult(2)
         }
-        AgentSession.open(file).use { session ->
-            val parentId = if (kind == DictionaryKind.BudgetItem) {
-                parent?.let { resolveIdOrExit(ResolveTool(session.dataset), it, ResolveKind.BudgetItem, "статью-родитель", asJson, out, err) }
-            } else {
-                null
+
+    private fun formatDictAddResult(r: JsonObject): String {
+        if (!r.ok()) return "Ошибка: ${r["error"]?.jsonPrimitive?.content}"
+        return buildString {
+            append("Добавлено: ${r["kind"]?.jsonPrimitive?.content} id=${r["id"]?.jsonPrimitive?.content}")
+            r["cbId"]?.jsonPrimitive?.contentOrNull?.let { append(", код $it") }
+            r["rate"]?.jsonObject?.let {
+                append(", курс ${it["value"]?.jsonPrimitive?.content} на ${it["date"]?.jsonPrimitive?.content}")
             }
-            val result = addDictionaryItemWithRate(
-                session, kind, name, parentId, cbId, rate, LocalDate.now(), rateLookup.takeUnless { noRateLookup }, requestId, DEVICE,
-            )
-            printResult(result, asJson, out) { r ->
-                if (!r.ok()) return@printResult "Ошибка: ${r["error"]?.jsonPrimitive?.content}"
-                buildString {
-                    append("Добавлено: ${r["kind"]?.jsonPrimitive?.content} id=${r["id"]?.jsonPrimitive?.content}")
-                    r["cbId"]?.jsonPrimitive?.contentOrNull?.let { append(", код $it") }
-                    r["rate"]?.jsonObject?.let { append(", курс ${it["value"]?.jsonPrimitive?.content} на ${it["date"]?.jsonPrimitive?.content}") }
-                    r["rateNote"]?.jsonPrimitive?.contentOrNull?.let { append("\n$it") }
-                    if (r["rate"] == null && r["rateNote"] == null) r["rateHint"]?.jsonPrimitive?.contentOrNull?.let { append("\n$it") }
-                }
+            r["rateNote"]?.jsonPrimitive?.contentOrNull?.let { append("\n$it") }
+            if (r["rate"] == null && r["rateNote"] == null) {
+                r["rateHint"]?.jsonPrimitive?.contentOrNull?.let { append("\n$it") }
             }
-            throw ProgramResult(exitCodeFor(result))
         }
     }
 }
 
 /**
- * `kalita dict set-code --currency NAME [--cb-id CODE] [--db <path>]` — sets a currency's code (`Currency.CB_ID`): the ISO
- * code or the Bank of Russia id a rate source finds it by. Without `--cb-id` the code is derived from the currency's name.
+ * `kalita dict set-code --currency NAME [--cb-id CODE] [--db <path>]` — sets a currency's code (`Currency.CB_ID`):
+ * the ISO code or the Bank of Russia id a rate source finds it by. Without `--cb-id` the code is derived from the
+ * currency's name.
  */
-internal class DictSetCodeCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "set-code") {
+internal class DictSetCodeCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "set-code") {
     private val currencyName by option("--currency").required()
     private val cbId by option("--cb-id")
     private val dbPath by option("--db").required()
 
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
-        AgentSession.open(file).use { session ->
-            val currency = session.dataset.currencies.firstOrNull { !it.deleted && it.name.equals(currencyName, ignoreCase = true) } ?: run {
+        AgentSession.open(file).use(::applyCodeChange)
+    }
+
+    private fun applyCodeChange(session: AgentSession) {
+        val currency =
+            session.dataset.currencies.firstOrNull {
+                !it.deleted && it.name.equals(currencyName, ignoreCase = true)
+            } ?: run {
                 err.println("no such currency: $currencyName")
                 throw ProgramResult(2)
             }
-            val code = CurrencyCatalog.codeOrSuggestion(currency.name, cbId) ?: run {
+        val code =
+            CurrencyCatalog.codeOrSuggestion(currency.name, cbId) ?: run {
                 err.println("the name «${currency.name}» suggests no code — pass --cb-id")
                 throw ProgramResult(2)
             }
-            if (code == currency.cbId) {
-                out.println("${currency.name}: код уже $code")
-                return
-            }
-            val outcome = session.submit("Код валюты «${currency.name}»: ${currency.cbId ?: "—"} → $code", DEVICE) { builder ->
+        if (code == currency.cbId) {
+            out.println("${currency.name}: код уже $code")
+            return
+        }
+        val outcome =
+            session.submit("Код валюты «${currency.name}»: ${currency.cbId ?: "—"} → $code", DEVICE) { builder ->
                 builder.update(Table.Currencies, currency.id, mapOf("CB_ID" to code))
             }
-            when (val result = outcome.result) {
-                is SubmitResult.Applied -> out.println("${currency.name}: код ${currency.cbId ?: "—"} → $code")
-                is SubmitResult.Conflicts -> {
-                    err.println("Не записано: данные изменены извне, повторите команду.")
-                    throw ProgramResult(1)
-                }
-                is SubmitResult.Failed -> {
-                    err.println("Не записано: ${result.reason}")
-                    throw ProgramResult(1)
-                }
+        reportCodeChange(outcome.result, currency.name, currency.cbId, code)
+    }
+
+    private fun reportCodeChange(
+        result: SubmitResult,
+        name: String?,
+        oldCode: String?,
+        code: String,
+    ) {
+        when (result) {
+            is SubmitResult.Applied -> out.println("$name: код ${oldCode ?: "—"} → $code")
+            is SubmitResult.Conflicts -> {
+                err.println("Не записано: данные изменены извне, повторите команду.")
+                throw ProgramResult(1)
+            }
+            is SubmitResult.Failed -> {
+                err.println("Не записано: ${result.reason}")
+                throw ProgramResult(1)
             }
         }
     }
 }
 
-internal fun parseDictionaryKind(s: String): DictionaryKind? = when (s) {
-    "account" -> DictionaryKind.Account
-    "budget-item" -> DictionaryKind.BudgetItem
-    "counterparty" -> DictionaryKind.Counterparty
-    "currency" -> DictionaryKind.Currency
-    else -> null
-}
+internal fun parseDictionaryKind(s: String): DictionaryKind? =
+    when (s) {
+        "account" -> DictionaryKind.Account
+        "budget-item" -> DictionaryKind.BudgetItem
+        "counterparty" -> DictionaryKind.Counterparty
+        "currency" -> DictionaryKind.Currency
+        else -> null
+    }
 
 private fun humanOpAddSummary(r: JsonObject): String {
     if (!r.ok()) return "Ошибка: ${r["error"]?.jsonPrimitive?.content ?: r}"
@@ -469,15 +628,19 @@ private fun humanOpAddSummary(r: JsonObject): String {
     return "Режим $mode$dry: принято $accepted, отклонено $rejected."
 }
 
-internal fun parseWriteMode(s: String): WriteMode? = when (s) {
-    "read-only" -> WriteMode.ReadOnly
-    "draft" -> WriteMode.Draft
-    "write" -> WriteMode.Write
-    else -> null
-}
+internal fun parseWriteMode(s: String): WriteMode? =
+    when (s) {
+        "read-only" -> WriteMode.ReadOnly
+        "draft" -> WriteMode.Draft
+        "write" -> WriteMode.Write
+        else -> null
+    }
 
 /** `kalita balance --json [--db <path>]`. */
-internal class BalanceCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "balance") {
+internal class BalanceCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "balance") {
     private val dbPath by option("--db").required()
     private val asJson by option("--json").flag()
 
@@ -486,7 +649,11 @@ internal class BalanceCommand(private val out: PrintStream, private val err: Pri
         val result = AgentSession.open(file).use { session -> GetBalancesTool(session.dataset).execute() }
         printResult(result, asJson, out) { r ->
             val total = r.getValue("total").jsonObject
-            "ИТОГО: получено ${total.getValue("received").jsonPrimitive.content}, потрачено ${total.getValue("spent").jsonPrimitive.content}, остаток ${total.getValue("balance").jsonPrimitive.content}."
+            "ИТОГО: получено ${total.getValue(
+                "received",
+            ).jsonPrimitive.content}, потрачено ${total.getValue(
+                "spent",
+            ).jsonPrimitive.content}, остаток ${total.getValue("balance").jsonPrimitive.content}."
         }
         throw ProgramResult(exitCodeFor(result))
     }
@@ -494,7 +661,10 @@ internal class BalanceCommand(private val out: PrintStream, private val err: Pri
 
 /** `kalita summary [--from DATE] [--to DATE] --json [--db <path>]` — defaults to the current month,
  * same as the journal's own default filter, when both `--from`/`--to` are omitted. */
-internal class SummaryCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "summary") {
+internal class SummaryCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "summary") {
     private val dbPath by option("--db").required()
     private val from by option("--from")
     private val to by option("--to")
@@ -502,17 +672,28 @@ internal class SummaryCommand(private val out: PrintStream, private val err: Pri
 
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
-        val result = AgentSession.open(file).use { session ->
-            GetSpendingSummaryTool(session.dataset).execute(dateFrom = from?.let(LocalDate::parse), dateTo = to?.let(LocalDate::parse))
-        }
+        val result =
+            AgentSession.open(file).use { session ->
+                GetSpendingSummaryTool(
+                    session.dataset,
+                ).execute(dateFrom = from?.let(LocalDate::parse), dateTo = to?.let(LocalDate::parse))
+            }
         printResult(result, asJson, out) { r ->
             buildString {
                 r.getValue("byBudgetItem").jsonArray.forEach { line ->
                     val o = line.jsonObject
-                    append("${o["budgetItem"]?.jsonPrimitive?.content ?: "—"}: ${o.getValue("net").jsonPrimitive.content}\n")
+                    append(
+                        "${o["budgetItem"]?.jsonPrimitive?.content ?: "—"}: ${o.getValue(
+                            "net",
+                        ).jsonPrimitive.content}\n",
+                    )
                 }
                 val totals = r.getValue("totals").jsonObject
-                append("ИТОГО: доход ${totals.getValue("income").jsonPrimitive.content}, расход ${totals.getValue("expense").jsonPrimitive.content}")
+                append(
+                    "ИТОГО: доход ${totals.getValue(
+                        "income",
+                    ).jsonPrimitive.content}, расход ${totals.getValue("expense").jsonPrimitive.content}",
+                )
             }
         }
         throw ProgramResult(exitCodeFor(result))
@@ -524,7 +705,10 @@ internal class InboxCommand : CliktCommand(name = "inbox") {
     override fun run() = Unit
 }
 
-internal class InboxListCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "list") {
+internal class InboxListCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "list") {
     private val dbPath by option("--db").required()
     private val asJson by option("--json").flag()
 
@@ -533,13 +717,24 @@ internal class InboxListCommand(private val out: PrintStream, private val err: P
         val result = AgentSession.open(file).use { session -> ListInboxTool(session).execute() }
         printResult(result, asJson, out) { r ->
             val entries = r.getValue("entries").jsonArray
-            if (entries.isEmpty()) "Входящих нет." else entries.joinToString("\n") { it.jsonObject.getValue("id").jsonPrimitive.content }
+            if (entries.isEmpty()) {
+                "Входящих нет."
+            } else {
+                entries.joinToString("\n") {
+                    it.jsonObject
+                        .getValue("id")
+                        .jsonPrimitive.content
+                }
+            }
         }
         throw ProgramResult(0)
     }
 }
 
-internal class InboxApproveCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "approve") {
+internal class InboxApproveCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "approve") {
     private val inboxId by argument()
     private val dbPath by option("--db").required()
     private val asJson by option("--json").flag()
@@ -547,12 +742,19 @@ internal class InboxApproveCommand(private val out: PrintStream, private val err
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
         val result = AgentSession.open(file).use { session -> ApproveInboxTool(session).execute(inboxId) }
-        printResult(result, asJson, out) { r -> if (r.ok()) "Подтверждено: $inboxId" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+        printResult(
+            result,
+            asJson,
+            out,
+        ) { r -> if (r.ok()) "Подтверждено: $inboxId" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
         throw ProgramResult(exitCodeFor(result))
     }
 }
 
-internal class InboxRejectCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "reject") {
+internal class InboxRejectCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "reject") {
     private val inboxId by argument()
     private val dbPath by option("--db").required()
     private val asJson by option("--json").flag()
@@ -560,13 +762,19 @@ internal class InboxRejectCommand(private val out: PrintStream, private val err:
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
         val result = AgentSession.open(file).use { session -> RejectInboxTool(session).execute(inboxId) }
-        printResult(result, asJson, out) { r -> if (r.ok()) "Отклонено: $inboxId" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+        printResult(
+            result,
+            asJson,
+            out,
+        ) { r -> if (r.ok()) "Отклонено: $inboxId" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
         throw ProgramResult(exitCodeFor(result))
     }
 }
 
 /** `kalita schema --json` (FR-AG1): a structured description of every tool, for an agent or a human skimming it. */
-internal class SchemaCommand(private val out: PrintStream) : CliktCommand(name = "schema") {
+internal class SchemaCommand(
+    private val out: PrintStream,
+) : CliktCommand(name = "schema") {
     private val asJson by option("--json").flag()
 
     override fun run() {
@@ -588,7 +796,10 @@ internal class AgentCommand : CliktCommand(name = "agent") {
 }
 
 /** `kalita agent list --db <path> [--json]`. */
-internal class AgentListCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "list") {
+internal class AgentListCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "list") {
     private val dbPath by option("--db").required()
     private val asJson by option("--json").flag()
 
@@ -596,13 +807,20 @@ internal class AgentListCommand(private val out: PrintStream, private val err: P
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
         AgentSession.open(file).use { session ->
             val connections = AgentConnectionStore(session.dataDirectory).list()
-            val result = buildJsonObject {
-                put("ok", true)
-                put("connections", JsonArray(connections.map(::encodeConnection)))
-            }
+            val result =
+                buildJsonObject {
+                    put("ok", true)
+                    put("connections", JsonArray(connections.map(::encodeConnection)))
+                }
             printResult(result, asJson, out) { r ->
                 val list = r.getValue("connections").jsonArray
-                if (list.isEmpty()) "Подключений нет." else list.joinToString("\n") { describeConnection(it.jsonObject) }
+                if (list.isEmpty()) {
+                    "Подключений нет."
+                } else {
+                    list.joinToString(
+                        "\n",
+                    ) { describeConnection(it.jsonObject) }
+                }
             }
             throw ProgramResult(0)
         }
@@ -611,7 +829,10 @@ internal class AgentListCommand(private val out: PrintStream, private val err: P
 
 /** `kalita agent add --db <path> --name NAME --mode read-only|draft|write [--max-amount N]
  * [--max-daily N] [--json]`: adds a connection, or replaces the one with the same `--name`. */
-internal class AgentAddCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "add") {
+internal class AgentAddCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "add") {
     private val dbPath by option("--db").required()
     private val name by option("--name").required()
     private val mode by option("--mode").required()
@@ -621,22 +842,37 @@ internal class AgentAddCommand(private val out: PrintStream, private val err: Pr
 
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
-        val writeMode = parseWriteMode(mode) ?: run {
-            err.println("unknown --mode: $mode (expected read-only|draft|write)")
-            throw ProgramResult(2)
-        }
+        val writeMode = resolveWriteModeOrExit()
         AgentSession.open(file).use { session ->
-            val connection = AgentConnection(name, writeMode, WriteLimits(maxAmount?.let(::BigDecimal), maxDaily?.let(::BigDecimal)))
+            val connection =
+                AgentConnection(name, writeMode, WriteLimits(maxAmount?.let(::BigDecimal), maxDaily?.let(::BigDecimal)))
             AgentConnectionStore(session.dataDirectory).upsert(connection)
-            val result = buildJsonObject { put("ok", true); put("connection", encodeConnection(connection)) }
-            printResult(result, asJson, out) { r -> "Сохранено: ${describeConnection(r.getValue("connection").jsonObject)}" }
+            val result =
+                buildJsonObject {
+                    put("ok", true)
+                    put("connection", encodeConnection(connection))
+                }
+            printResult(
+                result,
+                asJson,
+                out,
+            ) { r -> "Сохранено: ${describeConnection(r.getValue("connection").jsonObject)}" }
             throw ProgramResult(0)
         }
     }
+
+    private fun resolveWriteModeOrExit(): WriteMode =
+        parseWriteMode(mode) ?: run {
+            err.println("unknown --mode: $mode (expected read-only|draft|write)")
+            throw ProgramResult(2)
+        }
 }
 
 /** `kalita agent remove --db <path> --name NAME [--json]`. */
-internal class AgentRemoveCommand(private val out: PrintStream, private val err: PrintStream) : CliktCommand(name = "remove") {
+internal class AgentRemoveCommand(
+    private val out: PrintStream,
+    private val err: PrintStream,
+) : CliktCommand(name = "remove") {
     private val dbPath by option("--db").required()
     private val name by option("--name").required()
     private val asJson by option("--json").flag()
@@ -651,19 +887,21 @@ internal class AgentRemoveCommand(private val out: PrintStream, private val err:
     }
 }
 
-private fun encodeConnection(c: AgentConnection): JsonObject = buildJsonObject {
-    put("name", c.name)
-    put("mode", c.mode.name)
-    c.limits.maxOperationAmount?.let { put("maxOperationAmount", it.toPlainString()) }
-    c.limits.maxDailyAmount?.let { put("maxDailyAmount", it.toPlainString()) }
-}
+private fun encodeConnection(c: AgentConnection): JsonObject =
+    buildJsonObject {
+        put("name", c.name)
+        put("mode", c.mode.name)
+        c.limits.maxOperationAmount?.let { put("maxOperationAmount", it.toPlainString()) }
+        c.limits.maxDailyAmount?.let { put("maxDailyAmount", it.toPlainString()) }
+    }
 
 private fun describeConnection(o: JsonObject): String {
     val name = o.getValue("name").jsonPrimitive.content
     val mode = o.getValue("mode").jsonPrimitive.content
-    val limitsText = listOfNotNull(
-        o["maxOperationAmount"]?.jsonPrimitive?.content?.let { "операция ≤ $it" },
-        o["maxDailyAmount"]?.jsonPrimitive?.content?.let { "сутки ≤ $it" },
-    ).joinToString(", ")
+    val limitsText =
+        listOfNotNull(
+            o["maxOperationAmount"]?.jsonPrimitive?.content?.let { "операция ≤ $it" },
+            o["maxDailyAmount"]?.jsonPrimitive?.content?.let { "сутки ≤ $it" },
+        ).joinToString(", ")
     return "$name: $mode" + if (limitsText.isNotEmpty()) " ($limitsText)" else ""
 }

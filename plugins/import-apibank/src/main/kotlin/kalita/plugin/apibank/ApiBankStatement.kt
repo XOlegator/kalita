@@ -41,20 +41,63 @@ data class Statement(
 internal object ApiBankStatementParser {
     private val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd/uuuu")
     private val ACCOUNT = Regex("""^\s*(\d{3}-\d{6,}-\d{2})\s*([A-Z]{3})?\s*$""")
+    private val EXCEL_EPOCH: LocalDate = LocalDate.of(1899, 12, 30)
+    private const val MONEY_SCALE = 2
+
+    private data class StatementHeader(
+        val clientName: String?,
+        val accountNumber: String?,
+        val accountCurrency: String?,
+        val from: LocalDate?,
+        val to: LocalDate?,
+    )
+
+    private data class ColumnMap(
+        val date: Int,
+        val description: Int,
+        val status: Int,
+        val amount: Int,
+        val currency: Int?,
+        val other: Int?,
+        val base: Int?,
+    )
 
     fun parse(sheet: BiffSheet): Statement {
-        val headerRow = (0 until sheet.rowCount).firstOrNull { r -> sheet.row(r).any { (_, v) -> v.toString().trim().equals("Value date", ignoreCase = true) } }
-            ?: error("не найдена строка заголовков таблицы («Value date»)")
+        val headerRow =
+            (0 until sheet.rowCount).firstOrNull { r ->
+                sheet.row(r).any { (_, v) -> v.toString().trim().equals("Value date", ignoreCase = true) }
+            } ?: error("не найдена строка заголовков таблицы («Value date»)")
         val columns = sheet.row(headerRow).associate { (c, v) -> v.toString().trim().lowercase() to c }
-        fun col(name: String) = columns[name.lowercase()] ?: error("в заголовке таблицы нет колонки «$name»")
-        val cDate = col("Value date")
-        val cDescription = col("Description")
-        val cStatus = col("Status")
-        val cAmount = col("Amount")
-        val cCurrency = columns["currency"]
-        val cOther = columns["other party account"]
-        val cBase = columns.entries.firstOrNull { it.key.startsWith("amount in ") }?.value
+        val cols = mapColumns(columns)
+        val header = parseHeaderMetadata(sheet, headerRow)
+        val lines = parseStatementRows(sheet, headerRow, cols, header.accountCurrency)
+        return Statement(
+            clientName = header.clientName?.takeIf { it.isNotEmpty() } ?: error("в шапке выписки нет «Client name»"),
+            accountNumber = header.accountNumber ?: error("в шапке выписки не найден номер счёта"),
+            accountCurrency = header.accountCurrency,
+            from = header.from,
+            to = header.to,
+            lines = lines,
+        )
+    }
 
+    private fun mapColumns(columns: Map<String, Int>): ColumnMap {
+        fun col(name: String) = columns[name.lowercase()] ?: error("в заголовке таблицы нет колонки «$name»")
+        return ColumnMap(
+            date = col("Value date"),
+            description = col("Description"),
+            status = col("Status"),
+            amount = col("Amount"),
+            currency = columns["currency"],
+            other = columns["other party account"],
+            base = columns.entries.firstOrNull { it.key.startsWith("amount in ") }?.value,
+        )
+    }
+
+    private fun parseHeaderMetadata(
+        sheet: BiffSheet,
+        headerRow: Int,
+    ): StatementHeader {
         var clientName: String? = null
         var accountNumber: String? = null
         var accountCurrency: String? = null
@@ -70,55 +113,91 @@ internal object ApiBankStatementParser {
                     label.equals("Client name", ignoreCase = true) -> clientName = next
                     label.equals("From", ignoreCase = true) -> from = nextCell?.let(::parseDate)
                     label.equals("To", ignoreCase = true) -> to = nextCell?.let(::parseDate)
-                    else -> ACCOUNT.matchEntire(label)?.let { m ->
-                        accountNumber = m.groupValues[1] + (m.groupValues[2].takeIf { it.isNotEmpty() } ?: "")
-                        accountCurrency = m.groupValues[2].takeIf { it.isNotEmpty() }
-                    }
+                    else ->
+                        ACCOUNT.matchEntire(label)?.let { m ->
+                            accountNumber = m.groupValues[1] + m.groupValues[2]
+                            accountCurrency = m.groupValues[2].takeIf { it.isNotEmpty() }
+                        }
                 }
             }
         }
-
-        val lines = ArrayList<StatementLine>()
-        for (r in headerRow + 1 until sheet.rowCount) {
-            val dateCell = sheet.value(r, cDate) ?: continue
-            val date = parseDate(dateCell) ?: continue
-            val description = sheet.value(r, cDescription)?.toString()?.trim().orEmpty()
-            val amountCell = sheet.value(r, cAmount) ?: continue
-            val amount = parseAmount(amountCell) ?: continue
-            lines += StatementLine(
-                valueDate = date,
-                otherPartyAccount = cOther?.let { sheet.value(r, it) }?.toString()?.trim()?.takeIf { it.isNotEmpty() },
-                description = description,
-                status = sheet.value(r, cStatus)?.toString()?.trim().orEmpty(),
-                amount = amount,
-                currency = (cCurrency?.let { sheet.value(r, it) }?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: accountCurrency ?: "").uppercase(),
-                amountInBase = cBase?.let { sheet.value(r, it) }?.let(::parseAmount),
-            )
-        }
-        return Statement(
-            clientName = clientName?.takeIf { it.isNotEmpty() } ?: error("в шапке выписки нет «Client name»"),
-            accountNumber = accountNumber ?: error("в шапке выписки не найден номер счёта"),
-            accountCurrency = accountCurrency,
-            from = from,
-            to = to,
-            lines = lines,
-        )
+        return StatementHeader(clientName, accountNumber, accountCurrency, from, to)
     }
 
-    private fun parseDateOrNull(text: String): LocalDate? = runCatching { LocalDate.parse(text.trim(), DATE) }.getOrNull()
+    private fun parseStatementRows(
+        sheet: BiffSheet,
+        headerRow: Int,
+        cols: ColumnMap,
+        accountCurrency: String?,
+    ): List<StatementLine> =
+        (headerRow + 1 until sheet.rowCount).mapNotNull { r ->
+            val date = sheet.value(r, cols.date)?.let(::parseDate)
+            val amount = sheet.value(r, cols.amount)?.let(::parseAmount)
+            if (date == null || amount == null) {
+                null
+            } else {
+                StatementLine(
+                    valueDate = date,
+                    otherPartyAccount =
+                        cols.other
+                            ?.let { sheet.value(r, it) }
+                            ?.toString()
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() },
+                    description =
+                        sheet
+                            .value(r, cols.description)
+                            ?.toString()
+                            ?.trim()
+                            .orEmpty(),
+                    status =
+                        sheet
+                            .value(r, cols.status)
+                            ?.toString()
+                            ?.trim()
+                            .orEmpty(),
+                    amount = amount,
+                    currency =
+                        (
+                            cols.currency
+                                ?.let { sheet.value(r, it) }
+                                ?.toString()
+                                ?.trim()
+                                ?.takeIf { it.isNotEmpty() }
+                                ?: accountCurrency.orEmpty()
+                        ).uppercase(),
+                    amountInBase = cols.base?.let { sheet.value(r, it) }?.let(::parseAmount),
+                )
+            }
+        }
+
+    private fun parseDateOrNull(text: String): LocalDate? =
+        runCatching { LocalDate.parse(text.trim(), DATE) }.getOrNull()
 
     /** Text `MM/dd/yyyy` as the bank writes it, or an Excel serial day if a cell came through as a number. */
-    fun parseDate(cell: Any): LocalDate? = when (cell) {
-        is Double -> if (cell > 1) LocalDate.of(1899, 12, 30).plusDays(cell.toLong()) else null
-        else -> parseDateOrNull(cell.toString())
-    }
+    fun parseDate(cell: Any): LocalDate? =
+        when (cell) {
+            is Double -> if (cell > 1) EXCEL_EPOCH.plusDays(cell.toLong()) else null
+            else -> parseDateOrNull(cell.toString())
+        }
 
     /** `"-16,835.00"` / `"1,650.00"` / `"-0.00"` (thousands separated by commas, dot decimals), or a numeric cell. */
-    fun parseAmount(cell: Any): BigDecimal? = when (cell) {
-        is Double -> BigDecimal.valueOf(cell).setScale(2, RoundingMode.HALF_UP)
-        else -> {
-            val t = cell.toString().trim().replace(",", "").replace(" ", "").replace(" ", "")
-            if (t.isEmpty()) null else runCatching { BigDecimal(t).setScale(2, RoundingMode.HALF_UP) }.getOrNull()
+    fun parseAmount(cell: Any): BigDecimal? =
+        when (cell) {
+            is Double -> BigDecimal.valueOf(cell).setScale(MONEY_SCALE, RoundingMode.HALF_UP)
+            else -> {
+                val t =
+                    cell
+                        .toString()
+                        .trim()
+                        .replace(",", "")
+                        .replace("\u00A0", "")
+                        .replace(" ", "")
+                if (t.isEmpty()) {
+                    null
+                } else {
+                    runCatching { BigDecimal(t).setScale(MONEY_SCALE, RoundingMode.HALF_UP) }.getOrNull()
+                }
+            }
         }
-    }
 }

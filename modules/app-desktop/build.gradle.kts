@@ -25,12 +25,13 @@ sourceSets {
 // (Package.getImplementationVersion()), rather than hand-maintaining the version string a third
 // place. Only present when run from the built jar (installDist/jpackage) — :run's classpath uses
 // the raw class directories instead, no manifest, so onAbout falls back to "dev" there.
-val appVersion: String = run {
-    val manifest = rootProject.file(".release-please-manifest.json")
-    val text = manifest.readText()
-    Regex("\"\\.\"\\s*:\\s*\"([^\"]+)\"").find(text)?.groupValues?.get(1)
-        ?: error("Could not read the app version from ${manifest.path}")
-}
+val appVersion: String =
+    run {
+        val manifest = rootProject.file(".release-please-manifest.json")
+        val text = manifest.readText()
+        Regex("\"\\.\"\\s*:\\s*\"([^\"]+)\"").find(text)?.groupValues?.get(1)
+            ?: error("Could not read the app version from ${manifest.path}")
+    }
 
 tasks.named<Jar>("jar") {
     manifest {
@@ -58,8 +59,7 @@ dependencies {
     implementation(libs.jna.platform)
     // Agent connection settings only (dev_plan.md §12.14/§12.15, AgentConnectionStore) — the
     // «Агенты» dialog manages the same per-database file `kalita mcp --connection` reads. agent-api
-    // must not depend back on app-desktop (AgentApiModule's own deferred-scope note); this edge only
-    // ever goes this one direction.
+    // must not depend back on app-desktop; this edge only ever goes this one direction.
     implementation(project(":modules:agent-api"))
     // Main.kt dispatches recognized CLI subcommands (`mcp`, `context`, …) to app-cli's own `run()`
     // before Qt is touched (dev_plan.md §12.12: one `kalita` on PATH is both the CLI/MCP server and

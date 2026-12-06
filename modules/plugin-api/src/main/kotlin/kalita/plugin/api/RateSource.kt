@@ -7,7 +7,10 @@ import kalita.core.Currency
 import java.math.BigDecimal
 import java.time.LocalDate
 
-/** Value of one unit of the currency [currencyId] (a `Currency.id` of the open database) on [date], in the source's quote currency. */
+/**
+ * Value of one unit of the currency [currencyId] (a `Currency.id` of the open database) on [date],
+ * in the source's quote currency.
+ */
 data class RateQuote(
     val currencyId: Long,
     val date: LocalDate,
@@ -47,5 +50,10 @@ interface RateSource {
      * exactly [from], the last one before it is included under its own date, so a request for a
      * weekend still yields the rate in force. Throws on a network or format failure.
      */
-    suspend fun fetch(host: PluginHost, currencies: List<Currency>, from: LocalDate, to: LocalDate): RateFetchResult
+    suspend fun fetch(
+        host: PluginHost,
+        currencies: List<Currency>,
+        from: LocalDate,
+        to: LocalDate,
+    ): RateFetchResult
 }

@@ -36,7 +36,10 @@ data class CategoryRule(
         /** The bank line's description (falls back here when a statement has no separate merchant). */
         DESCRIPTION,
 
-        /** [kalita.plugin.api.BankTransaction.merchant], or the description's text before the first comma when the statement has none. */
+        /**
+         * [kalita.plugin.api.BankTransaction.merchant], or the description's text before the first comma
+         * when the statement has none.
+         */
         MERCHANT,
 
         /** The merchant category code, compared as written (`5411`). */
@@ -45,17 +48,30 @@ data class CategoryRule(
 
     enum class Match { CONTAINS, STARTS_WITH, EQUALS }
 
-    /** A rule with nothing to match or nothing to set is never applied — the editor refuses to save one, this guards hand-edited files. */
+    /**
+     * A rule with nothing to match or nothing to set is never applied — the editor refuses to save one,
+     * this guards hand-edited files.
+     */
     val usable: Boolean get() = pattern.isNotBlank() && (budgetItemId != null || counterpartyId != null)
 
-    fun matches(description: String, merchant: String?, mcc: String?): Boolean {
-        if (!usable) return false
-        val subject = when (field) {
-            Field.DESCRIPTION -> HistoryCategorizer.normalize(description)
-            Field.MERCHANT -> merchant?.let(HistoryCategorizer::normalize)?.takeIf { it.isNotEmpty() }
-                ?: HistoryCategorizer.merchantOf(HistoryCategorizer.normalize(description))
-            Field.MCC -> mcc?.trim() ?: return false
-        }
+    fun matches(
+        description: String,
+        merchant: String?,
+        mcc: String?,
+    ): Boolean {
+        val subject =
+            if (!usable) {
+                null
+            } else {
+                when (field) {
+                    Field.DESCRIPTION -> HistoryCategorizer.normalize(description)
+                    Field.MERCHANT ->
+                        merchant?.let(HistoryCategorizer::normalize)?.takeIf { it.isNotEmpty() }
+                            ?: HistoryCategorizer.merchantOf(HistoryCategorizer.normalize(description))
+                    Field.MCC -> mcc?.trim()
+                }
+            }
+        if (subject == null) return false
         val p = if (field == Field.MCC) pattern.trim() else HistoryCategorizer.normalize(pattern)
         return when (match) {
             Match.CONTAINS -> subject.contains(p)
@@ -70,9 +86,15 @@ data class CategoryRule(
          * hand: the merchant part of its description (so other branches and later dates of the
          * same shop match too), «содержит».
          */
-        fun fromBankLine(description: String, merchant: String?, budgetItemId: Long?, counterpartyId: Long?): CategoryRule {
-            val key = merchant?.let(HistoryCategorizer::normalize)?.takeIf { it.isNotEmpty() }
-                ?: HistoryCategorizer.merchantOf(HistoryCategorizer.normalize(description))
+        fun fromBankLine(
+            description: String,
+            merchant: String?,
+            budgetItemId: Long?,
+            counterpartyId: Long?,
+        ): CategoryRule {
+            val key =
+                merchant?.let(HistoryCategorizer::normalize)?.takeIf { it.isNotEmpty() }
+                    ?: HistoryCategorizer.merchantOf(HistoryCategorizer.normalize(description))
             return CategoryRule(Field.MERCHANT, Match.CONTAINS, key, budgetItemId, counterpartyId)
         }
     }
@@ -83,15 +105,17 @@ data class CategoryRule(
  * `<dataDirectory>/category-rules.json` — the same place as the bank mappings (dev_plan.md §9.4,
  * §10.7), so the rules travel with a shared database through Nextcloud.
  */
-class CategoryRuleStore(dataDirectory: File) {
+class CategoryRuleStore(
+    dataDirectory: File,
+) {
     private val file = File(dataDirectory, "category-rules.json")
 
     fun read(): List<CategoryRule> {
-        if (!file.isFile) return emptyList()
-        val text = file.readText()
+        val text = if (file.isFile) file.readText() else ""
         if (text.isBlank()) return emptyList()
         val root = Json.parseToJsonElement(text).jsonObject
-        return root["rules"]?.jsonArray?.mapNotNull { runCatching { decode(it.jsonObject) }.getOrNull() }.orEmpty()
+        val entries = root["rules"]?.jsonArray.orEmpty()
+        return entries.mapNotNull { runCatching { decode(it.jsonObject) }.getOrNull() }
     }
 
     fun write(rules: List<CategoryRule>) {
@@ -105,30 +129,49 @@ class CategoryRuleStore(dataDirectory: File) {
      * re-files it rather than leaving a stale duplicate further down.
      */
     fun add(rule: CategoryRule) {
-        fun normalized(r: CategoryRule) = if (r.field == CategoryRule.Field.MCC) r.pattern.trim() else HistoryCategorizer.normalize(r.pattern)
-        val same = { r: CategoryRule -> r.field == rule.field && r.match == rule.match && normalized(r) == normalized(rule) }
+        fun normalized(r: CategoryRule) =
+            if (r.field ==
+                CategoryRule.Field.MCC
+            ) {
+                r.pattern.trim()
+            } else {
+                HistoryCategorizer.normalize(r.pattern)
+            }
+        val same = { r: CategoryRule ->
+            r.field == rule.field &&
+                r.match == rule.match &&
+                normalized(r) == normalized(rule)
+        }
         write(listOf(rule) + read().filterNot(same))
     }
 
-    private fun encode(r: CategoryRule): JsonObject = buildJsonObject {
-        put("field", r.field.name)
-        put("match", r.match.name)
-        put("pattern", r.pattern)
-        put("budgetItem", r.budgetItemId?.let(::JsonPrimitive) ?: JsonNull)
-        put("counterparty", r.counterpartyId?.let(::JsonPrimitive) ?: JsonNull)
-    }
+    private fun encode(r: CategoryRule): JsonObject =
+        buildJsonObject {
+            put("field", r.field.name)
+            put("match", r.match.name)
+            put("pattern", r.pattern)
+            put("budgetItem", r.budgetItemId?.let(::JsonPrimitive) ?: JsonNull)
+            put("counterparty", r.counterpartyId?.let(::JsonPrimitive) ?: JsonNull)
+        }
 
-    private fun decode(o: JsonObject) = CategoryRule(
-        field = CategoryRule.Field.valueOf(o.getValue("field").jsonPrimitive.content),
-        match = CategoryRule.Match.valueOf(o.getValue("match").jsonPrimitive.content),
-        pattern = o.getValue("pattern").jsonPrimitive.let { require(it.isString); it.content },
-        budgetItemId = optionalId(o, "budgetItem"),
-        counterpartyId = optionalId(o, "counterparty"),
-    )
+    private fun decode(o: JsonObject) =
+        CategoryRule(
+            field = CategoryRule.Field.valueOf(o.getValue("field").jsonPrimitive.content),
+            match = CategoryRule.Match.valueOf(o.getValue("match").jsonPrimitive.content),
+            pattern =
+                o.getValue("pattern").jsonPrimitive.let {
+                    require(it.isString)
+                    it.content
+                },
+            budgetItemId = optionalId(o, "budgetItem"),
+            counterpartyId = optionalId(o, "counterparty"),
+        )
 
-    private fun optionalId(o: JsonObject, key: String): Long? {
-        val value = o[key] ?: return null
-        if (value is JsonNull) return null
+    private fun optionalId(
+        o: JsonObject,
+        key: String,
+    ): Long? {
+        val value = o[key]?.takeUnless { it is JsonNull } ?: return null
         val primitive = value.jsonPrimitive
         require(!primitive.isString)
         return requireNotNull(primitive.longOrNull)
@@ -140,8 +183,15 @@ class CategoryRuleStore(dataDirectory: File) {
  * pointing at a budget item or counterparty that has since been deleted from [dataset] is
  * skipped rather than proposing a dead reference.
  */
-class RuleCategorizer(private val rules: List<CategoryRule>, private val dataset: Dataset? = null) : Categorizer {
-    override suspend fun suggest(description: String, merchant: String?, mcc: String?): List<CategorizerSuggestion> {
+class RuleCategorizer(
+    private val rules: List<CategoryRule>,
+    private val dataset: Dataset? = null,
+) : Categorizer {
+    override suspend fun suggest(
+        description: String,
+        merchant: String?,
+        mcc: String?,
+    ): List<CategorizerSuggestion> {
         val rule = rules.firstOrNull { it.matches(description, merchant, mcc) && alive(it) } ?: return emptyList()
         return listOf(CategorizerSuggestion(rule.budgetItemId, null, rule.counterpartyId, 1.0f))
     }

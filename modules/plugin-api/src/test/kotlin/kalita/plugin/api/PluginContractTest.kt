@@ -14,24 +14,37 @@ import java.time.LocalDate
  * injected, and be discovered by a plain `is` check — the shape a loader built on top of this
  * module (not yet written, §9.2 Этап 9) will rely on.
  */
-private class FakeStatementPlugin : Plugin, StatementImporter, Categorizer {
-    override val descriptor = PluginDescriptor(
-        id = "fake-statement",
-        displayName = "Fake Bank",
-        version = PluginVersion(0, 1, 0),
-        requiredApiVersion = PLUGIN_API_VERSION,
-        settings = SettingsSchema(listOf(SettingsField.Secret(id = "apiToken", label = "API token", required = true))),
-    )
+private class FakeStatementPlugin :
+    Plugin,
+    StatementImporter,
+    Categorizer {
+    override val descriptor =
+        PluginDescriptor(
+            id = "fake-statement",
+            displayName = "Fake Bank",
+            version = PluginVersion(0, 1, 0),
+            requiredApiVersion = PLUGIN_API_VERSION,
+            settings =
+                SettingsSchema(
+                    listOf(SettingsField.Secret(id = "apiToken", label = "API token", required = true)),
+                ),
+        )
 
     override val supportedExtensions = setOf("csv")
 
     lateinit var token: String
 
-    override fun initialize(host: PluginHost, settings: Map<String, Any?>) {
+    override fun initialize(
+        host: PluginHost,
+        settings: Map<String, Any?>,
+    ) {
         token = host.secretStore.get("apiToken") ?: error("apiToken not provisioned")
     }
 
-    override suspend fun import(fileBytes: ByteArray, fileName: String): List<BankTransaction> =
+    override suspend fun import(
+        fileBytes: ByteArray,
+        fileName: String,
+    ): List<BankTransaction> =
         listOf(
             BankTransaction(
                 source = descriptor.id,
@@ -46,16 +59,20 @@ private class FakeStatementPlugin : Plugin, StatementImporter, Categorizer {
             ),
         )
 
-    override suspend fun suggest(description: String, merchant: String?, mcc: String?) =
-        listOf(CategorizerSuggestion(budgetItemId = 42, accountId = null, counterpartyId = null, confidence = 0.9f))
+    override suspend fun suggest(
+        description: String,
+        merchant: String?,
+        mcc: String?,
+    ) = listOf(CategorizerSuggestion(budgetItemId = 42, accountId = null, counterpartyId = null, confidence = 0.9f))
 }
 
 class PluginContractTest {
     @Test
     fun `a plugin can implement several extension points and is found by a type check`() {
         val plugin = FakeStatementPlugin()
-        val extensionPoints = listOf<Any>(plugin).filterIsInstance<StatementImporter>() +
-            listOf<Any>(plugin).filterIsInstance<Categorizer>()
+        val extensionPoints =
+            listOf<Any>(plugin).filterIsInstance<StatementImporter>() +
+                listOf<Any>(plugin).filterIsInstance<Categorizer>()
         extensionPoints shouldHaveSize 2
     }
 
@@ -77,13 +94,14 @@ class PluginContractTest {
     }
 
     @Test
-    fun `import turns a statement file into bank transactions`() = kotlinx.coroutines.test.runTest {
-        val plugin = FakeStatementPlugin()
+    fun `import turns a statement file into bank transactions`() =
+        kotlinx.coroutines.test.runTest {
+            val plugin = FakeStatementPlugin()
 
-        val transactions = plugin.import("Coffee shop".toByteArray(), "statement.csv")
+            val transactions = plugin.import("Coffee shop".toByteArray(), "statement.csv")
 
-        transactions shouldHaveSize 1
-        transactions[0].source shouldBe "fake-statement"
-        transactions[0].status shouldBe BankTransaction.Status.Posted
-    }
+            transactions shouldHaveSize 1
+            transactions[0].source shouldBe "fake-statement"
+            transactions[0].status shouldBe BankTransaction.Status.Posted
+        }
 }

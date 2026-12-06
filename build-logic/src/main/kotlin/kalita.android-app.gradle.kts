@@ -59,6 +59,8 @@ android {
 
     lint {
         checkReleaseBuilds = false
+        warningsAsErrors = true
+        abortOnError = true
     }
 }
 
@@ -66,6 +68,9 @@ kotlin {
     jvmToolchain(25)
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        allWarningsAsErrors.set(true)
+        extraWarnings.set(true)
+        progressiveMode.set(true)
     }
 }
 

@@ -32,35 +32,73 @@ internal object Jackcess {
     const val PRIMARY_KEY_NAME: String = com.healthmarketscience.jackcess.IndexBuilder.PRIMARY_KEY_NAME
 
     // Charset is deliberately never set (dev_plan.md §3.2 item 6): windows-1251 breaks catalog lookup.
-    fun open(file: File, readOnly: Boolean = false, autoSync: Boolean = true): Database =
-        com.healthmarketscience.jackcess.DatabaseBuilder(file).setReadOnly(readOnly).setAutoSync(autoSync).open().localDates()
+    fun open(
+        file: File,
+        readOnly: Boolean = false,
+        autoSync: Boolean = true,
+    ): Database =
+        com.healthmarketscience.jackcess
+            .DatabaseBuilder(file.toPath())
+            .setReadOnly(readOnly)
+            .setAutoSync(autoSync)
+            .open()
+            .localDates()
 
     /** New, empty Jet 4 (Access 2000) file — the format X-Cash itself uses. */
     fun create(file: File): Database =
-        com.healthmarketscience.jackcess.DatabaseBuilder.create(com.healthmarketscience.jackcess.Database.FileFormat.V2000, file).localDates()
+        com.healthmarketscience.jackcess.DatabaseBuilder
+            .create(
+                com.healthmarketscience.jackcess.Database.FileFormat.V2000,
+                file,
+            ).localDates()
 
-    fun lengthInUnits(column: ColumnBuilder, units: Int): ColumnBuilder = column.setLengthInUnits(units)
+    fun lengthInUnits(
+        column: ColumnBuilder,
+        units: Int,
+    ): ColumnBuilder = column.setLengthInUnits(units)
 
     fun autoNumber(column: ColumnBuilder): ColumnBuilder = column.setAutoNumber(true)
 
-    fun indexOn(index: IndexBuilder, ascending: Boolean, vararg columns: String): IndexBuilder =
-        index.addColumns(ascending, *columns)
+    fun indexOn(
+        index: IndexBuilder,
+        ascending: Boolean,
+        vararg columns: String,
+    ): IndexBuilder = index.addColumns(ascending, *columns)
 
     fun primaryKey(index: IndexBuilder): IndexBuilder = index.setPrimaryKey()
 
     fun unique(index: IndexBuilder): IndexBuilder = index.setUnique()
 
-    fun cursor(table: JetTable): Cursor = com.healthmarketscience.jackcess.CursorBuilder.createCursor(table)
+    fun cursor(table: JetTable): Cursor =
+        com.healthmarketscience.jackcess.CursorBuilder
+            .createCursor(table)
 
-    fun cursor(index: JetIndex): IndexCursor = com.healthmarketscience.jackcess.CursorBuilder.createCursor(index)
+    fun cursor(index: JetIndex): IndexCursor =
+        com.healthmarketscience.jackcess.CursorBuilder
+            .createCursor(index)
 
-    fun primaryKeyCursor(table: JetTable): IndexCursor = com.healthmarketscience.jackcess.CursorBuilder.createPrimaryKeyCursor(table)
+    fun primaryKeyCursor(table: JetTable): IndexCursor =
+        com.healthmarketscience.jackcess.CursorBuilder
+            .createPrimaryKeyCursor(table)
 
-    fun findRowByPrimaryKey(table: JetTable, id: Any): JetRow? =
-        com.healthmarketscience.jackcess.CursorBuilder.findRowByPrimaryKey(table, id)
+    fun findRowByPrimaryKey(
+        table: JetTable,
+        id: Any,
+    ): JetRow? =
+        com.healthmarketscience.jackcess.CursorBuilder
+            .findRowByPrimaryKey(table, id)
+}
 
-    // Explicit rather than relying on the line's default, which a JVM system property can change:
-    // all of storage-mdb reads and writes java.time.LocalDateTime (§9.5).
-    private fun Database.localDates(): Database =
-        apply { dateTimeType = com.healthmarketscience.jackcess.DateTimeType.LOCAL_DATE_TIME }
+// Explicit rather than relying on the line's default, which a JVM system property can change:
+// all of storage-mdb reads and writes java.time.LocalDateTime (§9.5).
+private fun Database.localDates(): Database =
+    apply { dateTimeType = com.healthmarketscience.jackcess.DateTimeType.LOCAL_DATE_TIME }
+
+internal fun indexOnColumns(
+    index: IndexBuilder,
+    ascending: Boolean,
+    columns: List<String>,
+): IndexBuilder {
+    columns.forEach { index.addColumns(ascending, it) }
+    return index
 }

@@ -12,54 +12,70 @@ package kalita.core
  * a modified tree. The caller passes these changes to the storage layer (via `ChangeSetBuilder`,
  * once it exists) to persist them atomically.
  */
-class BudgetTreeService(dataset: Dataset) {
+class BudgetTreeService(
+    dataset: Dataset,
+) {
     private val tree = BudgetTree(dataset.budgetItems)
 
-    private val protectedIds: Set<Long> = dataset.operationTypes
-        .filter { !it.deleted }
-        .mapNotNullTo(HashSet()) { it.budgetRootId }
+    private val protectedIds: Set<Long> =
+        dataset.operationTypes
+            .filter { !it.deleted }
+            .mapNotNullTo(HashSet()) { it.budgetRootId }
 
     /** Whether the item is a budget-item root of a live operation type and cannot be moved or deleted. */
     fun isProtected(id: Long): Boolean = id in protectedIds
 
     /** Move the item one position up among its siblings (`Ctrl+↑`, FR-11). */
-    fun moveUp(id: Long): MoveResult {
-        val item = tree.item(id) ?: return MoveResult.ItemNotFound
-        if (isProtected(id)) return MoveResult.Protected
-        val siblings = siblings(item)
-        val index = siblings.indexOfFirst { it.id == id }
-        if (index <= 0) return MoveResult.AlreadyAtBound
-        return swap(siblings, index, index - 1)
-    }
+    fun moveUp(id: Long): MoveResult = shift(id, delta = -1)
 
     /** Move the item one position down among its siblings (`Ctrl+↓`, FR-11). */
-    fun moveDown(id: Long): MoveResult {
+    fun moveDown(id: Long): MoveResult = shift(id, delta = 1)
+
+    private fun shift(
+        id: Long,
+        delta: Int,
+    ): MoveResult {
         val item = tree.item(id) ?: return MoveResult.ItemNotFound
-        if (isProtected(id)) return MoveResult.Protected
-        val siblings = siblings(item)
+        val siblings = if (isProtected(id)) emptyList() else siblings(item)
         val index = siblings.indexOfFirst { it.id == id }
-        if (index < 0 || index >= siblings.lastIndex) return MoveResult.AlreadyAtBound
-        return swap(siblings, index, index + 1)
+        val target = index + delta
+        return when {
+            isProtected(id) -> MoveResult.Protected
+            index < 0 || target !in siblings.indices -> MoveResult.AlreadyAtBound
+            else -> swap(siblings, index, target)
+        }
     }
 
     /**
      * Move the item (with its entire subtree) to [newParentId] (`Ctrl+X` / `Ctrl+V`, FR-11).
      * Pass `null` to move to the root level ("Вставить в корень").
      */
-    fun move(id: Long, newParentId: Long?): MoveResult {
+    fun move(
+        id: Long,
+        newParentId: Long?,
+    ): MoveResult {
         val item = tree.item(id) ?: return MoveResult.ItemNotFound
-        if (isProtected(id)) return MoveResult.Protected
-        if (item.parentId == newParentId) return MoveResult.SameParent
-        if (newParentId != null) {
-            tree.item(newParentId) ?: return MoveResult.ItemNotFound
-            if (newParentId in tree.withDescendants(listOf(id))) return MoveResult.WouldCycle
-        }
+        val validationError =
+            when {
+                isProtected(id) -> MoveResult.Protected
+                item.parentId == newParentId -> MoveResult.SameParent
+                newParentId != null && tree.item(newParentId) == null -> MoveResult.ItemNotFound
+                newParentId != null && newParentId in tree.withDescendants(listOf(id)) -> MoveResult.WouldCycle
+                else -> null
+            }
+        return validationError ?: performMove(item, newParentId)
+    }
+
+    private fun performMove(
+        item: BudgetItem,
+        newParentId: Long?,
+    ): MoveResult.Ok {
         val newSiblings = if (newParentId == null) tree.roots else tree.children(newParentId)
         val maxOrd = newSiblings.maxOfOrNull { it.ord ?: 0L } ?: 0L
         return MoveResult.Ok(
             listOf(
-                TreeChange.ParentChanged(id, item.parentId, newParentId),
-                TreeChange.OrdChanged(id, item.ord, maxOrd + 1),
+                TreeChange.ParentChanged(item.id, item.parentId, newParentId),
+                TreeChange.OrdChanged(item.id, item.ord, maxOrd + 1),
             ),
         )
     }
@@ -69,7 +85,11 @@ class BudgetTreeService(dataset: Dataset) {
         return if (parentId == null) tree.roots else tree.children(parentId)
     }
 
-    private fun swap(siblings: List<BudgetItem>, from: Int, to: Int): MoveResult {
+    private fun swap(
+        siblings: List<BudgetItem>,
+        from: Int,
+        to: Int,
+    ): MoveResult {
         val a = siblings[from]
         val b = siblings[to]
         if (a.ord != null && b.ord != null && a.ord != b.ord) {
@@ -81,14 +101,16 @@ class BudgetTreeService(dataset: Dataset) {
             )
         }
         // Equal or null Ord values — renumber all siblings so the swap takes effect.
-        val reordered = siblings.toMutableList().also {
-            it[from] = b
-            it[to] = a
-        }
-        val changes = reordered.mapIndexedNotNull { i, s ->
-            val newOrd = (i + 1).toLong()
-            if (s.ord != newOrd) TreeChange.OrdChanged(s.id, s.ord, newOrd) else null
-        }
+        val reordered =
+            siblings.toMutableList().also {
+                it[from] = b
+                it[to] = a
+            }
+        val changes =
+            reordered.mapIndexedNotNull { i, s ->
+                val newOrd = (i + 1).toLong()
+                if (s.ord != newOrd) TreeChange.OrdChanged(s.id, s.ord, newOrd) else null
+            }
         return MoveResult.Ok(changes)
     }
 }
@@ -97,18 +119,33 @@ class BudgetTreeService(dataset: Dataset) {
 sealed interface TreeChange {
     val itemId: Long
 
-    data class OrdChanged(override val itemId: Long, val old: Long?, val new: Long) : TreeChange
-    data class ParentChanged(override val itemId: Long, val old: Long?, val new: Long?) : TreeChange
+    data class OrdChanged(
+        override val itemId: Long,
+        val old: Long?,
+        val new: Long,
+    ) : TreeChange
+
+    data class ParentChanged(
+        override val itemId: Long,
+        val old: Long?,
+        val new: Long?,
+    ) : TreeChange
 }
 
 /** Result of a [BudgetTreeService] mutation. */
 sealed interface MoveResult {
     /** The changes to apply; may touch more than one item (e.g. an Ord swap). */
-    data class Ok(val changes: List<TreeChange>) : MoveResult
+    data class Ok(
+        val changes: List<TreeChange>,
+    ) : MoveResult
 
     data object ItemNotFound : MoveResult
+
     data object Protected : MoveResult
+
     data object AlreadyAtBound : MoveResult
+
     data object WouldCycle : MoveResult
+
     data object SameParent : MoveResult
 }

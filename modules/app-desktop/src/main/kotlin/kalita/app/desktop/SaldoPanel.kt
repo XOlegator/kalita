@@ -29,7 +29,6 @@ class SaldoPanel(
     private val controller: AppController,
     parent: QWidget? = null,
 ) : QWidget(parent) {
-
     private val tableModel = SaldoTableModel()
     internal val tableView = QTableView()
 
@@ -54,6 +53,7 @@ class SaldoPanel(
 }
 
 private enum class SaldoCol { Account, Currency, Received, Spent, Balance }
+
 private val SALDO_COLS = SaldoCol.entries.toTypedArray()
 
 private class SaldoTableModel : QAbstractTableModel() {
@@ -61,7 +61,11 @@ private class SaldoTableModel : QAbstractTableModel() {
     private var total: SaldoTotal = SaldoTotal(BigDecimal.ZERO, BigDecimal.ZERO, emptySet())
     private var dataset: kalita.core.Dataset = kalita.core.Dataset.EMPTY
 
-    fun setData(lines: List<SaldoLine>, total: SaldoTotal, dataset: kalita.core.Dataset) {
+    fun setData(
+        lines: List<SaldoLine>,
+        total: SaldoTotal,
+        dataset: kalita.core.Dataset,
+    ) {
         beginResetModel()
         this.lines = lines
         this.total = total
@@ -73,30 +77,38 @@ private class SaldoTableModel : QAbstractTableModel() {
 
     override fun columnCount(parent: QModelIndex): Int = SALDO_COLS.size
 
-    override fun data(index: QModelIndex, role: Int): Any? {
+    override fun data(
+        index: QModelIndex,
+        role: Int,
+    ): Any? {
         val col = SALDO_COLS.getOrNull(index.column()) ?: return null
         val isTotalRow = index.row() == lines.size
-
-        if (role == Qt.ItemDataRole.DisplayRole) {
-            if (isTotalRow) return totalText(col)
-            val line = lines.getOrNull(index.row()) ?: return null
-            return lineText(line, col)
-        }
-        if (role == Qt.ItemDataRole.FontRole && isTotalRow) {
-            val font = QFont()
-            font.setBold(true)
-            return font
-        }
-        if (role == Qt.ItemDataRole.ForegroundRole) {
-            val balance = if (isTotalRow) total.balance else lines.getOrNull(index.row())?.balance
-            if (col == SaldoCol.Balance && balance != null && balance < BigDecimal.ZERO) {
-                return QBrush(QColor(200, 0, 0))
+        return when (role) {
+            Qt.ItemDataRole.DisplayRole ->
+                if (isTotalRow) {
+                    totalText(col)
+                } else {
+                    lines.getOrNull(index.row())?.let { lineText(it, col) }
+                }
+            Qt.ItemDataRole.FontRole ->
+                if (isTotalRow) QFont().apply { setBold(true) } else null
+            Qt.ItemDataRole.ForegroundRole -> {
+                val balance = if (isTotalRow) total.balance else lines.getOrNull(index.row())?.balance
+                if (col == SaldoCol.Balance && balance != null && balance < BigDecimal.ZERO) {
+                    QBrush(QColor(NEGATIVE_RED, 0, 0))
+                } else {
+                    null
+                }
             }
+            else -> null
         }
-        return null
     }
 
-    override fun headerData(section: Int, orientation: Qt.Orientation, role: Int): Any? {
+    override fun headerData(
+        section: Int,
+        orientation: Qt.Orientation,
+        role: Int,
+    ): Any? {
         if (role != Qt.ItemDataRole.DisplayRole || orientation != Qt.Orientation.Horizontal) return null
         return when (SALDO_COLS.getOrNull(section)) {
             SaldoCol.Account -> Strings.ACCOUNTS_TITLE
@@ -108,22 +120,31 @@ private class SaldoTableModel : QAbstractTableModel() {
         }
     }
 
-    private fun lineText(line: SaldoLine, col: SaldoCol): String = when (col) {
-        SaldoCol.Account -> dataset.account(line.accountId)?.name ?: ""
-        SaldoCol.Currency -> line.currencyId?.let { dataset.currency(it)?.name } ?: ""
-        SaldoCol.Received -> formatWhole(line.received)
-        SaldoCol.Spent -> formatWhole(line.spent)
-        SaldoCol.Balance -> formatWhole(line.balance)
-    }
+    private fun lineText(
+        line: SaldoLine,
+        col: SaldoCol,
+    ): String =
+        when (col) {
+            SaldoCol.Account -> dataset.account(line.accountId)?.name.orEmpty()
+            SaldoCol.Currency -> line.currencyId?.let { dataset.currency(it)?.name }.orEmpty()
+            SaldoCol.Received -> formatWhole(line.received)
+            SaldoCol.Spent -> formatWhole(line.spent)
+            SaldoCol.Balance -> formatWhole(line.balance)
+        }
 
-    private fun totalText(col: SaldoCol): String = when (col) {
-        SaldoCol.Account -> Strings.TOTAL
-        SaldoCol.Currency -> ""
-        SaldoCol.Received -> formatWhole(total.received)
-        SaldoCol.Spent -> formatWhole(total.spent)
-        SaldoCol.Balance -> formatWhole(total.balance)
-    }
+    private fun totalText(col: SaldoCol): String =
+        when (col) {
+            SaldoCol.Account -> Strings.TOTAL
+            SaldoCol.Currency -> ""
+            SaldoCol.Received -> formatWhole(total.received)
+            SaldoCol.Spent -> formatWhole(total.spent)
+            SaldoCol.Balance -> formatWhole(total.balance)
+        }
 
     private fun formatWhole(value: BigDecimal): String =
         Formatter.amount(value, scale = 0, roundingMode = RoundingMode.UP)
+
+    private companion object {
+        const val NEGATIVE_RED = 200
+    }
 }

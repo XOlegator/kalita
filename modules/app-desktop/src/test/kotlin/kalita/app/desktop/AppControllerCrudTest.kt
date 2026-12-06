@@ -10,7 +10,6 @@ import kalita.storage.mdb.createDemoFixture
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import java.io.File
 import java.nio.file.Path
 import java.time.LocalDate
 
@@ -42,24 +41,45 @@ class AppControllerCrudTest {
 
     @Test
     fun `updateAccount changes account name`() {
-        val accountId = ready().dataset.accounts.first().id
+        val accountId =
+            ready()
+                .dataset.accounts
+                .first()
+                .id
         ctrl.updateAccount(accountId, "Переименованный")
-        ready().dataset.accounts.first { it.id == accountId }.name shouldBe "Переименованный"
+        ready()
+            .dataset.accounts
+            .first { it.id == accountId }
+            .name shouldBe "Переименованный"
     }
 
     @Test
     fun `softDeleteAccount marks account as deleted`() {
-        val accountId = ready().dataset.accounts.first().id
+        val accountId =
+            ready()
+                .dataset.accounts
+                .first()
+                .id
         ctrl.softDeleteAccount(accountId)
-        ready().dataset.accounts.first { it.id == accountId }.deleted shouldBe true
+        ready()
+            .dataset.accounts
+            .first { it.id == accountId }
+            .deleted shouldBe true
     }
 
     @Test
     fun `restoreAccount undeletes account`() {
-        val accountId = ready().dataset.accounts.first().id
+        val accountId =
+            ready()
+                .dataset.accounts
+                .first()
+                .id
         ctrl.softDeleteAccount(accountId)
         ctrl.restoreAccount(accountId)
-        ready().dataset.accounts.first { it.id == accountId }.deleted shouldBe false
+        ready()
+            .dataset.accounts
+            .first { it.id == accountId }
+            .deleted shouldBe false
     }
 
     // --- Counterparties ---
@@ -83,7 +103,13 @@ class AppControllerCrudTest {
     @Test
     fun `addCurrency derives the code from the name and stores the first rate with it`() {
         val day = LocalDate.of(2026, 11, 14)
-        ctrl.addCurrency("Сербский динар", null, rate = 0.772483, rateDate = day).shouldBeInstanceOf<SubmitResult.Applied>()
+        ctrl
+            .addCurrency(
+                "Сербский динар",
+                null,
+                rate = 0.772483,
+                rateDate = day,
+            ).shouldBeInstanceOf<SubmitResult.Applied>()
         val dinar = ready().dataset.currencies.single { it.name == "Сербский динар" }
         dinar.cbId shouldBe "RSD"
         ready().dataset.rates.single { it.currencyId == dinar.id }.let {
@@ -101,7 +127,11 @@ class AppControllerCrudTest {
     fun `the base currency can be set by hand and returned to automatic`() {
         ctrl.addCurrency("Рубль", null)
         ctrl.addCurrency("Тугрик", null)
-        val tugrik = ready().dataset.currencies.single { it.name == "Тугрик" }.id
+        val tugrik =
+            ready()
+                .dataset.currencies
+                .single { it.name == "Тугрик" }
+                .id
 
         ctrl.setBaseCurrency(tugrik)
         ctrl.baseCurrency() shouldBe (tugrik to true)
@@ -116,7 +146,11 @@ class AppControllerCrudTest {
     @Test
     fun `updateCurrency changes name and cbId`() {
         ctrl.addCurrency("Тест", null)
-        val id = ready().dataset.currencies.first { it.name == "Тест" }.id
+        val id =
+            ready()
+                .dataset.currencies
+                .first { it.name == "Тест" }
+                .id
         ctrl.updateCurrency(id, "Тест2", "R99999")
         val updated = ready().dataset.currencies.first { it.id == id }
         updated.name shouldBe "Тест2"
@@ -134,7 +168,11 @@ class AppControllerCrudTest {
     @Test
     fun `addBudgetItem creates a child item`() {
         ctrl.addBudgetItem(null, "Родитель")
-        val parentId = ready().dataset.budgetItems.first { it.name == "Родитель" }.id
+        val parentId =
+            ready()
+                .dataset.budgetItems
+                .first { it.name == "Родитель" }
+                .id
         ctrl.addBudgetItem(parentId, "Дочерняя")
         ready().dataset.budgetItems.any { it.name == "Дочерняя" && it.parentId == parentId } shouldBe true
     }
@@ -142,9 +180,16 @@ class AppControllerCrudTest {
     @Test
     fun `updateBudgetItem changes name`() {
         ctrl.addBudgetItem(null, "Статья")
-        val id = ready().dataset.budgetItems.first { it.name == "Статья" }.id
+        val id =
+            ready()
+                .dataset.budgetItems
+                .first { it.name == "Статья" }
+                .id
         ctrl.updateBudgetItem(id, "Статья (изм.)")
-        ready().dataset.budgetItems.first { it.id == id }.name shouldBe "Статья (изм.)"
+        ready()
+            .dataset.budgetItems
+            .first { it.id == id }
+            .name shouldBe "Статья (изм.)"
     }
 
     // --- Rates ---
@@ -152,7 +197,11 @@ class AppControllerCrudTest {
     @Test
     fun `addRate creates a new rate`() {
         ctrl.addCurrency("Доллар", "R01235")
-        val currId = ready().dataset.currencies.first { it.name == "Доллар" }.id
+        val currId =
+            ready()
+                .dataset.currencies
+                .first { it.name == "Доллар" }
+                .id
         val result = ctrl.addRate(currId, LocalDate.of(2026, 10, 1), 95.5)
         result.shouldBeInstanceOf<SubmitResult.Applied>()
         val rate = ready().dataset.rates.firstOrNull { it.currencyId == currId }
@@ -162,9 +211,17 @@ class AppControllerCrudTest {
     @Test
     fun `hardDeleteRate removes the rate`() {
         ctrl.addCurrency("Фунт", null)
-        val currId = ready().dataset.currencies.first { it.name == "Фунт" }.id
+        val currId =
+            ready()
+                .dataset.currencies
+                .first { it.name == "Фунт" }
+                .id
         ctrl.addRate(currId, LocalDate.of(2026, 10, 1), 120.0)
-        val rateId = ready().dataset.rates.first { it.currencyId == currId }.id
+        val rateId =
+            ready()
+                .dataset.rates
+                .first { it.currencyId == currId }
+                .id
         ctrl.hardDeleteRate(rateId)
         ready().dataset.rates.none { it.id == rateId } shouldBe true
     }

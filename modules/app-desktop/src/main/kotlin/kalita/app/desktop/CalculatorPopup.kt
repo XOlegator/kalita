@@ -43,43 +43,62 @@ class CalculatorPopup(
 
         val grid = QGridLayout()
         grid.setSpacing(2)
-        button(grid, 0, 0, "7") { state.digit('7') }
-        button(grid, 0, 1, "8") { state.digit('8') }
-        button(grid, 0, 2, "9") { state.digit('9') }
-        button(grid, 0, 3, "/") { state.operator(CalculatorOp.Divide) }
-        button(grid, 0, 4, "sqrt") { state.sqrt() }
-
-        button(grid, 1, 0, "4") { state.digit('4') }
-        button(grid, 1, 1, "5") { state.digit('5') }
-        button(grid, 1, 2, "6") { state.digit('6') }
-        button(grid, 1, 3, "*") { state.operator(CalculatorOp.Multiply) }
-        button(grid, 1, 4, "%") { state.percent() }
-
-        button(grid, 2, 0, "1") { state.digit('1') }
-        button(grid, 2, 1, "2") { state.digit('2') }
-        button(grid, 2, 2, "3") { state.digit('3') }
-        button(grid, 2, 3, "-") { state.operator(CalculatorOp.Subtract) }
-        button(grid, 2, 4, "1/x") { state.reciprocal() }
-
-        button(grid, 3, 0, "0") { state.digit('0') }
-        button(grid, 3, 1, "+/-") { state.toggleSign() }
-        button(grid, 3, 2, ".") { state.decimalPoint() }
-        button(grid, 3, 3, "+") { state.operator(CalculatorOp.Add) }
-        button(grid, 3, 4, "C") { state.clear() }
+        val rows: List<List<Pair<String, () -> CalculatorState>>> =
+            listOf(
+                listOf(
+                    "7" to { state.digit('7') },
+                    "8" to { state.digit('8') },
+                    "9" to { state.digit('9') },
+                    "/" to { state.operator(CalculatorOp.Divide) },
+                    "sqrt" to { state.sqrt() },
+                ),
+                listOf(
+                    "4" to { state.digit('4') },
+                    "5" to { state.digit('5') },
+                    "6" to { state.digit('6') },
+                    "*" to { state.operator(CalculatorOp.Multiply) },
+                    "%" to { state.percent() },
+                ),
+                listOf(
+                    "1" to { state.digit('1') },
+                    "2" to { state.digit('2') },
+                    "3" to { state.digit('3') },
+                    "-" to { state.operator(CalculatorOp.Subtract) },
+                    "1/x" to { state.reciprocal() },
+                ),
+                listOf(
+                    "0" to { state.digit('0') },
+                    "+/-" to { state.toggleSign() },
+                    "." to { state.decimalPoint() },
+                    "+" to { state.operator(CalculatorOp.Add) },
+                    "C" to { state.clear() },
+                ),
+            )
+        rows.forEachIndexed { rowIndex, specs ->
+            specs.forEachIndexed { colIndex, (label, op) ->
+                button(grid, rowIndex, colIndex, label, op)
+            }
+        }
 
         val backButton = QPushButton("<-")
         backButton.clicked.connect(QMetaObject.Slot1 { apply(state.backspace()) })
-        grid.addWidget(backButton, 4, 0, 1, 3)
+        grid.addWidget(backButton, rows.size, 0, 1, BACK_COLUMN_SPAN)
 
         val okButton = QPushButton(Strings.CALCULATOR_OK)
         okButton.clicked.connect(QMetaObject.Slot1 { onOk() })
-        grid.addWidget(okButton, 4, 3, 1, 2)
+        grid.addWidget(okButton, rows.size, BACK_COLUMN_SPAN, 1, OK_COLUMN_SPAN)
 
         outer.addLayout(grid)
         refreshDisplay()
     }
 
-    private fun button(grid: QGridLayout, row: Int, col: Int, label: String, transform: () -> CalculatorState) {
+    private fun button(
+        grid: QGridLayout,
+        row: Int,
+        col: Int,
+        label: String,
+        transform: () -> CalculatorState,
+    ) {
         val btn = QPushButton(label)
         btn.clicked.connect(QMetaObject.Slot1 { apply(transform()) })
         grid.addWidget(btn, row, col)
@@ -97,5 +116,10 @@ class CalculatorPopup(
     private fun onOk() {
         onAccept(state.evaluate().value)
         close()
+    }
+
+    private companion object {
+        const val BACK_COLUMN_SPAN = 3
+        const val OK_COLUMN_SPAN = 2
     }
 }

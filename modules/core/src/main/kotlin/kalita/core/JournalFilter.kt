@@ -15,7 +15,9 @@ import java.time.temporal.TemporalAdjusters
  * them against "today" — so a saved filter (FR-28) means the same thing whenever it is loaded, and
  * both shells and future reports share it. JSON form: [JournalFilterJson].
  */
-data class JournalFilter(val conditions: List<FilterCondition> = emptyList()) {
+data class JournalFilter(
+    val conditions: List<FilterCondition> = emptyList(),
+) {
     companion object {
         /** No conditions: every row passes. */
         val NONE = JournalFilter()
@@ -43,12 +45,21 @@ data class DateCondition(
 ) : FilterCondition
 
 /** Inclusive date range; an open end is unbounded. */
-data class DateInterval(val from: DateBound?, val to: DateBound?) {
-    fun contains(date: LocalDate, today: LocalDate): Boolean =
+data class DateInterval(
+    val from: DateBound?,
+    val to: DateBound?,
+) {
+    fun contains(
+        date: LocalDate,
+        today: LocalDate,
+    ): Boolean =
         (from == null || !date.isBefore(from.resolve(today))) && (to == null || !date.isAfter(to.resolve(today)))
 
     /** Whether `(-∞, closing]` shares at least one calendar day with this interval. */
-    fun overlapsThrough(closing: LocalDate, today: LocalDate): Boolean {
+    fun overlapsThrough(
+        closing: LocalDate,
+        today: LocalDate,
+    ): Boolean {
         val start = from?.resolve(today)
         val end = to?.resolve(today)
         if (start != null && end != null && start.isAfter(end)) return false
@@ -58,22 +69,34 @@ data class DateInterval(val from: DateBound?, val to: DateBound?) {
     companion object {
         fun day(date: LocalDate) = DateInterval(DateBound.Fixed(date), DateBound.Fixed(date))
 
-        fun month(year: Int, month: Int): DateInterval {
+        fun month(
+            year: Int,
+            month: Int,
+        ): DateInterval {
             val first = LocalDate.of(year, month, 1)
             return DateInterval(DateBound.Fixed(first), DateBound.Fixed(first.with(TemporalAdjusters.lastDayOfMonth())))
         }
 
-        fun quarter(year: Int, quarter: Int): DateInterval {
-            require(quarter in 1..4) { "quarter must be 1..4, was $quarter" }
+        fun quarter(
+            year: Int,
+            quarter: Int,
+        ): DateInterval {
+            require(quarter in 1..QUARTERS_PER_YEAR) { "quarter must be 1..$QUARTERS_PER_YEAR, was $quarter" }
+            val startMonth = quarter * MONTHS_PER_QUARTER - 2
+            val endMonth = quarter * MONTHS_PER_QUARTER
             return DateInterval(
-                DateBound.Fixed(LocalDate.of(year, quarter * 3 - 2, 1)),
-                DateBound.Fixed(LocalDate.of(year, quarter * 3, 1).with(TemporalAdjusters.lastDayOfMonth())),
+                DateBound.Fixed(LocalDate.of(year, startMonth, 1)),
+                DateBound.Fixed(LocalDate.of(year, endMonth, 1).with(TemporalAdjusters.lastDayOfMonth())),
             )
         }
 
+        private const val QUARTERS_PER_YEAR = 4
+        private const val MONTHS_PER_QUARTER = 3
+
         // The panel's «Текущий» flag: the period that contains today, whenever the filter runs.
         val TODAY = DateInterval(DateBound.Relative(DateAnchor.Today), DateBound.Relative(DateAnchor.Today))
-        val CURRENT_MONTH = DateInterval(DateBound.Relative(DateAnchor.MonthStart), DateBound.Relative(DateAnchor.MonthEnd))
+        val CURRENT_MONTH =
+            DateInterval(DateBound.Relative(DateAnchor.MonthStart), DateBound.Relative(DateAnchor.MonthEnd))
         val CURRENT_QUARTER =
             DateInterval(DateBound.Relative(DateAnchor.QuarterStart), DateBound.Relative(DateAnchor.QuarterEnd))
     }
@@ -82,12 +105,16 @@ data class DateInterval(val from: DateBound?, val to: DateBound?) {
 sealed interface DateBound {
     fun resolve(today: LocalDate): LocalDate
 
-    data class Fixed(val date: LocalDate) : DateBound {
+    data class Fixed(
+        val date: LocalDate,
+    ) : DateBound {
         override fun resolve(today: LocalDate) = date
     }
 
     /** «Сегодня», «Начало месяца», … — moves with the calendar. */
-    data class Relative(val anchor: DateAnchor) : DateBound {
+    data class Relative(
+        val anchor: DateAnchor,
+    ) : DateBound {
         override fun resolve(today: LocalDate) = anchor.resolve(today)
     }
 }
@@ -105,16 +132,21 @@ enum class DateAnchor {
     YearEnd,
     ;
 
-    fun resolve(today: LocalDate): LocalDate = when (this) {
-        Today -> today
-        WeekStart -> today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        WeekEnd -> today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
-        MonthStart -> today.withDayOfMonth(1)
-        MonthEnd -> today.with(TemporalAdjusters.lastDayOfMonth())
-        QuarterStart -> today.with(IsoFields.DAY_OF_QUARTER, 1)
-        QuarterEnd -> today.with(IsoFields.DAY_OF_QUARTER, 1).plusMonths(3).minusDays(1)
-        YearStart -> today.withDayOfYear(1)
-        YearEnd -> today.with(TemporalAdjusters.lastDayOfYear())
+    fun resolve(today: LocalDate): LocalDate =
+        when (this) {
+            Today -> today
+            WeekStart -> today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            WeekEnd -> today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+            MonthStart -> today.withDayOfMonth(1)
+            MonthEnd -> today.with(TemporalAdjusters.lastDayOfMonth())
+            QuarterStart -> today.with(IsoFields.DAY_OF_QUARTER, 1)
+            QuarterEnd -> today.with(IsoFields.DAY_OF_QUARTER, 1).plusMonths(MONTHS_PER_QUARTER).minusDays(1)
+            YearStart -> today.withDayOfYear(1)
+            YearEnd -> today.with(TemporalAdjusters.lastDayOfYear())
+        }
+
+    private companion object {
+        const val MONTHS_PER_QUARTER = 3L
     }
 }
 
@@ -157,7 +189,7 @@ data class AmountCondition(
 ) : FilterCondition
 
 /** Text fields of the panel. */
-enum class TextField { Comment }
+enum class TextField { Comment, }
 
 /** The field contains [substring], ignoring case. */
 data class TextCondition(

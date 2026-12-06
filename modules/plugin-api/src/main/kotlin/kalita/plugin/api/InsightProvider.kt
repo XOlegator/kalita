@@ -7,7 +7,10 @@ import kalita.core.Dataset
 import java.time.LocalDate
 
 /** The period an [InsightProvider] is asked to analyze (dev_plan.md §12.8). */
-data class InsightPeriod(val from: LocalDate, val to: LocalDate)
+data class InsightPeriod(
+    val from: LocalDate,
+    val to: LocalDate,
+)
 
 /**
  * Journal data → analysis cards (dev_plan.md §12.7–§12.9): overview, category breakdown,
@@ -18,7 +21,14 @@ data class InsightPeriod(val from: LocalDate, val to: LocalDate)
  * user-confirmed suggestion into an ordinary change set (dev_plan.md §9.5).
  */
 interface InsightProvider {
-    suspend fun analyze(dataset: Dataset, period: InsightPeriod): List<ReportCard>
+    suspend fun analyze(
+        dataset: Dataset,
+        period: InsightPeriod,
+    ): List<ReportCard>
 
-    suspend fun runAction(actionId: String, dataset: Dataset, period: InsightPeriod): List<ReportCard>
+    suspend fun runAction(
+        actionId: String,
+        dataset: Dataset,
+        period: InsightPeriod,
+    ): List<ReportCard>
 }

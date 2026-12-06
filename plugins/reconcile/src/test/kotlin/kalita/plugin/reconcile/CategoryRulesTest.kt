@@ -9,6 +9,7 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import kalita.core.BudgetItem
 import kalita.core.Counterparty
 import kalita.core.Dataset
+import kalita.core.Dictionaries
 import kalita.plugin.reconcile.CategoryRule.Field
 import kalita.plugin.reconcile.CategoryRule.Match
 import kotlinx.coroutines.test.runTest
@@ -65,14 +66,16 @@ class CategoryRulesTest {
     @Test
     fun `a malformed rule in a hand-edited file is skipped, not fatal`() {
         File(dir.toFile(), "category-rules.json").writeText(
-            """{"rules":[{"field":"NOPE","match":"CONTAINS","pattern":"x","budgetItem":11},{"field":"MCC","match":"EQUALS","pattern":"5411","budgetItem":11,"counterparty":null}]}""",
+            """{"rules":[{"field":"NOPE","match":"CONTAINS","pattern":"x","budgetItem":11},""" +
+                """{"field":"MCC","match":"EQUALS","pattern":"5411","budgetItem":11,"counterparty":null}]}""",
         )
         CategoryRuleStore(dir.toFile()).read().map { it.pattern } shouldBe listOf("5411")
     }
 
     @Test
     fun `fromBankLine remembers the merchant part of the description`() {
-        CategoryRule.fromBankLine("MAXI 123, BEOGRAD", null, 11, 3) shouldBe CategoryRule(Field.MERCHANT, Match.CONTAINS, "maxi 123", 11, 3)
+        CategoryRule.fromBankLine("MAXI 123, BEOGRAD", null, 11, 3) shouldBe
+            CategoryRule(Field.MERCHANT, Match.CONTAINS, "maxi 123", 11, 3)
         CategoryRule.fromBankLine("x", "Lidl Srbija", 11, null).pattern shouldBe "lidl srbija"
     }
 
@@ -83,10 +86,11 @@ class CategoryRulesTest {
     }
 
     @Test
-    fun `history falls back to description for a blank merchant`() = runTest {
-        val ds = dataset(op(1, "2026-10-01", "300", item = 11, comment = "MAXI 123, BEOGRAD", from = CASH))
-        HistoryCategorizer(ds).suggest("MAXI 123, NOVI SAD", "  ", null).single().budgetItemId shouldBe 11
-    }
+    fun `history falls back to description for a blank merchant`() =
+        runTest {
+            val ds = dataset(op(1, "2026-10-01", "300", OpMeta(item = 11, comment = "MAXI 123, BEOGRAD", from = CASH)))
+            HistoryCategorizer(ds).suggest("MAXI 123, NOVI SAD", "  ", null).single().budgetItemId shouldBe 11
+        }
 
     @Test
     fun `adding a text rule replaces an equivalent whitespace normalized pattern`() {
@@ -99,52 +103,89 @@ class CategoryRulesTest {
     @Test
     fun `malformed rule values do not become partial or unintended rules`() {
         File(dir.toFile(), "category-rules.json").writeText(
-            """{"rules":[{"field":"MCC","match":"EQUALS","pattern":"5411","budgetItem":"bad","counterparty":7},{"field":"MCC","match":"EQUALS","pattern":null,"budgetItem":11},{"field":"MCC","match":"EQUALS","pattern":"5411","budgetItem":11}]}""",
+            """{"rules":[{"field":"MCC","match":"EQUALS","pattern":"5411","budgetItem":"bad","counterparty":7},""" +
+                """{"field":"MCC","match":"EQUALS","pattern":null,"budgetItem":11},""" +
+                """{"field":"MCC","match":"EQUALS","pattern":"5411","budgetItem":11}]}""",
         )
         CategoryRuleStore(dir.toFile()).read() shouldBe listOf(CategoryRule(Field.MCC, Match.EQUALS, "5411", 11, null))
     }
 
     @Test
-    fun `the first matching rule wins and rules pointing at deleted items are skipped`() = runTest {
-        val base = dataset()
-        val ds = Dataset(
-            operationTypes = base.operationTypes,
-            budgetItems = base.budgetItems + BudgetItem(45, 11, "Старая", 2, deleted = true),
-            counterparties = listOf(Counterparty(7, "Магазин")),
-        )
-        val rules = listOf(
-            CategoryRule(Field.DESCRIPTION, Match.CONTAINS, "maxi", 45, null), // deleted item
-            CategoryRule(Field.DESCRIPTION, Match.CONTAINS, "maxi", 44, 7),
-            CategoryRule(Field.DESCRIPTION, Match.CONTAINS, "maxi", 11, null),
-        )
-        val s = RuleCategorizer(rules, ds).suggest("MAXI 123, BEOGRAD", null, null).single()
-        s.budgetItemId shouldBe 44
-        s.counterpartyId shouldBe 7
-        s.confidence shouldBe 1.0f
-        RuleCategorizer(rules, ds).suggest("IDEA", null, null).shouldBeEmpty()
-    }
+    fun `the first matching rule wins and rules pointing at deleted items are skipped`() =
+        runTest {
+            val base = dataset()
+            val ds =
+                Dataset(
+                    dictionaries =
+                        Dictionaries(
+                            operationTypes = base.operationTypes,
+                            budgetItems = base.budgetItems + BudgetItem(45, 11, "Старая", 2, deleted = true),
+                            counterparties = listOf(Counterparty(7, "Магазин")),
+                        ),
+                )
+            val rules =
+                listOf(
+                    CategoryRule(Field.DESCRIPTION, Match.CONTAINS, "maxi", 45, null), // deleted item
+                    CategoryRule(Field.DESCRIPTION, Match.CONTAINS, "maxi", 44, 7),
+                    CategoryRule(Field.DESCRIPTION, Match.CONTAINS, "maxi", 11, null),
+                )
+            val s = RuleCategorizer(rules, ds).suggest("MAXI 123, BEOGRAD", null, null).single()
+            s.budgetItemId shouldBe 44
+            s.counterpartyId shouldBe 7
+            s.confidence shouldBe 1.0f
+            RuleCategorizer(rules, ds).suggest("IDEA", null, null).shouldBeEmpty()
+        }
 
     @Test
-    fun `rules with missing or deleted counterparties fall through`() = runTest {
-        val ds = Dataset(counterparties = listOf(Counterparty(7, "Old", deleted = true), Counterparty(8, "Live")))
-        val rules = listOf(
-            CategoryRule(Field.MCC, Match.EQUALS, "5411", null, 9),
-            CategoryRule(Field.MCC, Match.EQUALS, "5411", null, 7),
-            CategoryRule(Field.MCC, Match.EQUALS, "5411", null, 8),
-        )
-        RuleCategorizer(rules, ds).suggest("", null, "5411").single().counterpartyId shouldBe 8
-    }
+    fun `rules with missing or deleted counterparties fall through`() =
+        runTest {
+            val ds =
+                Dataset(
+                    dictionaries =
+                        Dictionaries(
+                            counterparties = listOf(Counterparty(7, "Old", deleted = true), Counterparty(8, "Live")),
+                        ),
+                )
+            val rules =
+                listOf(
+                    CategoryRule(Field.MCC, Match.EQUALS, "5411", null, 9),
+                    CategoryRule(Field.MCC, Match.EQUALS, "5411", null, 7),
+                    CategoryRule(Field.MCC, Match.EQUALS, "5411", null, 8),
+                )
+            RuleCategorizer(rules, ds).suggest("", null, "5411").single().counterpartyId shouldBe 8
+        }
 
     @Test
-    fun `in the chain a user rule beats the journal's history for a new bank line`() = runTest {
-        // History says MAXI goes to «Продукты» (11); the user's rule says «Еда» (44).
-        val ds = dataset(op(1, "2026-10-01", "300", item = 11, comment = "MAXI 123, BEOGRAD", from = CASH))
-        val chain = CategorizerChain(listOf(RuleCategorizer(listOf(CategoryRule(Field.MERCHANT, Match.CONTAINS, "maxi", 44, null)), ds), HistoryCategorizer(ds)))
+    fun `in the chain a user rule beats the journal's history for a new bank line`() =
+        runTest {
+            // History says MAXI goes to «Продукты» (11); the user's rule says «Еда» (44).
+            val ds = dataset(op(1, "2026-10-01", "300", OpMeta(item = 11, comment = "MAXI 123, BEOGRAD", from = CASH)))
+            val chain =
+                CategorizerChain(
+                    listOf(
+                        RuleCategorizer(listOf(CategoryRule(Field.MERCHANT, Match.CONTAINS, "maxi", 44, null)), ds),
+                        HistoryCategorizer(ds),
+                    ),
+                )
 
-        val report = Reconciler(ds, categorizer = chain).reconcile(listOf(tx("a", "2026-11-09", "-999.00")), CARD, RSD, emptySet(), emptySet())
+            val report =
+                Reconciler(
+                    ds,
+                    categorizer = chain,
+                ).reconcile(listOf(tx("a", "2026-11-09", "-999.00")), CARD, RSD, emptySet(), emptySet())
 
-        report.proposals.single().shouldBeInstanceOf<Proposal.New>().draft.budgetItemId shouldBe 44
-        val historyOnly = Reconciler(ds, categorizer = HistoryCategorizer(ds)).reconcile(listOf(tx("a", "2026-11-09", "-999.00")), CARD, RSD, emptySet(), emptySet())
-        historyOnly.proposals.single().shouldBeInstanceOf<Proposal.New>().draft.budgetItemId shouldBe 11
-    }
+            report.proposals
+                .single()
+                .shouldBeInstanceOf<Proposal.New>()
+                .draft.budgetItemId shouldBe 44
+            val historyOnly =
+                Reconciler(
+                    ds,
+                    categorizer = HistoryCategorizer(ds),
+                ).reconcile(listOf(tx("a", "2026-11-09", "-999.00")), CARD, RSD, emptySet(), emptySet())
+            historyOnly.proposals
+                .single()
+                .shouldBeInstanceOf<Proposal.New>()
+                .draft.budgetItemId shouldBe 11
+        }
 }

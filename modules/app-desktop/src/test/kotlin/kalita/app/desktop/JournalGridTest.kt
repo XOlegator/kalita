@@ -38,18 +38,26 @@ class JournalGridTest {
         val prevApp = QApplication.applicationName()
         QApplication.setOrganizationName("kalita-test")
         QApplication.setApplicationName("kalita-test-journal-${System.nanoTime()}")
-        QSettings().apply { clear(); sync() }
+        QSettings().apply {
+            clear()
+            sync()
+        }
         try {
             block()
         } finally {
-            QSettings().apply { clear(); sync() }
+            QSettings().apply {
+                clear()
+                sync()
+            }
             QApplication.setOrganizationName(prevOrg)
             QApplication.setApplicationName(prevApp)
         }
     }
 
     @Test
-    fun `resizing a pinned Date column updates both views, frozen geometry, and next column position`(@TempDir dir: Path) = withIsolatedQSettings {
+    fun `resizing a pinned Date column updates both views, frozen geometry, and next column position`(
+        @TempDir dir: Path,
+    ) = withIsolatedQSettings {
         val file = createDemoFixture(dir.resolve("Data.mdb").toFile(), operationCount = 3)
         val settings = AppSettings(dir.resolve("config"))
         val ctrl = AppController(settings)
@@ -59,7 +67,7 @@ class JournalGridTest {
             grid.resize(900, 400)
             grid.show()
             grid.refreshData()
-            grid.togglePin(JournalColumn.Date)
+            grid.columns.togglePin(JournalColumn.Date)
             QApplication.processEvents()
 
             val frozenHeader = checkNotNull(grid.frozenView.horizontalHeader())
@@ -92,7 +100,9 @@ class JournalGridTest {
     }
 
     @Test
-    fun `selecting multiple rows shows their sum in the journal footer and clears when deselected`(@TempDir dir: Path) = withIsolatedQSettings {
+    fun `selecting multiple rows shows their sum in the journal footer and clears when deselected`(
+        @TempDir dir: Path,
+    ) = withIsolatedQSettings {
         val file = createDemoFixture(dir.resolve("Data.mdb").toFile(), operationCount = 3)
         val settings = AppSettings(dir.resolve("config"))
         val ctrl = AppController(settings)
@@ -110,15 +120,20 @@ class JournalGridTest {
             val model = checkNotNull(grid.tableView.model())
             model.rowCount() shouldBe 3
             val selection = checkNotNull(grid.tableView.selectionModel())
-            val flags = QItemSelectionModel.SelectionFlag.Select.value() or QItemSelectionModel.SelectionFlag.Rows.value()
+            val flags =
+                QItemSelectionModel.SelectionFlag.Select.value() or QItemSelectionModel.SelectionFlag.Rows.value()
             selection.select(model.index(0, 0), QItemSelectionModel.SelectionFlags(flags))
             selection.select(model.index(2, 0), QItemSelectionModel.SelectionFlags(flags))
             QApplication.processEvents()
 
             grid.selectedLabel.isVisible shouldBe true
             grid.selectedLabel.text() shouldContain "Выделено: 2"
-            val r0 = ctrl.journal.state.value.rows[0].values.signedAmount!!
-            val r2 = ctrl.journal.state.value.rows[2].values.signedAmount!!
+            val r0 =
+                ctrl.journal.state.value.rows[0]
+                    .values.signedAmount!!
+            val r2 =
+                ctrl.journal.state.value.rows[2]
+                    .values.signedAmount!!
             val expected = kalita.presentation.Formatter.amount(r0 + r2)
             grid.selectedLabel.text() shouldContain expected
 

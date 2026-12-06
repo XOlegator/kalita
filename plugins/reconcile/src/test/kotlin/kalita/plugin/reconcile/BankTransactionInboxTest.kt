@@ -22,12 +22,26 @@ class BankTransactionInboxTest {
     @TempDir
     lateinit var dir: Path
 
-    private val transaction = BankTransaction(
-        source = "банк|a", externalId = "1", bankAccount = "счёт", postedAt = LocalDate.parse("2026-11-01"),
-        operationAt = LocalDateTime.parse("2026-10-31T23:59:59.123"), amount = BigDecimal("-123.4500"),
-        currency = "RSD", originalAmount = BigDecimal("1.2300"), originalCurrency = "EUR",
-        description = "Покупка\n\"тест\"", merchant = "Магазин", mcc = "0123", status = BankTransaction.Status.Posted,
-    )
+    private val transaction =
+        BankTransaction(
+            source = "банк|a",
+            externalId = "1",
+            bankAccount = "счёт",
+            postedAt = LocalDate.parse("2026-11-01"),
+            operationAt = LocalDateTime.parse("2026-10-31T23:59:59.123"),
+            amount = BigDecimal("-123.4500"),
+            currency = "RSD",
+            originalAmount = BigDecimal("1.2300"),
+            originalCurrency = "EUR",
+            description =
+                """
+                Покупка
+                "тест"
+                """.trimIndent(),
+            merchant = "Магазин",
+            mcc = "0123",
+            status = BankTransaction.Status.Posted,
+        )
 
     @Test
     fun `concurrent instances preserve additions and removals`() {
@@ -36,17 +50,18 @@ class BankTransactionInboxTest {
         val executor = Executors.newFixedThreadPool(8)
         val start = CountDownLatch(1)
         try {
-            val tasks = (0 until 8).map { worker ->
-                executor.submit {
-                    val inbox = BankTransactionInbox(dir.toFile())
-                    start.await()
-                    repeat(10) { index ->
-                        inbox.add(listOf(transaction.copy(externalId = "new-$worker-$index")))
-                        if (worker < 4) inbox.remove(setOf(initial[worker * 10 + index].inboxKey()))
-                        inbox.read()
+            val tasks =
+                (0 until 8).map { worker ->
+                    executor.submit {
+                        val inbox = BankTransactionInbox(dir.toFile())
+                        start.await()
+                        repeat(10) { index ->
+                            inbox.add(listOf(transaction.copy(externalId = "new-$worker-$index")))
+                            if (worker < 4) inbox.remove(setOf(initial[worker * 10 + index].inboxKey()))
+                            inbox.read()
+                        }
                     }
                 }
-            }
             start.countDown()
             tasks.forEach { it.get(30, TimeUnit.SECONDS) }
         } finally {
@@ -78,20 +93,31 @@ class BankTransactionInboxTest {
             }
             """.trimIndent(),
         )
-        val process = ProcessBuilder(
-            File(System.getProperty("java.home"), "bin/java").path,
-            source.path,
-            dir.resolve("bank-inbox.json.lock").toString(),
-        ).redirectErrorStream(true).start()
+        val process =
+            ProcessBuilder(
+                File(System.getProperty("java.home"), "bin/java").path,
+                source.path,
+                dir.resolve("bank-inbox.json.lock").toString(),
+            ).redirectErrorStream(true).start()
         val executor = Executors.newFixedThreadPool(3)
         try {
-            executor.submit<String> { process.inputStream.bufferedReader().readLine() }.get(30, TimeUnit.SECONDS) shouldBe "locked"
+            executor.submit<String> { process.inputStream.bufferedReader().readLine() }.get(
+                30,
+                TimeUnit.SECONDS,
+            ) shouldBe
+                "locked"
             val started = CountDownLatch(3)
-            val tasks = listOf<() -> Unit>(
-                { inbox.read() },
-                { BankTransactionInbox(dir.toFile()).add(listOf(transaction.copy(externalId = "new"))) },
-                { BankTransactionInbox(dir.toFile()).remove(setOf(transaction.inboxKey())) },
-            ).map { operation -> executor.submit { started.countDown(); operation() } }
+            val tasks =
+                listOf<() -> Unit>(
+                    { inbox.read() },
+                    { BankTransactionInbox(dir.toFile()).add(listOf(transaction.copy(externalId = "new"))) },
+                    { BankTransactionInbox(dir.toFile()).remove(setOf(transaction.inboxKey())) },
+                ).map { operation ->
+                    executor.submit {
+                        started.countDown()
+                        operation()
+                    }
+                }
             started.await(30, TimeUnit.SECONDS) shouldBe true
             tasks.forEach { task -> assertThrows<TimeoutException> { task.get(200, TimeUnit.MILLISECONDS) } }
             process.outputStream.close()
@@ -109,7 +135,15 @@ class BankTransactionInboxTest {
     fun `round trip preserves every field and nullable values`() {
         val inbox = BankTransactionInbox(dir.toFile())
         inbox.read() shouldBe emptyList()
-        val nullable = transaction.copy(externalId = "2", operationAt = null, originalAmount = null, originalCurrency = null, merchant = null, mcc = null)
+        val nullable =
+            transaction.copy(
+                externalId = "2",
+                operationAt = null,
+                originalAmount = null,
+                originalCurrency = null,
+                merchant = null,
+                mcc = null,
+            )
         inbox.add(listOf(transaction, nullable))
         BankTransactionInbox(dir.toFile()).read() shouldBe listOf(transaction, nullable)
     }

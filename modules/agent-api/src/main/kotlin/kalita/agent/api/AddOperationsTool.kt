@@ -17,129 +17,168 @@ import kotlinx.serialization.json.put
 import java.math.BigDecimal
 import java.time.LocalDate
 
+data class AddOperationsRequest(
+    val drafts: List<OperationDraft>,
+    val mode: WriteMode,
+    val limits: WriteLimits = WriteLimits(),
+    val dryRun: Boolean = false,
+    val clientRequestId: String,
+    val device: String,
+    val today: LocalDate = LocalDate.now(),
+)
+
 /**
  * `add_operations` (dev_plan.md §12.13-§12.14): the main write tool. The caller (the CLI today)
  * has already resolved every name to an id via [ResolveTool] — this tool only validates, limits,
  * previews and writes.
  *
  * Order of checks, in the order the plan describes them:
- * 1. Idempotency — a previously-seen [clientRequestId] always short-circuits to its recorded result,
- *    even on `dryRun` (only *recording* a new result is skipped for `dryRun`).
+ * 1. Idempotency — a previously-seen [AddOperationsRequest.clientRequestId] always short-circuits
+ *    to its recorded result, even on `dryRun` (only *recording* a new result is skipped for `dryRun`).
  * 2. [WriteMode.ReadOnly] is rejected immediately — this tool should not have been called at all.
  * 3. Every draft is validated against [OperationRules]; **one** invalid draft fails the whole batch
  *    (returned per-draft-index, nothing written) — "no half-finished batch" is the safer default.
- * 4. [limits] are enforced per draft, not per batch: over [WriteLimits.maxOperationAmount] or
- *    [WriteLimits.maxDailyAmount] (compared against the stored, unconverted `Summa` — simplicity
- *    over cross-currency correctness, documented on [WriteLimits]) rejects *that* draft only, not
- *    the whole call — more useful to an agent than an all-or-nothing failure, since it can retry
- *    just the offending items. The daily sum is grouped by each draft's own date, over the
- *    dataset's existing live operations of that date plus this batch's own running total.
+ * 4. [AddOperationsRequest.limits] are enforced per draft, not per batch: over
+ *    [WriteLimits.maxOperationAmount] or [WriteLimits.maxDailyAmount] (compared against the stored,
+ *    unconverted `Summa` — simplicity over cross-currency correctness, documented on [WriteLimits])
+ *    rejects *that* draft only, not the whole call — more useful to an agent than an all-or-nothing
+ *    failure, since it can retry just the offending items. The daily sum is grouped by each draft's
+ *    own date, over the dataset's existing live operations of that date plus this batch's own
+ *    running total.
  * 5. `dryRun` returns the preview of every draft (accepted and rejected) without writing anything.
  * 6. [WriteMode.Draft] appends every *accepted* draft to `inbox.jsonl` (never touches the `.mdb`).
  * 7. [WriteMode.Write] submits one [kalita.storage.api.ChangeSet] for every *accepted* draft.
  */
-class AddOperationsTool(private val session: AgentSession) {
-    fun execute(
-        drafts: List<OperationDraft>,
-        mode: WriteMode,
-        limits: WriteLimits = WriteLimits(),
-        dryRun: Boolean = false,
-        clientRequestId: String,
-        device: String,
-        today: LocalDate = LocalDate.now(),
-    ): JsonObject {
+class AddOperationsTool(
+    private val session: AgentSession,
+) {
+    fun execute(request: AddOperationsRequest): JsonObject {
         val idempotency = IdempotencyLog(session.dataDirectory)
-        idempotency.find(clientRequestId)?.let { return it }
-
-        if (mode == WriteMode.ReadOnly) {
-            return errorResult("read-only mode: add_operations should not have been called")
-        }
-
         val dataset = session.dataset
+        val cached = idempotency.find(request.clientRequestId)
+        val preFailure =
+            when {
+                cached != null -> cached
+                request.mode == WriteMode.ReadOnly ->
+                    errorResult("read-only mode: add_operations should not have been called")
+                else -> validateAllDrafts(dataset, request.drafts)
+            }
+        return when {
+            preFailure != null -> preFailure
+            request.dryRun -> buildDryRunResult(dataset, request)
+            else -> commitOperations(dataset, request, idempotency)
+        }
+    }
+
+    private fun buildDryRunResult(
+        dataset: Dataset,
+        request: AddOperationsRequest,
+    ): JsonObject {
+        val decisions = decideLimits(dataset, request.drafts, request.limits, request.today)
+        val accepted = decisions.filter { it.accepted }
+        val rejected = decisions.filterNot { it.accepted }
+        return buildJsonObject {
+            put("ok", true)
+            put("mode", request.mode.name.lowercase())
+            put("dryRun", true)
+            putDecisions(dataset, accepted, rejected)
+        }
+    }
+
+    private fun commitOperations(
+        dataset: Dataset,
+        request: AddOperationsRequest,
+        idempotency: IdempotencyLog,
+    ): JsonObject {
+        val decisions = decideLimits(dataset, request.drafts, request.limits, request.today)
+        val accepted = decisions.filter { it.accepted }
+        val rejected = decisions.filterNot { it.accepted }
+        val ctx = ApplyContext(dataset, accepted, rejected, request.device, request.clientRequestId, idempotency)
+        return when (request.mode) {
+            WriteMode.Draft -> applyDraft(ctx)
+            WriteMode.Write -> applyWrite(ctx)
+            WriteMode.ReadOnly -> error("unreachable: checked above")
+        }
+    }
+
+    private fun validateAllDrafts(
+        dataset: Dataset,
+        drafts: List<OperationDraft>,
+    ): JsonObject? {
         val rules = OperationRules(dataset)
         val errorsByIndex = drafts.map { rules.validate(it) }
-        if (errorsByIndex.any { it.isNotEmpty() }) {
-            return buildJsonObject {
-                put("ok", false)
-                put("error", "validation_failed")
+        if (errorsByIndex.none { it.isNotEmpty() }) return null
+        return buildJsonObject {
+            put("ok", false)
+            put("error", "validation_failed")
+            put(
+                "errors",
+                JsonArray(
+                    errorsByIndex.withIndex().filter { it.value.isNotEmpty() }.map { (i, errs) ->
+                        buildJsonObject {
+                            put("index", i)
+                            put("errors", JsonArray(errs.map { JsonPrimitive(it.name) }))
+                        }
+                    },
+                ),
+            )
+        }
+    }
+
+    private class ApplyContext(
+        val dataset: Dataset,
+        val accepted: List<LimitDecision>,
+        val rejected: List<LimitDecision>,
+        val device: String,
+        val clientRequestId: String,
+        val idempotency: IdempotencyLog,
+    )
+
+    private fun applyDraft(ctx: ApplyContext): JsonObject {
+        val store = InboxStore(session.dataDirectory)
+        val entries = ctx.accepted.map { Pair(it.index, store.add(it.draft, ctx.device, ctx.clientRequestId)) }
+        val result =
+            buildJsonObject {
+                put("ok", true)
+                put("mode", "draft")
+                put("dryRun", false)
+                putDecisions(ctx.dataset, ctx.accepted, ctx.rejected)
                 put(
-                    "errors",
+                    "inbox",
                     JsonArray(
-                        errorsByIndex.withIndex().filter { it.value.isNotEmpty() }.map { (i, errs) ->
+                        entries.map { (index, e) ->
                             buildJsonObject {
-                                put("index", i)
-                                put("errors", JsonArray(errs.map { JsonPrimitive(it.name) }))
+                                put("index", index)
+                                put("id", e.id)
                             }
                         },
                     ),
                 )
             }
-        }
-
-        val decisions = decideLimits(dataset, drafts, limits, today)
-        val accepted = decisions.filter { it.accepted }
-        val rejected = decisions.filterNot { it.accepted }
-
-        if (dryRun) {
-            return buildJsonObject {
-                put("ok", true)
-                put("mode", mode.name.lowercase())
-                put("dryRun", true)
-                putDecisions(dataset, accepted, rejected)
-            }
-        }
-
-        return when (mode) {
-            WriteMode.Draft -> applyDraft(dataset, accepted, rejected, device, clientRequestId, idempotency)
-            WriteMode.Write -> applyWrite(dataset, accepted, rejected, device, clientRequestId, idempotency)
-            WriteMode.ReadOnly -> error("unreachable: checked above")
-        }
-    }
-
-    private fun applyDraft(
-        dataset: Dataset,
-        accepted: List<LimitDecision>,
-        rejected: List<LimitDecision>,
-        device: String,
-        clientRequestId: String,
-        idempotency: IdempotencyLog,
-    ): JsonObject {
-        val store = InboxStore(session.dataDirectory)
-        val entries = accepted.map { Pair(it.index, store.add(it.draft, device, clientRequestId)) }
-        val result = buildJsonObject {
-            put("ok", true)
-            put("mode", "draft")
-            put("dryRun", false)
-            putDecisions(dataset, accepted, rejected)
-            put("inbox", JsonArray(entries.map { (index, e) -> buildJsonObject { put("index", index); put("id", e.id) } }))
-        }
-        idempotency.record(clientRequestId, result)
+        ctx.idempotency.record(ctx.clientRequestId, result)
         return result
     }
 
-    private fun applyWrite(
-        dataset: Dataset,
-        accepted: List<LimitDecision>,
-        rejected: List<LimitDecision>,
-        device: String,
-        clientRequestId: String,
-        idempotency: IdempotencyLog,
-    ): JsonObject {
-        val description = "Агент ($device): добавлено ${accepted.size} операций"
-        val outcome = session.submit(description, device) { builder ->
-            for (decision in accepted) builder.insert(Table.Operations, builder.nextTempKey(), draftToColumns(decision.draft))
-        }
+    private fun applyWrite(ctx: ApplyContext): JsonObject {
+        val description = "Агент (${ctx.device}): добавлено ${ctx.accepted.size} операций"
+        val outcome =
+            session.submit(description, ctx.device) { builder ->
+                for (decision in ctx.accepted) {
+                    builder.insert(Table.Operations, builder.nextTempKey(), draftToColumns(decision.draft))
+                }
+            }
         return when (val result = outcome.result) {
             is SubmitResult.Applied -> {
-                val json = buildJsonObject {
-                    put("ok", true)
-                    put("mode", "write")
-                    put("dryRun", false)
-                    put("appliedCount", accepted.size)
-                    put("changeSetId", outcome.changeSetId.toString())
-                    putDecisions(dataset, accepted, rejected)
-                }
-                idempotency.record(clientRequestId, json)
+                val json =
+                    buildJsonObject {
+                        put("ok", true)
+                        put("mode", "write")
+                        put("dryRun", false)
+                        put("appliedCount", ctx.accepted.size)
+                        put("changeSetId", outcome.changeSetId.toString())
+                        putDecisions(ctx.dataset, ctx.accepted, ctx.rejected)
+                    }
+                ctx.idempotency.record(ctx.clientRequestId, json)
                 json
             }
             is SubmitResult.Conflicts -> errorResult("conflicts: ${result.conflicts.size} field(s) changed since read")
@@ -147,29 +186,55 @@ class AddOperationsTool(private val session: AgentSession) {
         }
     }
 
-    private data class LimitDecision(val index: Int, val draft: OperationDraft, val accepted: Boolean, val reason: String?)
+    private data class LimitDecision(
+        val index: Int,
+        val draft: OperationDraft,
+        val accepted: Boolean,
+        val reason: String?,
+    )
 
-    private fun decideLimits(dataset: Dataset, drafts: List<OperationDraft>, limits: WriteLimits, today: LocalDate): List<LimitDecision> {
+    private fun decideLimits(
+        dataset: Dataset,
+        drafts: List<OperationDraft>,
+        limits: WriteLimits,
+        today: LocalDate,
+    ): List<LimitDecision> {
         val existingByDate = HashMap<LocalDate, BigDecimal>()
         for (op in dataset.operations) {
-            if (op.deleted) continue
-            val date = op.date ?: continue
-            existingByDate.merge(date, op.amount ?: BigDecimal.ZERO, BigDecimal::add)
+            val date = op.date
+            if (!op.deleted && date != null) {
+                existingByDate.merge(date, op.amount ?: BigDecimal.ZERO, BigDecimal::add)
+            }
         }
-        val runningByDate = HashMap<LocalDate, BigDecimal>()
+        val ledger = LimitLedger(existingByDate, HashMap())
         return drafts.mapIndexed { index, draft ->
-            val amount = draft.amount ?: BigDecimal.ZERO
-            val overOperation = limits.maxOperationAmount?.let { amount > it } == true
-            val date = draft.date ?: today
-            val soFar = (existingByDate[date] ?: BigDecimal.ZERO) + (runningByDate[date] ?: BigDecimal.ZERO)
-            val overDaily = limits.maxDailyAmount?.let { (soFar + amount) > it } == true
-            when {
-                overOperation -> LimitDecision(index, draft, accepted = false, reason = "exceeds max operation amount")
-                overDaily -> LimitDecision(index, draft, accepted = false, reason = "exceeds max daily amount")
-                else -> {
-                    runningByDate[date] = soFar + amount
-                    LimitDecision(index, draft, accepted = true, reason = null)
-                }
+            classifyDraft(index, draft, limits, today, ledger)
+        }
+    }
+
+    private class LimitLedger(
+        val existingByDate: Map<LocalDate, BigDecimal>,
+        val runningByDate: MutableMap<LocalDate, BigDecimal>,
+    )
+
+    private fun classifyDraft(
+        index: Int,
+        draft: OperationDraft,
+        limits: WriteLimits,
+        today: LocalDate,
+        ledger: LimitLedger,
+    ): LimitDecision {
+        val amount = draft.amount ?: BigDecimal.ZERO
+        val overOperation = limits.maxOperationAmount?.let { amount > it } == true
+        val date = draft.date ?: today
+        val soFar = (ledger.existingByDate[date] ?: BigDecimal.ZERO) + (ledger.runningByDate[date] ?: BigDecimal.ZERO)
+        val overDaily = limits.maxDailyAmount?.let { (soFar + amount) > it } == true
+        return when {
+            overOperation -> LimitDecision(index, draft, accepted = false, reason = "exceeds max operation amount")
+            overDaily -> LimitDecision(index, draft, accepted = false, reason = "exceeds max daily amount")
+            else -> {
+                ledger.runningByDate[date] = soFar + amount
+                LimitDecision(index, draft, accepted = true, reason = null)
             }
         }
     }

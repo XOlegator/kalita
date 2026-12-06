@@ -46,7 +46,10 @@ interface StatementImporter {
     /** File extensions this importer claims, lower-case without the dot (e.g. `"csv"`, `"ofx"`). */
     val supportedExtensions: Set<String>
 
-    suspend fun import(fileBytes: ByteArray, fileName: String): List<BankTransaction>
+    suspend fun import(
+        fileBytes: ByteArray,
+        fileName: String,
+    ): List<BankTransaction>
 }
 
 /**
@@ -55,5 +58,10 @@ interface StatementImporter {
  * token storage.
  */
 interface BankConnector {
-    suspend fun fetch(host: PluginHost, bankAccount: String, from: LocalDate, to: LocalDate): List<BankTransaction>
+    suspend fun fetch(
+        host: PluginHost,
+        bankAccount: String,
+        from: LocalDate,
+        to: LocalDate,
+    ): List<BankTransaction>
 }

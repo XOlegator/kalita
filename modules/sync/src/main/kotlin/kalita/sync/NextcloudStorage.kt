@@ -14,23 +14,40 @@ import kalita.storage.mdb.CommitResult
 import kalita.storage.mdb.MdbSnapshotReader
 import java.io.File
 
-/** [StorageProvider] for a `Data.mdb` kept on Nextcloud (dev_plan.md §10 — "network mode"). */
+/**
+ * Queue + rebase-onto-latest protocol, merge, conflicts (dev_plan.md §10), Этап 9.
+ *
+ * [StorageProvider] for a `Data.mdb` kept on Nextcloud ("network mode").
+ * Reuses `storage-mdb`'s `AtomicCommit`/`MdbEngine` against a private local cache file
+ * (never the file `storage-local` manages) for the rebase step (§10.4).
+ */
 object NextcloudStorageProvider : StorageProvider {
     override fun open(location: DbLocation): StorageSession {
         location as DbLocation.Nextcloud
-        val db = NextcloudDatabase.open(location.server, location.loginName, location.appPassword, location.remotePath, location.dataDirectory)
+        val db =
+            NextcloudDatabase.open(
+                location.server,
+                location.loginName,
+                location.appPassword,
+                location.remotePath,
+                location.dataDirectory,
+            )
+        var opened: StorageSession? = null
         return try {
-            NextcloudStorageSession(db, MdbSnapshotReader.read(db.file))
-        } catch (e: Exception) {
-            db.close()
-            throw e
+            NextcloudStorageSession(db, MdbSnapshotReader.read(db.file)).also { opened = it }
+        } finally {
+            if (opened == null) db.close()
         }
     }
 
     sealed interface MoveResult {
         data object Moved : MoveResult
+
         data object AlreadyExistsOnServer : MoveResult
-        data class Failed(val reason: String) : MoveResult
+
+        data class Failed(
+            val reason: String,
+        ) : MoveResult
     }
 
     /**
@@ -40,7 +57,10 @@ object NextcloudStorageProvider : StorageProvider {
      * [location] works straight away, offline, with nothing left to send. Doesn't open a session
      * itself; call [open] with the same [location] afterward.
      */
-    fun moveLocalDatabaseToNextcloud(localFile: File, location: DbLocation.Nextcloud): MoveResult {
+    fun moveLocalDatabaseToNextcloud(
+        localFile: File,
+        location: DbLocation.Nextcloud,
+    ): MoveResult {
         val client = NextcloudClient(location.server, location.loginName, location.appPassword)
         return when (val result = client.putIfAbsent(location.remotePath, localFile.readBytes())) {
             is NextcloudPutResult.Applied -> {
@@ -53,7 +73,10 @@ object NextcloudStorageProvider : StorageProvider {
     }
 }
 
-internal class NextcloudStorageSession(private val db: NextcloudDatabase, initial: DbSnapshot) : StorageSession {
+internal class NextcloudStorageSession(
+    private val db: NextcloudDatabase,
+    initial: DbSnapshot,
+) : StorageSession {
     @Volatile
     override var snapshot: DbSnapshot = initial
         private set
@@ -62,11 +85,12 @@ internal class NextcloudStorageSession(private val db: NextcloudDatabase, initia
     private var lastOutcome: SyncOutcome = SyncOutcome.UpToDate
 
     override val status: SyncStatus
-        get() = when (val outcome = lastOutcome) {
-            is SyncOutcome.Offline -> SyncStatus.Offline(outcome.reason)
-            is SyncOutcome.Conflicted -> SyncStatus.Conflicted(outcome.conflicts)
-            else -> if (db.queueSize > 0) SyncStatus.Pending(db.queueSize) else SyncStatus.Synced
-        }
+        get() =
+            when (val outcome = lastOutcome) {
+                is SyncOutcome.Offline -> SyncStatus.Offline(outcome.reason)
+                is SyncOutcome.Conflicted -> SyncStatus.Conflicted(outcome.conflicts)
+                else -> if (db.queueSize > 0) SyncStatus.Pending(db.queueSize) else SyncStatus.Synced
+            }
 
     /** Local only (§10.2: "пользователь никогда не ждёт сети") — the network round trip is [refresh]. */
     @Synchronized

@@ -34,22 +34,32 @@ data class JournalChipSelection(
     val counterpartyIds: Set<Long> = emptySet(),
 ) {
     fun toFilter(): JournalFilter {
-        val conditions = buildList {
-            periodInterval(period)?.let { add(DateCondition(listOf(it))) }
-            if (typeIds.isNotEmpty()) add(RefCondition(RefField.OperationType, typeIds))
-            if (accountIds.isNotEmpty()) add(RefCondition(RefField.Account, accountIds))
-            if (budgetItemIds.isNotEmpty()) add(RefCondition(RefField.BudgetItem, budgetItemIds))
-            if (counterpartyIds.isNotEmpty()) add(RefCondition(RefField.Counterparty, counterpartyIds))
-        }
+        val conditions =
+            buildList {
+                periodInterval(period)?.let { add(DateCondition(listOf(it))) }
+                if (typeIds.isNotEmpty()) add(RefCondition(RefField.OperationType, typeIds))
+                if (accountIds.isNotEmpty()) add(RefCondition(RefField.Account, accountIds))
+                if (budgetItemIds.isNotEmpty()) add(RefCondition(RefField.BudgetItem, budgetItemIds))
+                if (counterpartyIds.isNotEmpty()) add(RefCondition(RefField.Counterparty, counterpartyIds))
+            }
         return JournalFilter(conditions)
     }
 
-    private fun periodInterval(period: PeriodChip): DateInterval? = when (period) {
-        PeriodChip.Today -> DateInterval.TODAY
-        PeriodChip.Week -> DateInterval(DateBound.Relative(DateAnchor.WeekStart), DateBound.Relative(DateAnchor.WeekEnd))
-        PeriodChip.Month -> DateInterval.CURRENT_MONTH
-        PeriodChip.Quarter -> DateInterval.CURRENT_QUARTER
-        PeriodChip.Year -> DateInterval(DateBound.Relative(DateAnchor.YearStart), DateBound.Relative(DateAnchor.YearEnd))
-        PeriodChip.All -> null
-    }
+    private fun periodInterval(period: PeriodChip): DateInterval? =
+        when (period) {
+            PeriodChip.Today -> DateInterval.TODAY
+            PeriodChip.Week ->
+                DateInterval(
+                    DateBound.Relative(DateAnchor.WeekStart),
+                    DateBound.Relative(DateAnchor.WeekEnd),
+                )
+            PeriodChip.Month -> DateInterval.CURRENT_MONTH
+            PeriodChip.Quarter -> DateInterval.CURRENT_QUARTER
+            PeriodChip.Year ->
+                DateInterval(
+                    DateBound.Relative(DateAnchor.YearStart),
+                    DateBound.Relative(DateAnchor.YearEnd),
+                )
+            PeriodChip.All -> null
+        }
 }

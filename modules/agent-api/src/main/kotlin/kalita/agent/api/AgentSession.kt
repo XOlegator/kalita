@@ -10,10 +10,10 @@ import kalita.storage.api.DbLocation
 import kalita.storage.api.StorageSession
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.SyncStatus
-import kalita.storage.local.toDataset
 import kalita.storage.local.AgentChannelClient
 import kalita.storage.local.LocalStorageProvider
 import kalita.storage.local.defaultDataDirectory
+import kalita.storage.local.toDataset
 import java.io.File
 import java.time.LocalDateTime
 import java.util.UUID
@@ -29,8 +29,10 @@ class AgentSession private constructor(
     val dataDirectory: File,
     private val ownsSession: Boolean = true,
 ) : AutoCloseable {
-
-    /** The data as the shells show it, the user's own base-currency choice ([kalita.storage.local.DatabaseSettings]) included. */
+    /**
+     * The data as the shells show it, the user's own base-currency choice
+     * ([kalita.storage.local.DatabaseSettings]) included.
+     */
     val dataset: Dataset get() = session.snapshot.toDataset(dataDirectory)
 
     val readOnly: Boolean get() = session.status is SyncStatus.ReadOnly
@@ -54,7 +56,12 @@ class AgentSession private constructor(
      * `ChangeHistory` on success (dev_plan.md §12.13's `undo_changes`) — callers that want a change
      * to be undoable later return it to the agent.
      */
-    fun submit(description: String, device: String, author: Int? = null, block: (ChangeSetBuilder) -> Unit): SubmitOutcome {
+    fun submit(
+        description: String,
+        device: String,
+        author: Int? = null,
+        block: (ChangeSetBuilder) -> Unit,
+    ): SubmitOutcome {
         val audit = AuditStamp(userId = author ?: session.snapshot.auditUserId, timestamp = LocalDateTime.now())
         val builder = ChangeSetBuilder(session.snapshot, audit, device)
         block(builder)
@@ -79,8 +86,10 @@ class AgentSession private constructor(
 
     companion object {
         /** Uses an existing shell session without taking ownership or reopening the database. */
-        fun borrow(session: StorageSession, dataDirectory: File): AgentSession =
-            AgentSession(session, null, dataDirectory, ownsSession = false)
+        fun borrow(
+            session: StorageSession,
+            dataDirectory: File,
+        ): AgentSession = AgentSession(session, null, dataDirectory, ownsSession = false)
 
         fun open(file: File): AgentSession {
             require(file.isFile) { "No such database: $file" }
@@ -92,4 +101,7 @@ class AgentSession private constructor(
 }
 
 /** [changeSetId] is assigned whether or not [result] is [SubmitResult.Applied] — only meaningful on success. */
-data class SubmitOutcome(val result: SubmitResult, val changeSetId: UUID)
+data class SubmitOutcome(
+    val result: SubmitResult,
+    val changeSetId: UUID,
+)

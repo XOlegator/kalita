@@ -26,21 +26,33 @@ class AndroidSecretStoreTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val namespace = "test-secrets-${UUID.randomUUID()}"
         val directory = File(app.noBackupFilesDir, namespace)
-        val context = object : ContextWrapper(app) {
-            override fun getApplicationContext(): Context = this
-            override fun getNoBackupFilesDir(): File = directory
-            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-                super.getSharedPreferences(namespace, mode)
-        }
+        val context =
+            object : ContextWrapper(app) {
+                override fun getApplicationContext(): Context = this
+
+                override fun getNoBackupFilesDir(): File = directory
+
+                override fun getSharedPreferences(
+                    name: String,
+                    mode: Int,
+                ): SharedPreferences = super.getSharedPreferences(namespace, mode)
+            }
         try {
-            val legacy = EncryptedSharedPreferences.create(
-                context,
-                "kalita_secrets",
-                MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            val legacy =
+                EncryptedSharedPreferences.create(
+                    context,
+                    "kalita_secrets",
+                    MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+                )
+            assertTrue(
+                legacy
+                    .edit()
+                    .putString("nextcloud", "старый пароль 🔑")
+                    .putString("vision", "")
+                    .commit(),
             )
-            assertTrue(legacy.edit().putString("nextcloud", "старый пароль 🔑").putString("vision", "").commit())
 
             val store = AndroidSecretStore(context)
             assertEquals("старый пароль 🔑", store.get("nextcloud"))

@@ -11,7 +11,11 @@ import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-private data class StoredFile(val bytes: ByteArray, val etag: String, val isFolder: Boolean = false)
+private data class StoredFile(
+    val bytes: ByteArray,
+    val etag: String,
+    val isFolder: Boolean = false,
+)
 
 /**
  * Minimal stand-in for the slice of Nextcloud's WebDAV + Login Flow v2 that [NextcloudClient]/
@@ -21,8 +25,11 @@ private data class StoredFile(val bytes: ByteArray, val etag: String, val isFold
  * answers `412` with the current ETag in the response header; `GET` returns `OC-Checksum`;
  * `If-None-Match: *` on an existing path answers `412`.
  */
-class FakeNextcloudServer(val loginName: String = "xolegator") : AutoCloseable {
+class FakeNextcloudServer(
+    val loginName: String = "xolegator",
+) : AutoCloseable {
     private val files = ConcurrentHashMap<String, StoredFile>()
+
     // ConcurrentHashMap allows no null values, so "pending" is simply "absent" — a token that was
     // never issued and one that's issued but not yet confirmed answer the same 404 either way.
     private val pendingLogins = ConcurrentHashMap<String, NextcloudCredentials>()
@@ -35,16 +42,20 @@ class FakeNextcloudServer(val loginName: String = "xolegator") : AutoCloseable {
         private set
 
     private val server: HttpServer = HttpServer.create(InetSocketAddress("localhost", 0), 0)
-    val baseUrl: String = run {
-        server.createContext("/remote.php/dav/files/$loginName", ::handleDav)
-        server.createContext("/index.php/login/v2", ::handleLoginStart)
-        server.createContext("/login/v2/poll", ::handleLoginPoll)
-        server.start()
-        "http://localhost:${server.address.port}"
-    }
+    val baseUrl: String =
+        run {
+            server.createContext("/remote.php/dav/files/$loginName", ::handleDav)
+            server.createContext("/index.php/login/v2", ::handleLoginStart)
+            server.createContext("/login/v2/poll", ::handleLoginPoll)
+            server.start()
+            "http://localhost:${server.address.port}"
+        }
 
     /** Seeds a file as if a previous `put` had already landed it — returns the ETag to build tests on. */
-    fun seedFile(path: String, bytes: ByteArray): String {
+    fun seedFile(
+        path: String,
+        bytes: ByteArray,
+    ): String {
         val etag = "e${etagCounter.incrementAndGet()}"
         files[normalize(path)] = StoredFile(bytes, etag)
         return etag
@@ -57,7 +68,10 @@ class FakeNextcloudServer(val loginName: String = "xolegator") : AutoCloseable {
     fun currentEtag(path: String): String? = files[normalize(path)]?.etag
 
     /** Simulates the user finishing the browser side of Login Flow v2 for [token]. */
-    fun confirmLogin(token: String, credentials: NextcloudCredentials) {
+    fun confirmLogin(
+        token: String,
+        credentials: NextcloudCredentials,
+    ) {
         pendingLogins[token] = credentials
     }
 
@@ -66,7 +80,13 @@ class FakeNextcloudServer(val loginName: String = "xolegator") : AutoCloseable {
     private fun normalize(path: String) = path.trim('/')
 
     private fun handleDav(exchange: HttpExchange) {
-        val path = normalize(URLDecoder.decode(exchange.requestURI.path.removePrefix("/remote.php/dav/files/$loginName"), Charsets.UTF_8))
+        val path =
+            normalize(
+                URLDecoder.decode(
+                    exchange.requestURI.path.removePrefix("/remote.php/dav/files/$loginName"),
+                    Charsets.UTF_8,
+                ),
+            )
         when (exchange.requestMethod) {
             "PROPFIND" -> handlePropfind(exchange, path)
             "GET" -> handleGet(exchange, path)
@@ -75,26 +95,39 @@ class FakeNextcloudServer(val loginName: String = "xolegator") : AutoCloseable {
         }
     }
 
-    private fun handlePropfind(exchange: HttpExchange, path: String) {
-        exchange.requestBody.readBytes() // must be drained before responding, or HttpServer corrupts the next keep-alive request
+    private fun handlePropfind(
+        exchange: HttpExchange,
+        path: String,
+    ) {
+        // body must be drained before responding, or HttpServer corrupts the next keep-alive request
+        exchange.requestBody.readBytes()
         val depth = exchange.requestHeaders.getFirst("Depth")
         if (depth == "1") {
             // Direct children only: one more path segment than `path` itself, no "/" after that.
             val prefix = if (path.isEmpty()) "" else "$path/"
-            val children = files.entries.filter { (p, _) ->
-                p != path && p.startsWith(prefix) && !p.removePrefix(prefix).contains('/')
-            }
-            exchange.sendXml(207, multistatus(buildList {
-                add(path to files[path])
-                children.forEach { (p, f) -> add(p to f) }
-            }))
+            val children =
+                files.entries.filter { (p, _) ->
+                    p != path && p.startsWith(prefix) && !p.removePrefix(prefix).contains('/')
+                }
+            exchange.sendXml(
+                207,
+                multistatus(
+                    buildList {
+                        add(path to files[path])
+                        children.forEach { (p, f) -> add(p to f) }
+                    },
+                ),
+            )
             return
         }
         val file = files[path] ?: return exchange.sendEmpty(404)
         exchange.sendXml(207, multistatus(listOf(path to file)))
     }
 
-    private fun handleGet(exchange: HttpExchange, path: String) {
+    private fun handleGet(
+        exchange: HttpExchange,
+        path: String,
+    ) {
         exchange.requestBody.readBytes() // drained for the same reason as in handlePropfind
         val file = files[path] ?: return exchange.sendEmpty(404)
         val sha1 = MessageDigest.getInstance("SHA-1").digest(file.bytes).joinToString("") { "%02x".format(it) }
@@ -104,7 +137,10 @@ class FakeNextcloudServer(val loginName: String = "xolegator") : AutoCloseable {
         exchange.responseBody.use { it.write(file.bytes) }
     }
 
-    private fun handlePut(exchange: HttpExchange, path: String) {
+    private fun handlePut(
+        exchange: HttpExchange,
+        path: String,
+    ) {
         val ifMatch = exchange.requestHeaders.getFirst("If-Match")?.trim('"')
         val ifNoneMatch = exchange.requestHeaders.getFirst("If-None-Match")
         val existing = files[path]
@@ -122,10 +158,9 @@ class FakeNextcloudServer(val loginName: String = "xolegator") : AutoCloseable {
         lastLoginStartUserAgent = exchange.requestHeaders.getFirst("User-Agent")
         if (exchange.requestMethod != "POST") return exchange.sendEmpty(405)
         val token = "token${etagCounter.incrementAndGet()}"
-        exchange.sendJson(
-            200,
-            """{"poll":{"token":"$token","endpoint":"$baseUrl/login/v2/poll"},"login":"$baseUrl/login/v2/flow/$token"}""",
-        )
+        val loginUrl = "$baseUrl/login/v2/flow/$token"
+        val pollJson = """{"token":"$token","endpoint":"$baseUrl/login/v2/poll"}"""
+        exchange.sendJson(200, """{"poll":$pollJson,"login":"$loginUrl"}""")
     }
 
     private fun handleLoginPoll(exchange: HttpExchange) {
@@ -136,21 +171,25 @@ class FakeNextcloudServer(val loginName: String = "xolegator") : AutoCloseable {
         if (credentials == null) return exchange.sendEmpty(404)
         exchange.sendJson(
             200,
-            """{"server":"${credentials.server}","loginName":"${credentials.loginName}","appPassword":"${credentials.appPassword}"}""",
+            """{"server":"${credentials.server}","loginName":"${credentials.loginName}",""" +
+                """"appPassword":"${credentials.appPassword}"}""",
         )
     }
 
     private fun multistatus(entries: List<Pair<String, StoredFile?>>): String {
-        val responses = entries.filter { it.second != null }.joinToString("") { (path, file) ->
-            file!!
-            val resourceType = if (file.isFolder) "<d:collection/>" else ""
-            """<d:response><d:href>/remote.php/dav/files/$loginName/$path</d:href><d:propstat><d:prop>
-                <d:getetag>&quot;${file.etag}&quot;</d:getetag>
-                <d:getcontentlength>${file.bytes.size}</d:getcontentlength>
-                <d:resourcetype>$resourceType</d:resourcetype>
-                </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"""
-        }
-        return """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">$responses</d:multistatus>"""
+        val responses =
+            entries
+                .mapNotNull { (path, file) -> file?.let { path to it } }
+                .joinToString("") { (path, file) ->
+                    val resourceType = if (file.isFolder) "<d:collection/>" else ""
+                    """<d:response><d:href>/remote.php/dav/files/$loginName/$path</d:href><d:propstat><d:prop>
+                    <d:getetag>&quot;${file.etag}&quot;</d:getetag>
+                    <d:getcontentlength>${file.bytes.size}</d:getcontentlength>
+                    <d:resourcetype>$resourceType</d:resourcetype>
+                    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"""
+                }
+        return """<?xml version="1.0"?>""" +
+            """<d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">$responses</d:multistatus>"""
     }
 
     private fun HttpExchange.sendEmpty(code: Int) {
@@ -163,14 +202,20 @@ class FakeNextcloudServer(val loginName: String = "xolegator") : AutoCloseable {
         sendEmpty(412)
     }
 
-    private fun HttpExchange.sendXml(code: Int, body: String) {
+    private fun HttpExchange.sendXml(
+        code: Int,
+        body: String,
+    ) {
         responseHeaders.add("Content-Type", "application/xml")
         val bytes = body.toByteArray(Charsets.UTF_8)
         sendResponseHeaders(code, bytes.size.toLong())
         responseBody.use { it.write(bytes) }
     }
 
-    private fun HttpExchange.sendJson(code: Int, body: String) {
+    private fun HttpExchange.sendJson(
+        code: Int,
+        body: String,
+    ) {
         responseHeaders.add("Content-Type", "application/json")
         val bytes = body.toByteArray(Charsets.UTF_8)
         sendResponseHeaders(code, bytes.size.toLong())

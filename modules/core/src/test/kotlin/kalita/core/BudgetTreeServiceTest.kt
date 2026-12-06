@@ -28,17 +28,18 @@ class BudgetTreeServiceTest {
     private fun service(
         items: List<BudgetItem> = listOf(root1, root2, a, b, c, d),
         operationTypes: List<OperationType> = types,
-    ) = BudgetTreeService(Dataset(budgetItems = items, operationTypes = operationTypes))
+    ) = BudgetTreeService(Dataset(dictionaries = Dictionaries(budgetItems = items, operationTypes = operationTypes)))
 
     @Nested
     inner class MoveUp {
         @Test
         fun `swaps Ord with the previous sibling`() {
             val result = service().moveUp(b.id).shouldBeInstanceOf<MoveResult.Ok>()
-            result.changes shouldBe listOf(
-                TreeChange.OrdChanged(b.id, 2, 1),
-                TreeChange.OrdChanged(a.id, 1, 2),
-            )
+            result.changes shouldBe
+                listOf(
+                    TreeChange.OrdChanged(b.id, 2, 1),
+                    TreeChange.OrdChanged(a.id, 1, 2),
+                )
         }
 
         @Test
@@ -57,10 +58,11 @@ class BudgetTreeServiceTest {
         @Test
         fun `swaps Ord with the next sibling`() {
             val result = service().moveDown(b.id).shouldBeInstanceOf<MoveResult.Ok>()
-            result.changes shouldBe listOf(
-                TreeChange.OrdChanged(b.id, 2, 3),
-                TreeChange.OrdChanged(c.id, 3, 2),
-            )
+            result.changes shouldBe
+                listOf(
+                    TreeChange.OrdChanged(b.id, 2, 3),
+                    TreeChange.OrdChanged(c.id, 3, 2),
+                )
         }
 
         @Test
@@ -73,28 +75,30 @@ class BudgetTreeServiceTest {
     inner class EqualOrd {
         @Test
         fun `equal Ord values trigger renumbering`() {
-            val items = listOf(
-                BudgetItem(1, null, "x", 5),
-                BudgetItem(2, null, "y", 5),
-                BudgetItem(3, null, "z", 5),
-            )
+            val items =
+                listOf(
+                    BudgetItem(1, null, "x", 5),
+                    BudgetItem(2, null, "y", 5),
+                    BudgetItem(3, null, "z", 5),
+                )
             // Visual order with equal Ord is by id: 1, 2, 3. Move 2 up → new order: 2, 1, 3.
             val result = service(items, emptyList()).moveUp(2).shouldBeInstanceOf<MoveResult.Ok>()
             val ords = result.changes.filterIsInstance<TreeChange.OrdChanged>().associate { it.itemId to it.new }
-            ords[2]!! shouldBe 1
-            ords[1]!! shouldBe 2
+            ords[2] shouldBe 1
+            ords[1] shouldBe 2
         }
 
         @Test
         fun `null Ord values trigger renumbering`() {
-            val items = listOf(
-                BudgetItem(1, null, "x", null),
-                BudgetItem(2, null, "y", null),
-            )
+            val items =
+                listOf(
+                    BudgetItem(1, null, "x", null),
+                    BudgetItem(2, null, "y", null),
+                )
             val result = service(items, emptyList()).moveDown(1).shouldBeInstanceOf<MoveResult.Ok>()
             val ords = result.changes.filterIsInstance<TreeChange.OrdChanged>().associate { it.itemId to it.new }
-            ords[2]!! shouldBe 1
-            ords[1]!! shouldBe 2
+            ords[2] shouldBe 1
+            ords[1] shouldBe 2
         }
     }
 
@@ -103,10 +107,11 @@ class BudgetTreeServiceTest {
         @Test
         fun `moves item to a new parent with Ord after existing children`() {
             val result = service().move(a.id, root2.id).shouldBeInstanceOf<MoveResult.Ok>()
-            result.changes shouldBe listOf(
-                TreeChange.ParentChanged(a.id, root1.id, root2.id),
-                TreeChange.OrdChanged(a.id, a.ord, 1),
-            )
+            result.changes shouldBe
+                listOf(
+                    TreeChange.ParentChanged(a.id, root1.id, root2.id),
+                    TreeChange.OrdChanged(a.id, a.ord, 1),
+                )
         }
 
         @Test
@@ -195,13 +200,17 @@ class BudgetTreeServiceTest {
 
         @Test
         fun `orphan item is treated as a root for sibling lookup`() {
-            val items = listOf(
-                BudgetItem(1, 999, "orphan", 1),
-                BudgetItem(2, null, "real root", 2),
-            )
+            val items =
+                listOf(
+                    BudgetItem(1, 999, "orphan", 1),
+                    BudgetItem(2, null, "real root", 2),
+                )
             // orphan's parent (999) missing → treated as root, so siblings are [orphan, real root].
             val result = service(items, emptyList()).moveDown(1).shouldBeInstanceOf<MoveResult.Ok>()
-            result.changes.filterIsInstance<TreeChange.OrdChanged>().map { it.itemId }.toSet() shouldBe setOf(1L, 2L)
+            result.changes
+                .filterIsInstance<TreeChange.OrdChanged>()
+                .map { it.itemId }
+                .toSet() shouldBe setOf(1L, 2L)
         }
     }
 }

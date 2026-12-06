@@ -9,16 +9,23 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import java.io.File
 
-private class HookOnlyPlugin : Plugin, LifecycleHook {
+private class HookOnlyPlugin :
+    Plugin,
+    LifecycleHook {
     override val descriptor = PluginDescriptor("hook-only", "Hook", PluginVersion(0, 1, 0), PLUGIN_API_VERSION)
 }
 
-private class ActionPlugin : Plugin, ActionProvider {
+private class ActionPlugin :
+    Plugin,
+    ActionProvider {
     override val descriptor = PluginDescriptor("actions", "Actions", PluginVersion(0, 1, 0), PLUGIN_API_VERSION)
     override val actions = listOf(PluginAction("ping", "Ping", requiresDatabase = false))
     var seenDatabase: DatabaseContext? = null
 
-    override suspend fun perform(actionId: String, host: PluginHost): ActionOutcome {
+    override suspend fun perform(
+        actionId: String,
+        host: PluginHost,
+    ): ActionOutcome {
         seenDatabase = host.database()
         return if (actionId == "ping") ActionOutcome.Done("pong") else ActionOutcome.Failed("unknown $actionId")
     }
@@ -26,20 +33,22 @@ private class ActionPlugin : Plugin, ActionProvider {
 
 class HostExtensionsTest {
     @Test
-    fun `a lifecycle hook that overrides nothing is a no-op`() = runTest {
-        val db = DatabaseContext("Data.mdb", File("/x/Data.mdb"), File("/x/Data.kalita-data"))
-        HookOnlyPlugin().beforeClose(db, FakePluginHost()).shouldBeInstanceOf<ActionOutcome.Done>()
-        db.pluginDirectory("backup") shouldBe File("/x/Data.kalita-data/plugins/backup")
-    }
+    fun `a lifecycle hook that overrides nothing is a no-op`() =
+        runTest {
+            val db = DatabaseContext("Data.mdb", File("/x/Data.mdb"), File("/x/Data.kalita-data"))
+            HookOnlyPlugin().beforeClose(db, FakePluginHost()).shouldBeInstanceOf<ActionOutcome.Done>()
+            db.pluginDirectory("backup") shouldBe File("/x/Data.kalita-data/plugins/backup")
+        }
 
     @Test
-    fun `an action provider is reached through the host and sees the current database`() = runTest {
-        val plugin = ActionPlugin()
-        val host = FakePluginHost()
-        plugin.perform("ping", host) shouldBe ActionOutcome.Done("pong")
-        plugin.seenDatabase shouldBe null
-        plugin.perform("other", host).shouldBeInstanceOf<ActionOutcome.Failed>()
-    }
+    fun `an action provider is reached through the host and sees the current database`() =
+        runTest {
+            val plugin = ActionPlugin()
+            val host = FakePluginHost()
+            plugin.perform("ping", host) shouldBe ActionOutcome.Done("pong")
+            plugin.seenDatabase shouldBe null
+            plugin.perform("other", host).shouldBeInstanceOf<ActionOutcome.Failed>()
+        }
 
     @Test
     fun `plugins requiring the previous minor api still load against this host`() {

@@ -5,7 +5,6 @@ package kalita.core
 
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Nested
@@ -17,33 +16,36 @@ class OperationRulesTest {
     private val rules = OperationRules(DemoData.dataset)
     private val today = LocalDate.of(2026, 10, 22)
 
-    private fun validExpenseDraft() = OperationDraft(
-        date = today,
-        amount = BigDecimal("150.00"),
-        currencyId = DemoData.RUB,
-        budgetItemId = DemoData.EXCHANGE_OUT,
-        typeId = DemoData.EXPENSE,
-        accountFrom = DemoData.MAIN,
-    )
+    private fun validExpenseDraft() =
+        OperationDraft(
+            date = today,
+            amount = BigDecimal("150.00"),
+            currencyId = DemoData.RUB,
+            budgetItemId = DemoData.EXCHANGE_OUT,
+            typeId = DemoData.EXPENSE,
+            accountFrom = DemoData.MAIN,
+        )
 
-    private fun validIncomeDraft() = OperationDraft(
-        date = today,
-        amount = BigDecimal("500"),
-        currencyId = DemoData.RUB,
-        budgetItemId = DemoData.OPENING_BALANCE,
-        typeId = DemoData.INCOME,
-        accountTo = DemoData.MAIN,
-    )
+    private fun validIncomeDraft() =
+        OperationDraft(
+            date = today,
+            amount = BigDecimal("500"),
+            currencyId = DemoData.RUB,
+            budgetItemId = DemoData.OPENING_BALANCE,
+            typeId = DemoData.INCOME,
+            accountTo = DemoData.MAIN,
+        )
 
-    private fun validTransferDraft() = OperationDraft(
-        date = today,
-        amount = BigDecimal("200"),
-        currencyId = DemoData.RUB,
-        budgetItemId = DemoData.ROOT_TRANSFER,
-        typeId = DemoData.TRANSFER,
-        accountFrom = DemoData.MAIN,
-        accountTo = DemoData.HUSBAND,
-    )
+    private fun validTransferDraft() =
+        OperationDraft(
+            date = today,
+            amount = BigDecimal("200"),
+            currencyId = DemoData.RUB,
+            budgetItemId = DemoData.ROOT_TRANSFER,
+            typeId = DemoData.TRANSFER,
+            accountFrom = DemoData.MAIN,
+            accountTo = DemoData.HUSBAND,
+        )
 
     @Nested
     inner class Validation {
@@ -173,7 +175,10 @@ class OperationRulesTest {
 
         @Test
         fun `falls back to first non-deleted currency when base is ambiguous`() {
-            val ds = Dataset(currencies = listOf(Currency(1, "A", null), Currency(2, "B", null)))
+            val ds =
+                Dataset(
+                    dictionaries = Dictionaries(currencies = listOf(Currency(1, "A", null), Currency(2, "B", null))),
+                )
             val r = OperationRules(ds)
             r.defaults(null, today).currencyId shouldBe 1L
         }

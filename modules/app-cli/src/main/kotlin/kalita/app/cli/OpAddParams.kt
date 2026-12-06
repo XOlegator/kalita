@@ -17,7 +17,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.io.PrintStream
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -38,27 +37,29 @@ internal data class OpAddParams(
     val currency: String? = null,
 )
 
-internal fun OpAddParams.toJsonElement(): JsonObject = buildJsonObject {
-    put("type", type)
-    put("amount", amount.toPlainString())
-    put("category", category)
-    put("account", account)
-    put("accountTo", accountTo)
-    put("date", date)
-    put("comment", comment)
-    put("currency", currency)
-}
+internal fun OpAddParams.toJsonElement(): JsonObject =
+    buildJsonObject {
+        put("type", type)
+        put("amount", amount.toPlainString())
+        put("category", category)
+        put("account", account)
+        put("accountTo", accountTo)
+        put("date", date)
+        put("comment", comment)
+        put("currency", currency)
+    }
 
-internal fun parseOpAddParams(o: JsonObject): OpAddParams = OpAddParams(
-    type = o.getValue("type").jsonPrimitive.content,
-    amount = BigDecimal(o.getValue("amount").jsonPrimitive.content),
-    category = o.getValue("category").jsonPrimitive.content,
-    account = o.getValue("account").jsonPrimitive.content,
-    accountTo = o["accountTo"]?.jsonPrimitive?.contentOrNull,
-    date = o.getValue("date").jsonPrimitive.content,
-    comment = o["comment"]?.jsonPrimitive?.contentOrNull,
-    currency = o["currency"]?.jsonPrimitive?.contentOrNull,
-)
+internal fun parseOpAddParams(o: JsonObject): OpAddParams =
+    OpAddParams(
+        type = o.getValue("type").jsonPrimitive.content,
+        amount = BigDecimal(o.getValue("amount").jsonPrimitive.content),
+        category = o.getValue("category").jsonPrimitive.content,
+        account = o.getValue("account").jsonPrimitive.content,
+        accountTo = o["accountTo"]?.jsonPrimitive?.contentOrNull,
+        date = o.getValue("date").jsonPrimitive.content,
+        comment = o["comment"]?.jsonPrimitive?.contentOrNull,
+        currency = o["currency"]?.jsonPrimitive?.contentOrNull,
+    )
 
 /**
  * `--type expense|income|transfer` is the operation's *kind*, not a dictionary name — unlike
@@ -73,36 +74,39 @@ internal fun resolveOperationTypeOrExit(
     dataset: Dataset,
     typeWord: String,
     budgetItemId: Long,
-    asJson: Boolean,
-    out: PrintStream,
-    err: PrintStream,
+    output: CliOutput,
 ): Long {
-    val kind = when (typeWord.lowercase()) {
-        "expense" -> OperationKind.Expense
-        "income" -> OperationKind.Income
-        "transfer" -> OperationKind.Transfer
-        else -> {
-            err.println("unknown --type: $typeWord (expected expense|income|transfer)")
-            throw ProgramResult(2)
-        }
-    }
-    val tree = BudgetTree(dataset.budgetItems)
-    val candidates = dataset.operationTypes.filter { type ->
-        val rootId = type.budgetRootId
-        !type.deleted && type.kind == kind && (rootId == null || budgetItemId in tree.withDescendants(listOf(rootId)))
-    }
-    if (candidates.size == 1) return candidates.single().id
-    val candidatesJson = JsonArray(
-        candidates.map { t ->
-            buildJsonObject {
-                put("kind", "OperationType")
-                put("id", t.id)
-                put("name", t.name)
-                put("confidence", 1.0)
+    val kind =
+        when (typeWord.lowercase()) {
+            "expense" -> OperationKind.Expense
+            "income" -> OperationKind.Income
+            "transfer" -> OperationKind.Transfer
+            else -> {
+                output.err.println("unknown --type: $typeWord (expected expense|income|transfer)")
+                throw ProgramResult(2)
             }
-        },
-    )
-    printResolveFailure("тип операции ($typeWord)", typeWord, candidatesJson, asJson, out, err)
+        }
+    val tree = BudgetTree(dataset.budgetItems)
+    val candidates =
+        dataset.operationTypes.filter { type ->
+            val rootId = type.budgetRootId
+            !type.deleted &&
+                type.kind == kind &&
+                (rootId == null || budgetItemId in tree.withDescendants(listOf(rootId)))
+        }
+    if (candidates.size == 1) return candidates.single().id
+    val candidatesJson =
+        JsonArray(
+            candidates.map { t ->
+                buildJsonObject {
+                    put("kind", "OperationType")
+                    put("id", t.id)
+                    put("name", t.name)
+                    put("confidence", 1.0)
+                }
+            },
+        )
+    printResolveFailure("тип операции ($typeWord)", typeWord, candidatesJson, output)
     throw ProgramResult(1)
 }
 
@@ -113,18 +117,20 @@ internal fun buildDraft(
     resolveTool: ResolveTool,
     params: OpAddParams,
     today: LocalDate,
-    asJson: Boolean,
-    out: PrintStream,
-    err: PrintStream,
+    output: CliOutput,
 ): OperationDraft {
     val date = if (params.date.equals("today", ignoreCase = true)) today else LocalDate.parse(params.date)
-    val budgetItemId = resolveIdOrExit(resolveTool, params.category, ResolveKind.BudgetItem, "статью", asJson, out, err)
-    val accountFromId = resolveIdOrExit(resolveTool, params.account, ResolveKind.Account, "счёт", asJson, out, err)
-    val accountToId = params.accountTo?.let { resolveIdOrExit(resolveTool, it, ResolveKind.Account, "счёт назначения", asJson, out, err) }
-    val typeId = resolveOperationTypeOrExit(dataset, params.type, budgetItemId, asJson, out, err)
+    val budgetItemId = resolveIdOrExit(resolveTool, params.category, ResolveKind.BudgetItem, "статью", output)
+    val accountFromId = resolveIdOrExit(resolveTool, params.account, ResolveKind.Account, "счёт", output)
+    val accountToId =
+        params.accountTo?.let {
+            resolveIdOrExit(resolveTool, it, ResolveKind.Account, "счёт назначения", output)
+        }
+    val typeId = resolveOperationTypeOrExit(dataset, params.type, budgetItemId, output)
     val kind = dataset.operationType(typeId)?.kind
-    val currencyId = params.currency?.let { resolveIdOrExit(resolveTool, it, ResolveKind.Currency, "валюту", asJson, out, err) }
-        ?: OperationRules(dataset).defaults(kind, today).currencyId
+    val currencyId =
+        params.currency?.let { resolveIdOrExit(resolveTool, it, ResolveKind.Currency, "валюту", output) }
+            ?: OperationRules(dataset).defaults(kind, today).currencyId
     // Income (§5.1) credits accountTo only; expense debits accountFrom only; the single-flag CLI
     // shape only offers --account/--account-to, so an income draft's one --account names the target.
     return OperationDraft(

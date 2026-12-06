@@ -12,19 +12,30 @@ import java.math.BigDecimal
 import java.time.LocalDate
 
 class JournalDayGroupingTest {
-    private fun row(id: Long, date: LocalDate?, converted: BigDecimal?) =
-        JournalRow(
-            Operation(id = id, date = date, amount = BigDecimal.TEN, currencyId = 1, budgetItemId = null, typeId = null),
-            JournalValues(signedAmount = BigDecimal.TEN, rate = BigDecimal.ONE, convertedAmount = converted),
-        )
+    private fun row(
+        id: Long,
+        date: LocalDate?,
+        converted: BigDecimal?,
+    ) = JournalRow(
+        Operation(
+            id = id,
+            date = date,
+            amount = BigDecimal.TEN,
+            currencyId = 1,
+            budgetItemId = null,
+            typeId = null,
+        ),
+        JournalValues(signedAmount = BigDecimal.TEN, rate = BigDecimal.ONE, convertedAmount = converted),
+    )
 
     @Test
     fun `rows on the same day collapse into one group with a summed total`() {
         val day1 = LocalDate.of(2026, 11, 7)
-        val rows = listOf(
-            row(1, day1, BigDecimal("100")),
-            row(2, day1, BigDecimal("50")),
-        )
+        val rows =
+            listOf(
+                row(1, day1, BigDecimal("100")),
+                row(2, day1, BigDecimal("50")),
+            )
 
         val groups = groupByDay(rows)
 

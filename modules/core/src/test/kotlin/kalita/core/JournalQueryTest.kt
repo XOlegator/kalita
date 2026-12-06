@@ -26,8 +26,11 @@ class JournalQueryTest {
     private val midJanuary = LocalDate.of(2006, 1, 15)
 
     // Demo operations get ids 100..109 in DemoData order; 110 is the soft-deleted one.
-    private fun ids(filter: JournalFilter, sort: List<SortKey> = emptyList(), showDeleted: Boolean = false) =
-        query.run(filter, sort, RUB, midJanuary, showDeleted).map { it.operation.id }
+    private fun ids(
+        filter: JournalFilter,
+        sort: List<SortKey> = emptyList(),
+        showDeleted: Boolean = false,
+    ) = query.run(filter, sort, RUB, midJanuary, showDeleted).map { it.operation.id }
 
     private fun ids(vararg conditions: FilterCondition) = ids(JournalFilter(conditions.toList()))
 
@@ -57,7 +60,8 @@ class JournalQueryTest {
     fun `date conditions`() {
         ids(DateCondition(listOf(DateInterval.day(jan26)))) shouldBe range(100, 101, 102, 103)
         // «Интервалы»: any of several.
-        ids(DateCondition(listOf(DateInterval.day(jan1), DateInterval.day(jan6)))) shouldBe range(104, 105, 106, 107, 108, 109)
+        ids(DateCondition(listOf(DateInterval.day(jan1), DateInterval.day(jan6)))) shouldBe
+            range(104, 105, 106, 107, 108, 109)
         // Open-ended, relative upper bound.
         ids(DateCondition(listOf(DateInterval(DateBound.Fixed(jan6), DateBound.Relative(DateAnchor.Today))))) shouldBe
             range(104)
@@ -72,17 +76,18 @@ class JournalQueryTest {
     @Test
     fun `relative anchors`() {
         val wednesday = LocalDate.of(2026, 10, 21)
-        DateAnchor.entries.associateWith { it.resolve(wednesday).toString() } shouldBe mapOf(
-            DateAnchor.Today to "2026-10-21",
-            DateAnchor.WeekStart to "2026-10-19",
-            DateAnchor.WeekEnd to "2026-10-25",
-            DateAnchor.MonthStart to "2026-10-01",
-            DateAnchor.MonthEnd to "2026-10-31",
-            DateAnchor.QuarterStart to "2026-10-01",
-            DateAnchor.QuarterEnd to "2026-12-31",
-            DateAnchor.YearStart to "2026-01-01",
-            DateAnchor.YearEnd to "2026-12-31",
-        )
+        DateAnchor.entries.associateWith { it.resolve(wednesday).toString() } shouldBe
+            mapOf(
+                DateAnchor.Today to "2026-10-21",
+                DateAnchor.WeekStart to "2026-10-19",
+                DateAnchor.WeekEnd to "2026-10-25",
+                DateAnchor.MonthStart to "2026-10-01",
+                DateAnchor.MonthEnd to "2026-10-31",
+                DateAnchor.QuarterStart to "2026-10-01",
+                DateAnchor.QuarterEnd to "2026-12-31",
+                DateAnchor.YearStart to "2026-01-01",
+                DateAnchor.YearEnd to "2026-12-31",
+            )
         DateAnchor.QuarterEnd.resolve(LocalDate.of(2024, 2, 10)) shouldBe LocalDate.of(2024, 3, 31)
     }
 
@@ -92,7 +97,8 @@ class JournalQueryTest {
         ids(RefCondition(RefField.Account, setOf(HUSBAND))) shouldBe range(100, 101, 102, 103, 104, 107)
         ids(RefCondition(RefField.AccountTo, setOf(CHILD))) shouldBe range(104)
         // Inverted: everything but dollars.
-        ids(RefCondition(RefField.Currency, setOf(USD), inverted = true)) shouldBe range(102, 103, 104, 106, 107, 108, 109)
+        ids(RefCondition(RefField.Currency, setOf(USD), inverted = true)) shouldBe
+            range(102, 103, 104, 106, 107, 108, 109)
         // «Показывать подуровни»: the income root has no operations of its own.
         ids(RefCondition(RefField.BudgetItem, setOf(ROOT_INCOME))) shouldBe emptyList()
         ids(RefCondition(RefField.BudgetItem, setOf(ROOT_INCOME), withDescendants = true)) shouldBe
@@ -103,12 +109,15 @@ class JournalQueryTest {
     @Test
     fun `empty and inverted flags`() {
         ids(RefCondition(RefField.AccountFrom, setOf(MAIN))) shouldBe range(100)
-        ids(RefCondition(RefField.AccountFrom, setOf(MAIN), includeEmpty = true)) shouldBe range(100, 102, 105, 106, 107, 108, 109)
-        ids(RefCondition(RefField.Counterparty, emptySet(), includeEmpty = true)) shouldBe range(100, 103, 104, 105, 106, 107, 108, 109)
+        ids(RefCondition(RefField.AccountFrom, setOf(MAIN), includeEmpty = true)) shouldBe
+            range(100, 102, 105, 106, 107, 108, 109)
+        ids(RefCondition(RefField.Counterparty, emptySet(), includeEmpty = true)) shouldBe
+            range(100, 103, 104, 105, 106, 107, 108, 109)
         // Inversion applies to empty rows too: they did not pass, so now they do.
         ids(RefCondition(RefField.Counterparty, setOf(EXCHANGERS), inverted = true)) shouldBe
             range(100, 103, 104, 105, 106, 107, 108, 109)
-        ids(RefCondition(RefField.Counterparty, setOf(EXCHANGERS), includeEmpty = true, inverted = true)) shouldBe emptyList()
+        ids(RefCondition(RefField.Counterparty, setOf(EXCHANGERS), includeEmpty = true, inverted = true)) shouldBe
+            emptyList()
         // «Счёт» is empty only when both accounts are.
         val noAccounts = Operation(1, jan1, BigDecimal.ONE, RUB, null, TRANSFER)
         val q = JournalQuery(Dataset(operations = listOf(noAccounts)), RateService(emptyList(), RUB))
@@ -122,8 +131,10 @@ class JournalQueryTest {
         ids(AmountCondition(BigDecimal("5000"), null)) shouldBe range(106, 109)
         ids(AmountCondition(null, BigDecimal("100"))) shouldBe range(100, 101)
         ids(TextCondition(TextField.Comment, "МЕЛКИЕ")) shouldBe range(104)
-        ids(TextCondition(TextField.Comment, "мелкие", inverted = true)) shouldBe range(100, 101, 102, 103, 105, 106, 107, 108, 109)
-        ids(TextCondition(TextField.Comment, "zzz", includeEmpty = true)) shouldBe range(100, 101, 102, 103, 105, 106, 107, 108, 109)
+        ids(TextCondition(TextField.Comment, "мелкие", inverted = true)) shouldBe
+            range(100, 101, 102, 103, 105, 106, 107, 108, 109)
+        ids(TextCondition(TextField.Comment, "zzz", includeEmpty = true)) shouldBe
+            range(100, 101, 102, 103, 105, 106, 107, 108, 109)
     }
 
     @Test
@@ -152,7 +163,10 @@ class JournalQueryTest {
         ids(JournalFilter.NONE, listOf(SortKey(JournalColumn.Comment, descending = true))).first() shouldBe 104L
         ids(JournalFilter.NONE, listOf(SortKey(JournalColumn.OperationType))) shouldBe
             range(100, 103, 104, 102, 105, 106, 107, 108, 109, 101)
-        ids(JournalFilter.NONE, listOf(SortKey(JournalColumn.Counterparty, descending = true), SortKey(JournalColumn.Currency))) shouldBe
+        ids(
+            JournalFilter.NONE,
+            listOf(SortKey(JournalColumn.Counterparty, descending = true), SortKey(JournalColumn.Currency)),
+        ) shouldBe
             range(101, 102, 100, 105, 103, 104, 106, 107, 108, 109)
         ids(JournalFilter.NONE, listOf(SortKey(JournalColumn.BudgetItem))) shouldBe
             range(105, 106, 107, 108, 109, 101, 102, 100, 103, 104)
@@ -163,36 +177,49 @@ class JournalQueryTest {
         val names = listOf("яблоко", "Ель", "ёлка", "Банк")
         val accounts = names.mapIndexed { i, n -> Account(i + 1L, n) }
         val ops = accounts.map { Operation(it.id, jan1, BigDecimal.ONE, RUB, null, null, accountTo = it.id) }
-        val q = JournalQuery(Dataset(operations = ops, accounts = accounts), RateService(emptyList(), RUB))
-        q.run(JournalFilter.NONE, listOf(SortKey(JournalColumn.AccountTo))).map { accounts[it.operation.id.toInt() - 1].name } shouldBe
+        val q =
+            JournalQuery(
+                Dataset(operations = ops, dictionaries = Dictionaries(accounts = accounts)),
+                RateService(emptyList(), RUB),
+            )
+        q.run(JournalFilter.NONE, listOf(SortKey(JournalColumn.AccountTo))).map {
+            accounts[it.operation.id.toInt() - 1].name
+        } shouldBe
             listOf("Банк", "ёлка", "Ель", "яблоко")
     }
 
     @Test
     fun `amounts equal as doubles still sort exactly`() {
-        val ops = listOf(
-            Operation(1, jan1, BigDecimal("0.10000000000000000001"), RUB, null, null),
-            Operation(2, jan1, BigDecimal("0.1"), RUB, null, null),
-            Operation(3, jan1, null, RUB, null, null),
-            Operation(4, jan1, BigDecimal("0.100"), RUB, null, null),
-        )
+        val ops =
+            listOf(
+                Operation(1, jan1, BigDecimal("0.10000000000000000001"), RUB, null, null),
+                Operation(2, jan1, BigDecimal("0.1"), RUB, null, null),
+                Operation(3, jan1, null, RUB, null, null),
+                Operation(4, jan1, BigDecimal("0.100"), RUB, null, null),
+            )
         val q = JournalQuery(Dataset(operations = ops), RateService(emptyList(), RUB))
-        q.run(JournalFilter.NONE, listOf(SortKey(JournalColumn.Amount))).map { it.operation.id } shouldBe listOf(3L, 2L, 4L, 1L)
-        q.run(JournalFilter.NONE, listOf(SortKey(JournalColumn.Amount, true))).map { it.operation.id } shouldBe listOf(1L, 2L, 4L, 3L)
+        q.run(JournalFilter.NONE, listOf(SortKey(JournalColumn.Amount))).map { it.operation.id } shouldBe
+            listOf(3L, 2L, 4L, 1L)
+        q.run(JournalFilter.NONE, listOf(SortKey(JournalColumn.Amount, true))).map { it.operation.id } shouldBe
+            listOf(1L, 2L, 4L, 3L)
     }
 
     @Test
     fun `empty dates sort first ascending and last descending`() {
-        val ops = listOf(
-            Operation(1, jan6, BigDecimal.ONE, RUB, null, null),
-            Operation(2, null, BigDecimal.ONE, RUB, null, null),
-            Operation(3, jan1, BigDecimal.ONE, RUB, null, null),
-        )
+        val ops =
+            listOf(
+                Operation(1, jan6, BigDecimal.ONE, RUB, null, null),
+                Operation(2, null, BigDecimal.ONE, RUB, null, null),
+                Operation(3, jan1, BigDecimal.ONE, RUB, null, null),
+            )
         val q = JournalQuery(Dataset(operations = ops), RateService(emptyList(), RUB))
-        q.run(JournalFilter.NONE, listOf(SortKey(JournalColumn.Date))).map { it.operation.id } shouldBe listOf(2L, 3L, 1L)
-        q.run(JournalFilter.NONE, listOf(SortKey(JournalColumn.Date, true))).map { it.operation.id } shouldBe listOf(1L, 3L, 2L)
+        q.run(JournalFilter.NONE, listOf(SortKey(JournalColumn.Date))).map { it.operation.id } shouldBe
+            listOf(2L, 3L, 1L)
+        q.run(JournalFilter.NONE, listOf(SortKey(JournalColumn.Date, true))).map { it.operation.id } shouldBe
+            listOf(1L, 3L, 2L)
         // An empty date passes a date condition only with «Пустые».
-        q.run(JournalFilter(listOf(DateCondition(listOf(DateInterval(null, null)), includeEmpty = true)))).size shouldBe 3
+        q.run(JournalFilter(listOf(DateCondition(listOf(DateInterval(null, null)), includeEmpty = true)))).size shouldBe
+            3
         q.run(JournalFilter(listOf(DateCondition(listOf(DateInterval(null, null)))))).size shouldBe 2
     }
 }

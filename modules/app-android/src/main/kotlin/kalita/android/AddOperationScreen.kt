@@ -63,31 +63,30 @@ fun AddOperationScreen(
     title: String,
     dataset: Dataset,
     formState: OperationFormState,
-    onFieldChange: (OperationDraft.() -> OperationDraft) -> Unit,
-    onSaveAndContinue: (() -> Boolean)?,
-    onSaveAndClose: () -> Boolean,
-    onCancel: () -> Unit,
-    /** «Проверить дубли» — the on-demand check; `null` hides the button (e.g. read-only). */
-    onCheckDuplicates: (() -> Unit)? = null,
+    callbacks: AddOperationCallbacks,
 ) {
     val draft = formState.draft
     var saveError by remember { mutableStateOf<String?>(null) }
     var calculating by remember { mutableStateOf(false) }
 
     fun trySave(action: () -> Boolean) {
-        saveError = if (formState.errors.isNotEmpty()) {
-            formState.errors.joinToString("\n") { Strings.validationError(it) }
-        } else if (!action()) {
-            "Не удалось сохранить"
-        } else {
-            null
-        }
+        saveError =
+            if (formState.errors.isNotEmpty()) {
+                formState.errors.joinToString("\n") { Strings.validationError(it) }
+            } else if (!action()) {
+                "Не удалось сохранить"
+            } else {
+                null
+            }
     }
 
     if (calculating) {
         CalculatorDialog(
             initial = draft.amount,
-            onResult = { value -> onFieldChange { copy(amount = value) }; calculating = false },
+            onResult = { value ->
+                callbacks.onFieldChange { copy(amount = value) }
+                calculating = false
+            },
             onDismiss = { calculating = false },
         )
     }
@@ -97,123 +96,164 @@ fun AddOperationScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(title, style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onCancel) { Text(Strings.CANCEL) }
+            TextButton(onClick = callbacks.onCancel) { Text(Strings.CANCEL) }
         }
         HorizontalDivider()
-        Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OutlinedTextField(
-                value = draft.amount?.toPlainString() ?: "",
-                onValueChange = { text ->
-                    val parsed = text.replace(',', '.').toBigDecimalOrNull()
-                    onFieldChange { copy(amount = parsed) }
-                },
-                label = { Text(Strings.AMOUNT) },
-                trailingIcon = { TextButton(onClick = { calculating = true }) { Text(Strings.CALCULATOR) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+        Box(modifier = Modifier.weight(1f)) {
+            AddOperationFormBody(
+                dataset = dataset,
+                formState = formState,
+                saveError = saveError,
+                callbacks = callbacks,
+                onOpenCalculator = { calculating = true },
             )
-            PickerField(
-                label = Strings.OPERATION_TYPE,
-                selectedText = dataset.operationType(draft.typeId)?.name ?: "—",
-                items = dataset.operationTypes.filter { !it.deleted },
-                itemText = { it.name ?: "id:${it.id}" },
-                onSelect = { onFieldChange { copy(typeId = it.id) } },
-            )
-            val type = dataset.operationType(draft.typeId)
-            if (type?.kind == OperationKind.Transfer && draft.budgetItemId == type.budgetRootId &&
-                draft.budgetItemId != null
-            ) {
-                OutlinedTextField(
-                    value = budgetItemLabel(dataset, draft.budgetItemId),
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text(Strings.BUDGET_ITEM) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                BudgetItemShortcuts(dataset) { item -> onFieldChange { copy(budgetItemId = item.id) } }
-                BudgetItemField(
-                    label = Strings.BUDGET_ITEM,
-                    selectedText = budgetItemLabel(dataset, draft.budgetItemId),
-                    items = dataset.budgetItems,
-                    selectedId = draft.budgetItemId,
-                    onSelect = { onFieldChange { copy(budgetItemId = it.id) } },
-                )
-            }
-            if (formState.accountRules.fromEnabled) {
-                PickerField(
-                    label = Strings.ACCOUNT_FROM,
-                    selectedText = dataset.account(draft.accountFrom)?.name ?: "—",
-                    items = dataset.accounts.filter { !it.deleted },
-                    itemText = { it.name ?: "id:${it.id}" },
-                    onSelect = { onFieldChange { copy(accountFrom = it.id) } },
-                )
-            }
-            if (formState.accountRules.toEnabled) {
-                PickerField(
-                    label = Strings.ACCOUNT_TO,
-                    selectedText = dataset.account(draft.accountTo)?.name ?: "—",
-                    items = dataset.accounts.filter { !it.deleted },
-                    itemText = { it.name ?: "id:${it.id}" },
-                    onSelect = { onFieldChange { copy(accountTo = it.id) } },
-                )
-            }
-            PickerField(
-                label = Strings.COUNTERPARTY,
-                selectedText = dataset.counterparty(draft.counterpartyId)?.name ?: "—",
-                items = dataset.counterparties.filter { !it.deleted },
-                itemText = { it.name ?: "id:${it.id}" },
-                onSelect = { onFieldChange { copy(counterpartyId = it.id) } },
-                clearable = true,
-                onClear = { onFieldChange { copy(counterpartyId = null) } },
-            )
-            OutlinedTextField(
-                value = draft.date?.let(Formatter::date) ?: "",
-                onValueChange = {},
-                readOnly = true,
-                label = { Text(Strings.DATE) },
-                trailingIcon = {
-                    TextButton(onClick = { onFieldChange { copy(date = LocalDate.now()) } }) { Text("Сегодня") }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = draft.comment ?: "",
-                onValueChange = { onFieldChange { copy(comment = it.ifBlank { null }) } },
-                label = { Text(Strings.COMMENT) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (saveError != null) {
-                Text(saveError!!, color = MaterialTheme.colorScheme.error)
-            }
-            if (onCheckDuplicates != null) {
-                OutlinedButton(onClick = { onCheckDuplicates() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(Strings.DUPLICATES_CHECK_BUTTON)
-                }
-            }
         }
         HorizontalDivider()
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (onSaveAndContinue != null) {
-                OutlinedButton(onClick = { trySave(onSaveAndContinue) }, modifier = Modifier.weight(1f)) {
+            callbacks.onSaveAndContinue?.let { onContinue ->
+                OutlinedButton(onClick = { trySave(onContinue) }, modifier = Modifier.weight(1f)) {
                     Text(Strings.SAVE)
                 }
             }
-            Button(onClick = { trySave(onSaveAndClose) }, modifier = Modifier.weight(1f)) {
-                Text(if (onSaveAndContinue != null) Strings.SAVE_AND_CLOSE else Strings.SAVE)
+            Button(onClick = { trySave(callbacks.onSaveAndClose) }, modifier = Modifier.weight(1f)) {
+                Text(if (callbacks.onSaveAndContinue != null) Strings.SAVE_AND_CLOSE else Strings.SAVE)
             }
         }
     }
 }
 
-private fun budgetItemLabel(dataset: Dataset, id: Long?): String {
+@Composable
+private fun AddOperationFormBody(
+    dataset: Dataset,
+    formState: OperationFormState,
+    saveError: String?,
+    callbacks: AddOperationCallbacks,
+    onOpenCalculator: () -> Unit,
+) {
+    val onFieldChange = callbacks.onFieldChange
+    val onCheckDuplicates = callbacks.onCheckDuplicates
+    val draft = formState.draft
+    Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        OutlinedTextField(
+            value = draft.amount?.toPlainString().orEmpty(),
+            onValueChange = { text ->
+                val parsed = text.replace(',', '.').toBigDecimalOrNull()
+                onFieldChange { copy(amount = parsed) }
+            },
+            label = { Text(Strings.AMOUNT) },
+            trailingIcon = { TextButton(onClick = onOpenCalculator) { Text(Strings.CALCULATOR) } },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        PickerField(
+            label = Strings.OPERATION_TYPE,
+            selectedText = dataset.operationType(draft.typeId)?.name ?: "—",
+            items = dataset.operationTypes.filter { !it.deleted },
+            itemText = { it.name ?: "id:${it.id}" },
+            onSelect = { onFieldChange { copy(typeId = it.id) } },
+        )
+        AddOperationBudgetItemSection(dataset, draft, onFieldChange)
+        AddOperationAccountFields(dataset, formState, onFieldChange)
+        ClearablePickerField(
+            label = Strings.COUNTERPARTY,
+            selectedText = dataset.counterparty(draft.counterpartyId)?.name ?: "—",
+            items = dataset.counterparties.filter { !it.deleted },
+            itemText = { it.name ?: "id:${it.id}" },
+            onPick = { picked -> onFieldChange { copy(counterpartyId = picked?.id) } },
+        )
+        OutlinedTextField(
+            value = draft.date?.let(Formatter::date).orEmpty(),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(Strings.DATE) },
+            trailingIcon = {
+                TextButton(onClick = { onFieldChange { copy(date = LocalDate.now()) } }) { Text("Сегодня") }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = draft.comment.orEmpty(),
+            onValueChange = { onFieldChange { copy(comment = it.ifBlank { null }) } },
+            label = { Text(Strings.COMMENT) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        onCheckDuplicates?.let { onCheck ->
+            OutlinedButton(onClick = onCheck, modifier = Modifier.fillMaxWidth()) {
+                Text(Strings.DUPLICATES_CHECK_BUTTON)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddOperationBudgetItemSection(
+    dataset: Dataset,
+    draft: OperationDraft,
+    onFieldChange: (OperationDraft.() -> OperationDraft) -> Unit,
+) {
+    val type = dataset.operationType(draft.typeId)
+    if (type?.kind == OperationKind.Transfer &&
+        draft.budgetItemId == type.budgetRootId &&
+        draft.budgetItemId != null
+    ) {
+        OutlinedTextField(
+            value = budgetItemLabel(dataset, draft.budgetItemId),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(Strings.BUDGET_ITEM) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else {
+        BudgetItemShortcuts(dataset) { item -> onFieldChange { copy(budgetItemId = item.id) } }
+        BudgetItemField(
+            label = Strings.BUDGET_ITEM,
+            selectedText = budgetItemLabel(dataset, draft.budgetItemId),
+            items = dataset.budgetItems,
+            selectedId = draft.budgetItemId,
+            onSelect = { onFieldChange { copy(budgetItemId = it.id) } },
+        )
+    }
+}
+
+@Composable
+private fun AddOperationAccountFields(
+    dataset: Dataset,
+    formState: OperationFormState,
+    onFieldChange: (OperationDraft.() -> OperationDraft) -> Unit,
+) {
+    val draft = formState.draft
+    if (formState.accountRules.fromEnabled) {
+        PickerField(
+            label = Strings.ACCOUNT_FROM,
+            selectedText = dataset.account(draft.accountFrom)?.name ?: "—",
+            items = dataset.accounts.filter { !it.deleted },
+            itemText = { it.name ?: "id:${it.id}" },
+            onSelect = { onFieldChange { copy(accountFrom = it.id) } },
+        )
+    }
+    if (formState.accountRules.toEnabled) {
+        PickerField(
+            label = Strings.ACCOUNT_TO,
+            selectedText = dataset.account(draft.accountTo)?.name ?: "—",
+            items = dataset.accounts.filter { !it.deleted },
+            itemText = { it.name ?: "id:${it.id}" },
+            onSelect = { onFieldChange { copy(accountTo = it.id) } },
+        )
+    }
+}
+
+private fun budgetItemLabel(
+    dataset: Dataset,
+    id: Long?,
+): String {
     if (id == null) return "—"
     val path = BudgetTree(dataset.budgetItems).path(id).mapNotNull { it.name }
     return path.joinToString(" → ").ifEmpty { dataset.budgetItem(id)?.name ?: "id:$id" }
@@ -222,7 +262,10 @@ private fun budgetItemLabel(dataset: Dataset, id: Long?): String {
 /** FR-A3's «недавние» and «частые» rows of budget items — see [recentBudgetItems]/[frequentBudgetItems]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BudgetItemShortcuts(dataset: Dataset, onPick: (BudgetItem) -> Unit) {
+private fun BudgetItemShortcuts(
+    dataset: Dataset,
+    onPick: (BudgetItem) -> Unit,
+) {
     val recent = remember(dataset) { recentBudgetItems(dataset) }
     val frequent = remember(dataset) { frequentBudgetItems(dataset, exclude = recent.mapTo(HashSet()) { it.id }) }
     for ((caption, items) in listOf("Недавние" to recent, "Частые" to frequent)) {
@@ -236,8 +279,14 @@ private fun BudgetItemShortcuts(dataset: Dataset, onPick: (BudgetItem) -> Unit) 
     }
 }
 
-/** A read-only field that opens a dropdown of [items] on tap — same idea as the journal filter
- * row's [MultiSelectFilterChip], reused here as a single-select form field. */
+private data class DropdownPickerOptions<T>(
+    val items: List<T>,
+    val itemText: (T) -> String,
+    val onPick: (T?) -> Unit,
+    val clearable: Boolean = false,
+)
+
+/** A read-only field that opens a dropdown of [items] on tap. */
 @Composable
 internal fun <T> PickerField(
     label: String,
@@ -245,9 +294,28 @@ internal fun <T> PickerField(
     items: List<T>,
     itemText: (T) -> String,
     onSelect: (T) -> Unit,
-    clearable: Boolean = false,
-    onClear: () -> Unit = {},
 ) {
+    PickerFieldBox(label, selectedText, DropdownPickerOptions(items, itemText, { picked -> picked?.let(onSelect) }))
+}
+
+@Composable
+internal fun <T> ClearablePickerField(
+    label: String,
+    selectedText: String,
+    items: List<T>,
+    itemText: (T) -> String,
+    onPick: (T?) -> Unit,
+) {
+    PickerFieldBox(label, selectedText, DropdownPickerOptions(items, itemText, onPick, clearable = true))
+}
+
+@Composable
+private fun <T> PickerFieldBox(
+    label: String,
+    selectedText: String,
+    options: DropdownPickerOptions<T>,
+) {
+    val (items, itemText, onPick, clearable) = options
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -257,7 +325,7 @@ internal fun <T> PickerField(
             label = { Text(label) },
             trailingIcon = {
                 if (clearable && selectedText != "—") {
-                    IconButton(onClick = onClear) { Text("×") }
+                    IconButton(onClick = { onPick(null) }) { Text("×") }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -267,7 +335,10 @@ internal fun <T> PickerField(
         Box(modifier = Modifier.matchParentSize().clickable { expanded = true })
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             items.forEach { item ->
-                DropdownMenuItem(text = { Text(itemText(item)) }, onClick = { onSelect(item); expanded = false })
+                DropdownMenuItem(text = { Text(itemText(item)) }, onClick = {
+                    onPick(item)
+                    expanded = false
+                })
             }
         }
     }

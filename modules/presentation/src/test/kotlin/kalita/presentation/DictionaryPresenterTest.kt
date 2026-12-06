@@ -11,6 +11,7 @@ import kalita.core.BudgetItem
 import kalita.core.Counterparty
 import kalita.core.Currency
 import kalita.core.Dataset
+import kalita.core.Dictionaries
 import kalita.core.Operation
 import kalita.core.OperationType
 import org.junit.jupiter.api.BeforeEach
@@ -21,34 +22,44 @@ import java.time.LocalDate
 class DictionaryPresenterTest {
     private lateinit var presenter: DictionaryPresenter
 
-    private val dataset = Dataset(
-        accounts = listOf(
-            Account(1, "Основной"),
-            Account(2, "Муж"),
-            Account(3, "Удалён", deleted = true),
-        ),
-        counterparties = listOf(
-            Counterparty(10, "Магазин"),
-            Counterparty(11, "Обменники"),
-        ),
-        currencies = listOf(
-            Currency(20, "Рубль", null),
-            Currency(21, "Доллар", "R01235"),
-        ),
-        operationTypes = listOf(
-            OperationType(1, "Приход", 100, 1),
-            OperationType(2, "Расход", 200, -1),
-        ),
-        budgetItems = listOf(
-            BudgetItem(100, null, "Приход", 1),
-            BudgetItem(200, null, "Расход", 2),
-            BudgetItem(201, 200, "Продукты", 1),
-        ),
-        operations = listOf(
-            Operation(1000, LocalDate.of(2026, 1, 1), BigDecimal("500"), 20, 201, 2, accountFrom = 1),
-            Operation(1001, LocalDate.of(2026, 1, 2), BigDecimal("100"), 20, 201, 2, accountFrom = 2),
-        ),
-    )
+    private val dataset =
+        Dataset(
+            dictionaries =
+                Dictionaries(
+                    accounts =
+                        listOf(
+                            Account(1, "Основной"),
+                            Account(2, "Муж"),
+                            Account(3, "Удалён", deleted = true),
+                        ),
+                    counterparties =
+                        listOf(
+                            Counterparty(10, "Магазин"),
+                            Counterparty(11, "Обменники"),
+                        ),
+                    currencies =
+                        listOf(
+                            Currency(20, "Рубль", null),
+                            Currency(21, "Доллар", "R01235"),
+                        ),
+                    operationTypes =
+                        listOf(
+                            OperationType(1, "Приход", 100, 1),
+                            OperationType(2, "Расход", 200, -1),
+                        ),
+                    budgetItems =
+                        listOf(
+                            BudgetItem(100, null, "Приход", 1),
+                            BudgetItem(200, null, "Расход", 2),
+                            BudgetItem(201, 200, "Продукты", 1),
+                        ),
+                ),
+            operations =
+                listOf(
+                    Operation(1000, LocalDate.of(2026, 1, 1), BigDecimal("500"), 20, 201, 2, accountFrom = 1),
+                    Operation(1001, LocalDate.of(2026, 1, 2), BigDecimal("100"), 20, 201, 2, accountFrom = 2),
+                ),
+        )
 
     @BeforeEach
     fun setUp() {
@@ -87,7 +98,8 @@ class DictionaryPresenterTest {
     fun `search filters currencies`() {
         presenter.setSearchQuery("дол")
         presenter.state.value.currencies shouldHaveSize 1
-        presenter.state.value.currencies[0].name shouldBe "Доллар"
+        presenter.state.value.currencies[0]
+            .name shouldBe "Доллар"
     }
 
     @Test
@@ -100,7 +112,8 @@ class DictionaryPresenterTest {
     @Test
     fun `empty search shows all`() {
         presenter.setSearchQuery("xyz")
-        presenter.state.value.accounts.shouldBeEmpty()
+        presenter.state.value.accounts
+            .shouldBeEmpty()
         presenter.setSearchQuery("")
         presenter.state.value.accounts shouldHaveSize 2
     }

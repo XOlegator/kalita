@@ -19,6 +19,7 @@ import java.nio.file.Path
 class ReconcileConfigDialogTest {
     @TempDir
     lateinit var tempDir: Path
+
     @Test
     fun `defaults, percentage conversion, disabling and cancellation`() {
         QApplication.initialize(arrayOf("test", "-platform", "offscreen"))
@@ -37,9 +38,15 @@ class ReconcileConfigDialogTest {
             val next = ReconcileConfigDialog(null)
             next.config().rateTolerance shouldBe 0.01
 
-            val controller = AppController(AppSettings(tempDir.resolve("config")), NoopSecretStore, externalPluginsDirectory = null)
+            val controller =
+                AppController(AppSettings(tempDir.resolve("config")), NoopSecretStore, externalPluginsDirectory = null)
             controller.openDatabase(createDemoFixture(tempDir.resolve("Data.mdb").toFile(), operationCount = 3))
-            val transactions = controller.readStatement("import-apibank", File(javaClass.getResource("/statement-text.xls")!!.toURI())).getOrThrow()
+            val transactions =
+                controller
+                    .readStatement(
+                        "import-apibank",
+                        File(javaClass.getResource("/statement-text.xls")!!.toURI()),
+                    ).getOrThrow()
             controller.enqueueStatement(transactions)
             val pending = controller.pendingStatements()
             val before = (controller.state.value as AppState.Ready).dataset
@@ -50,7 +57,11 @@ class ReconcileConfigDialogTest {
             runPendingStatements(QWidget(), controller)
             controller.pendingStatements() shouldBe pending
             (controller.state.value as AppState.Ready).dataset shouldBe before
-            controller.bankMappings()!!.read().accounts.isEmpty() shouldBe true
+            controller
+                .bankMappings()!!
+                .read()
+                .accounts
+                .isEmpty() shouldBe true
             controller.closeDatabase()
         } finally {
             QApplication.shutdown()

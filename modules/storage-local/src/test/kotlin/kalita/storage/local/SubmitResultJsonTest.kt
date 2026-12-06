@@ -35,15 +35,23 @@ class SubmitResultJsonTest {
 
     @Test
     fun `Conflicts round-trips every conflict kind`() {
-        val result = SubmitResult.Conflicts(
-            listOf(
-                Conflict.RowMissing(changeSetId, Table.Accounts, 1),
-                Conflict.FieldChanged(changeSetId, Table.Operations, 2, "Comment", "old", "new"),
-                Conflict.FieldChanged(changeSetId, Table.Operations, 3, "Summa", null, java.math.BigDecimal("12.50")),
-                Conflict.UnresolvedReference(changeSetId, Table.BudgetItems, TempKey("x")),
-                Conflict.UnknownColumn(changeSetId, Table.Currencies, "NoSuchColumn"),
-            ),
-        )
+        val result =
+            SubmitResult.Conflicts(
+                listOf(
+                    Conflict.RowMissing(changeSetId, Table.Accounts, 1),
+                    Conflict.FieldChanged(changeSetId, Table.Operations, 2, "Comment", "old", "new"),
+                    Conflict.FieldChanged(
+                        changeSetId,
+                        Table.Operations,
+                        3,
+                        "Summa",
+                        null,
+                        java.math.BigDecimal("12.50"),
+                    ),
+                    Conflict.UnresolvedReference(changeSetId, Table.BudgetItems, TempKey("x")),
+                    Conflict.UnknownColumn(changeSetId, Table.Currencies, "NoSuchColumn"),
+                ),
+            )
         roundTrip(result) shouldBe result
     }
 }

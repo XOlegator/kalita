@@ -30,20 +30,29 @@ data class ReceiptProposalInput(
     val lines: List<ReceiptLine>,
 ) {
     companion object {
-        /** Shared by the CLI and MCP: `{merchant, date, currencyId, accountFromId, total, note, imagePath, lines:[{text, amount, budgetItemId}]}`. */
-        fun fromJson(o: JsonObject) = ReceiptProposalInput(
-            merchant = o["merchant"]?.jsonPrimitive?.contentOrNull,
-            date = o["date"]?.jsonPrimitive?.contentOrNull?.let(LocalDate::parse),
-            currencyId = o["currencyId"]?.jsonPrimitive?.longOrNull,
-            accountFromId = o["accountFromId"]?.jsonPrimitive?.longOrNull,
-            total = o["total"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
-            note = o["note"]?.jsonPrimitive?.contentOrNull,
-            imagePath = o["imagePath"]?.jsonPrimitive?.contentOrNull,
-            lines = o.getValue("lines").jsonArray.map {
-                val l = it.jsonObject
-                ReceiptLine(l.getValue("text").jsonPrimitive.content, BigDecimal(l.getValue("amount").jsonPrimitive.content), l["budgetItemId"]?.jsonPrimitive?.longOrNull)
-            },
-        )
+        /**
+         * Shared by the CLI and MCP:
+         * `{merchant, date, currencyId, accountFromId, total, note, imagePath, lines:[{text, amount, budgetItemId}]}`.
+         */
+        fun fromJson(o: JsonObject) =
+            ReceiptProposalInput(
+                merchant = o["merchant"]?.jsonPrimitive?.contentOrNull,
+                date = o["date"]?.jsonPrimitive?.contentOrNull?.let(LocalDate::parse),
+                currencyId = o["currencyId"]?.jsonPrimitive?.longOrNull,
+                accountFromId = o["accountFromId"]?.jsonPrimitive?.longOrNull,
+                total = o["total"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
+                note = o["note"]?.jsonPrimitive?.contentOrNull,
+                imagePath = o["imagePath"]?.jsonPrimitive?.contentOrNull,
+                lines =
+                    o.getValue("lines").jsonArray.map {
+                        val l = it.jsonObject
+                        ReceiptLine(
+                            l.getValue("text").jsonPrimitive.content,
+                            BigDecimal(l.getValue("amount").jsonPrimitive.content),
+                            l["budgetItemId"]?.jsonPrimitive?.longOrNull,
+                        )
+                    },
+            )
     }
 }
 
@@ -53,46 +62,90 @@ data class ReceiptProposalInput(
  * and saves or rejects. Allowed in `draft` and `write` mode (the review *is* the confirmation), not
  * in `read-only`. Idempotent per [clientRequestId].
  */
-class ProposeReceiptTool(private val session: AgentSession) {
-    fun execute(input: ReceiptProposalInput, mode: WriteMode, clientRequestId: String, device: String): JsonObject {
+class ProposeReceiptTool(
+    private val session: AgentSession,
+) {
+    fun execute(
+        input: ReceiptProposalInput,
+        mode: WriteMode,
+        clientRequestId: String,
+        device: String,
+    ): JsonObject {
         val store = ReceiptProposalStore(session.dataDirectory)
-        store.findByClientRequestId(clientRequestId)?.let { return summary(it, replayed = true) }
-        if (mode == WriteMode.ReadOnly) return errorResult("read-only mode: propose_receipt should not have been called")
+        val existing = store.findByClientRequestId(clientRequestId)
+        val rejection =
+            when {
+                existing != null -> summary(existing, replayed = true)
+                mode == WriteMode.ReadOnly -> errorResult("read-only mode: propose_receipt should not have been called")
+                else -> validateInput(input, session.dataset)
+            }
+        if (rejection != null) return rejection
 
         val dataset = session.dataset
+        val hints = categorizationHints(input.lines.map { it.text }, input.merchant, dataset, session.dataDirectory)
+        // A line without an item takes the best suggestion there is — a guess by name included: the
+        // window shows it as the agent's, and the person confirms or changes it (the hint's own
+        // confidence is what `get_receipt_hints` reports to the agent).
+        val lines =
+            input.lines.mapIndexed { i, line ->
+                line.copy(budgetItemId = line.budgetItemId ?: hints[i].budgetItemId)
+            }
+        val proposal =
+            store.add(
+                ReceiptProposal(
+                    id = store.newId(),
+                    createdAt = Instant.now(),
+                    device = device,
+                    clientRequestId = clientRequestId,
+                    merchant = input.merchant?.trim()?.ifEmpty { null },
+                    date = input.date,
+                    currencyId = input.currencyId,
+                    accountFromId = input.accountFromId,
+                    total = input.total,
+                    note = input.note,
+                    imagePath = input.imagePath,
+                    lines = lines,
+                    status = RECEIPT_STATUS_PENDING,
+                    resolution = null,
+                ),
+            )
+        return summary(proposal, replayed = false)
+    }
+
+    private fun validateInput(
+        input: ReceiptProposalInput,
+        dataset: kalita.core.Dataset,
+    ): JsonObject? {
         val problems = ArrayList<String>()
         if (input.lines.isEmpty()) problems += "lines is empty"
         input.lines.forEachIndexed { i, l ->
             if (l.amount.signum() <= 0) problems += "lines[$i]: amount must be positive"
             if (l.text.isBlank()) problems += "lines[$i]: text is empty"
-            if (l.budgetItemId != null && dataset.budgetItem(l.budgetItemId)?.deleted != false) problems += "lines[$i]: unknown budgetItemId ${l.budgetItemId}"
+            if (l.budgetItemId != null && dataset.budgetItem(l.budgetItemId)?.deleted != false) {
+                problems += "lines[$i]: unknown budgetItemId ${l.budgetItemId}"
+            }
         }
-        if (input.accountFromId != null && dataset.account(input.accountFromId)?.deleted != false) problems += "unknown accountFromId ${input.accountFromId}"
-        if (input.currencyId != null && dataset.currency(input.currencyId)?.deleted != false) problems += "unknown currencyId ${input.currencyId}"
-        if (problems.isNotEmpty()) {
-            return buildJsonObject {
+        if (input.accountFromId != null && dataset.account(input.accountFromId)?.deleted != false) {
+            problems += "unknown accountFromId ${input.accountFromId}"
+        }
+        if (input.currencyId != null && dataset.currency(input.currencyId)?.deleted != false) {
+            problems += "unknown currencyId ${input.currencyId}"
+        }
+        return if (problems.isEmpty()) {
+            null
+        } else {
+            buildJsonObject {
                 put("ok", false)
                 put("error", "validation_failed")
                 put("problems", JsonArray(problems.map(::JsonPrimitive)))
             }
         }
-        val hints = categorizationHints(input.lines.map { it.text }, input.merchant, dataset, session.dataDirectory)
-        // A line without an item takes the best suggestion there is — a guess by name included: the
-        // window shows it as the agent's, and the person confirms or changes it (the hint's own
-        // confidence is what `get_receipt_hints` reports to the agent).
-        val lines = input.lines.mapIndexed { i, line -> line.copy(budgetItemId = line.budgetItemId ?: hints[i].budgetItemId) }
-        val proposal = store.add(
-            ReceiptProposal(
-                id = store.newId(), createdAt = Instant.now(), device = device, clientRequestId = clientRequestId,
-                merchant = input.merchant?.trim()?.ifEmpty { null }, date = input.date, currencyId = input.currencyId,
-                accountFromId = input.accountFromId, total = input.total, note = input.note, imagePath = input.imagePath,
-                lines = lines, status = RECEIPT_STATUS_PENDING, resolution = null,
-            ),
-        )
-        return summary(proposal, replayed = false)
     }
 
-    private fun summary(p: ReceiptProposal, replayed: Boolean): JsonObject {
+    private fun summary(
+        p: ReceiptProposal,
+        replayed: Boolean,
+    ): JsonObject {
         val linesTotal = p.lines.fold(BigDecimal.ZERO) { a, l -> a + l.amount }
         return buildJsonObject {
             put("ok", true)
@@ -104,7 +157,8 @@ class ProposeReceiptTool(private val session: AgentSession) {
             put("linesMatchReceiptTotal", p.total?.let { it.compareTo(linesTotal) == 0 })
             put(
                 "message",
-                "Окно проверки чека показано пользователю в программе Kalita (если программа закрыта — появится при запуске). " +
+                "Окно проверки чека показано пользователю в программе Kalita " +
+                    "(если программа закрыта — появится при запуске). " +
                     "Ничего не записано в базу: пользователь проверит статьи и сохранит или отклонит. " +
                     "Результат — get_receipt_proposal.",
             )
@@ -117,9 +171,13 @@ class ProposeReceiptTool(private val session: AgentSession) {
  * line whether the person confirmed the agent's budget item, corrected it, added the line or removed
  * it — read this and adjust next time (and call `get_receipt_hints` before the next receipt).
  */
-class GetReceiptProposalTool(private val session: AgentSession) {
+class GetReceiptProposalTool(
+    private val session: AgentSession,
+) {
     fun execute(proposalId: String): JsonObject {
-        val p = ReceiptProposalStore(session.dataDirectory).find(proposalId) ?: return errorResult("no such receipt proposal: $proposalId")
+        val p =
+            ReceiptProposalStore(session.dataDirectory).find(proposalId)
+                ?: return errorResult("no such receipt proposal: $proposalId")
         val dataset = session.dataset
         return buildJsonObject {
             put("ok", true)
@@ -161,8 +219,13 @@ class GetReceiptProposalTool(private val session: AgentSession) {
  * starting point below the 0.7 that lets a hint stand on its own: check it against the journal
  * (`list_operations`) or ask.
  */
-class GetReceiptHintsTool(private val session: AgentSession) {
-    fun execute(texts: List<String>, merchant: String?): JsonObject {
+class GetReceiptHintsTool(
+    private val session: AgentSession,
+) {
+    fun execute(
+        texts: List<String>,
+        merchant: String?,
+    ): JsonObject {
         val hints = categorizationHints(texts, merchant, session.dataset, session.dataDirectory)
         return buildJsonObject {
             put("ok", true)
@@ -175,7 +238,10 @@ class GetReceiptHintsTool(private val session: AgentSession) {
                             put("budgetItemId", h.budgetItemId)
                             put("budgetItem", h.path)
                             put("evidence", h.evidence)
-                            put("confidence", Math.round(h.confidence * 100) / 100.0)
+                            put(
+                                "confidence",
+                                kotlin.math.round(h.confidence * CONFIDENCE_ROUND_SCALE) / CONFIDENCE_ROUND_SCALE,
+                            )
                             put("basis", h.basis)
                             put("oftenCorrectedFrom", h.oftenCorrectedFrom)
                         }
@@ -183,6 +249,10 @@ class GetReceiptHintsTool(private val session: AgentSession) {
                 ),
             )
         }
+    }
+
+    private companion object {
+        const val CONFIDENCE_ROUND_SCALE = 100.0
     }
 }
 

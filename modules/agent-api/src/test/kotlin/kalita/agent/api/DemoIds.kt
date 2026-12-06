@@ -39,21 +39,10 @@ internal data class DemoIds(
  */
 internal fun buildDemoFixture(file: File): DemoIds {
     createXCashSchemaFixture(file)
-    val ops = listOf(
-        Op.Insert(Table.Accounts, TempKey("card"), mapOf("Name" to "Карта", "del" to false)),
-        Op.Insert(Table.Accounts, TempKey("cash"), mapOf("Name" to "Наличные", "del" to false)),
-        Op.Insert(Table.Currencies, TempKey("rub"), mapOf("Name" to "RUB", "del" to false)),
-        Op.Insert(Table.BudgetItems, TempKey("food"), mapOf("Name" to "Еда", "Parent_ID" to null, "del" to false)),
-        Op.Insert(Table.BudgetItems, TempKey("cafe"), mapOf("Name" to "Кафе", "Parent_ID" to TempKey("food"), "del" to false)),
-        Op.Insert(Table.BudgetItems, TempKey("transport"), mapOf("Name" to "Транспорт", "Parent_ID" to null, "del" to false)),
-        Op.Insert(Table.OperationTypes, TempKey("expense"), mapOf("Name" to "Расход", "PlusMinus" to -1L, "del" to false)),
-        Op.Insert(Table.OperationTypes, TempKey("income"), mapOf("Name" to "Доход", "PlusMinus" to 1L, "del" to false)),
-        Op.Insert(Table.OperationTypes, TempKey("transfer"), mapOf("Name" to "Перевод", "PlusMinus" to 0L, "del" to false)),
-        Op.Insert(Table.People, TempKey("ivan"), mapOf("Name" to "Иван", "del" to false)),
-    )
-    val cs = ChangeSet(UUID.randomUUID(), "fixture", null, Instant.EPOCH, "demo fixture", ops)
+    val cs = ChangeSet(UUID.randomUUID(), "fixture", null, Instant.EPOCH, "demo fixture", demoFixtureOps())
     val result = AtomicCommit.commit(file, listOf(cs))
     check(result is CommitResult.Committed) { "fixture setup failed: $result" }
+
     fun id(name: String) = result.tempKeys.getValue(TempKey(name))
     return DemoIds(
         accountCard = id("card"),
@@ -68,3 +57,53 @@ internal fun buildDemoFixture(file: File): DemoIds {
         counterpartyIvan = id("ivan"),
     )
 }
+
+private fun demoFixtureOps(): List<Op> =
+    listOf(
+        Op.Insert(Table.Accounts, TempKey("card"), mapOf("Name" to "Карта", "del" to false)),
+        Op.Insert(Table.Accounts, TempKey("cash"), mapOf("Name" to "Наличные", "del" to false)),
+        Op.Insert(Table.Currencies, TempKey("rub"), mapOf("Name" to "RUB", "del" to false)),
+        Op.Insert(Table.BudgetItems, TempKey("food"), mapOf("Name" to "Еда", "Parent_ID" to null, "del" to false)),
+        Op.Insert(
+            Table.BudgetItems,
+            TempKey("cafe"),
+            mapOf(
+                "Name" to "Кафе",
+                "Parent_ID" to TempKey("food"),
+                "del" to false,
+            ),
+        ),
+        Op.Insert(
+            Table.BudgetItems,
+            TempKey("transport"),
+            mapOf(
+                "Name" to "Транспорт",
+                "Parent_ID" to null,
+                "del" to false,
+            ),
+        ),
+        Op.Insert(
+            Table.OperationTypes,
+            TempKey("expense"),
+            mapOf("Name" to "Расход", "PlusMinus" to -1L, "del" to false),
+        ),
+        Op.Insert(
+            Table.OperationTypes,
+            TempKey("income"),
+            mapOf(
+                "Name" to "Доход",
+                "PlusMinus" to 1L,
+                "del" to false,
+            ),
+        ),
+        Op.Insert(
+            Table.OperationTypes,
+            TempKey("transfer"),
+            mapOf(
+                "Name" to "Перевод",
+                "PlusMinus" to 0L,
+                "del" to false,
+            ),
+        ),
+        Op.Insert(Table.People, TempKey("ivan"), mapOf("Name" to "Иван", "del" to false)),
+    )

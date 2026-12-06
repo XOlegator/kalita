@@ -22,6 +22,7 @@ import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
 import kalita.plugin.host.RateLoadResult
 import kalita.presentation.Formatter
+import kalita.presentation.RateStrings
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import java.time.LocalDate
@@ -52,11 +53,15 @@ class RateLoadDialog(
 
     init {
         setWindowTitle(Strings.RATE_LOAD_TITLE)
-        resize(460, 420)
+        resize(RATE_DIALOG_WIDTH, RATE_DIALOG_HEIGHT)
         val layout = QVBoxLayout(this)
 
         if (sources.size > 1) {
-            for ((descriptor, source) in sources) sourceCombo.addItem("${source.sourceName} — ${descriptor.displayName}")
+            for ((descriptor, source) in sources) {
+                sourceCombo.addItem(
+                    "${source.sourceName} — ${descriptor.displayName}",
+                )
+            }
             layout.addWidget(sourceCombo)
         }
 
@@ -74,20 +79,28 @@ class RateLoadDialog(
         period.addWidget(loadButton)
         layout.addLayout(period)
 
-        progress.setRange(0, 100)
+        progress.setRange(0, PROGRESS_MAX)
         progress.setValue(0)
         layout.addWidget(progress)
 
         table.setHorizontalHeaderLabels(listOf(Strings.CURRENCY, Strings.DATE, Strings.RATE))
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        table.verticalHeader().setVisible(false)
-        table.horizontalHeader().setStretchLastSection(true)
-        table.setColumnWidth(0, 200)
+        table.verticalHeader()?.setVisible(false)
+        table.horizontalHeader()?.setStretchLastSection(true)
+        table.setColumnWidth(0, CURRENCY_COL_WIDTH)
         layout.addWidget(table, 1)
 
         status.setWordWrap(true)
-        status.setText(if (sources.isEmpty()) Strings.RATE_LOAD_NO_SOURCE else sources.first().second.let { "${it.sourceName}, курсы в валюте «${it.quoteCurrencyName}»" })
+        status.setText(
+            if (sources.isEmpty()) {
+                Strings.RATE_LOAD_NO_SOURCE
+            } else {
+                sources.first().second.let {
+                    "${it.sourceName}, курсы в валюте «${it.quoteCurrencyName}»"
+                }
+            },
+        )
         layout.addWidget(status)
 
         val buttons = QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Close))
@@ -96,7 +109,8 @@ class RateLoadDialog(
         layout.addWidget(buttons)
     }
 
-    private fun localDate(edit: QDateEdit): LocalDate = edit.date().let { LocalDate.of(it.year(), it.month(), it.day()) }
+    private fun localDate(edit: QDateEdit): LocalDate =
+        edit.date().let { LocalDate.of(it.year(), it.month(), it.day()) }
 
     @Suppress("UNUSED_PARAMETER")
     private fun onLoad(checked: Boolean = false) {
@@ -105,13 +119,14 @@ class RateLoadDialog(
         progress.setRange(0, 0) // busy indicator while the request is out
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         QApplication.processEvents()
-        val result = try {
-            controller.planRateLoad(sourceId, localDate(fromDate), localDate(toDate))
-        } finally {
-            QApplication.restoreOverrideCursor()
-            progress.setRange(0, 100)
-            loadButton.setEnabled(true)
-        }
+        val result =
+            try {
+                controller.planRateLoad(sourceId, localDate(fromDate), localDate(toDate))
+            } finally {
+                QApplication.restoreOverrideCursor()
+                progress.setRange(0, 100)
+                loadButton.setEnabled(true)
+            }
         when (result) {
             is RateLoadResult.Refused -> {
                 progress.setValue(0)
@@ -122,8 +137,18 @@ class RateLoadDialog(
     }
 
     private fun show(plan: RateLoadResult.Plan) {
-        val names = controller.currentDatabase()?.currencies.orEmpty().associate { it.id to (it.name ?: "id:${it.id}") }
-        val newest = plan.quotes.groupBy { it.currencyId }.map { (_, quotes) -> quotes.maxBy { it.date } }.sortedBy { names[it.currencyId] }
+        val names =
+            controller
+                .currentDatabase()
+                ?.currencies
+                .orEmpty()
+                .associate { it.id to (it.name ?: "id:${it.id}") }
+        val newest =
+            plan.quotes
+                .groupBy { it.currencyId }
+                .map { (_, quotes) ->
+                    quotes.maxBy { it.date }
+                }.sortedBy { names[it.currencyId] }
         table.setRowCount(newest.size)
         newest.forEachIndexed { row, quote ->
             table.setItem(row, 0, QTableWidgetItem(names[quote.currencyId] ?: "id:${quote.currencyId}"))
@@ -137,14 +162,24 @@ class RateLoadDialog(
             when (val submitted = controller.applyRateLoad(plan)) {
                 is SubmitResult.Applied -> {
                     changed = true
-                    lines += Strings.rateLoadDone(plan.inserts.size, plan.updates.size, plan.unchanged)
+                    lines += RateStrings.rateLoadDone(plan.inserts.size, plan.updates.size, plan.unchanged)
                 }
                 is SubmitResult.Conflicts -> lines += "Не записано: данные изменены извне, повторите загрузку."
                 is SubmitResult.Failed -> lines += "Не записано: ${submitted.reason}"
             }
         }
-        if (plan.unmatched.isNotEmpty()) lines += "${Strings.RATE_LOAD_UNMATCHED}: ${plan.unmatched.joinToString { it.name ?: "id:${it.id}" }}"
+        if (plan.unmatched.isNotEmpty()) {
+            lines +=
+                "${Strings.RATE_LOAD_UNMATCHED}: ${plan.unmatched.joinToString { it.name ?: "id:${it.id}" }}"
+        }
         status.setText(lines.joinToString("\n"))
-        progress.setValue(100)
+        progress.setValue(PROGRESS_MAX)
+    }
+
+    private companion object {
+        const val RATE_DIALOG_WIDTH = 460
+        const val RATE_DIALOG_HEIGHT = 420
+        const val PROGRESS_MAX = 100
+        const val CURRENCY_COL_WIDTH = 200
     }
 }

@@ -41,14 +41,21 @@ data class PluginAction(
 interface ActionProvider {
     val actions: List<PluginAction>
 
-    suspend fun perform(actionId: String, host: PluginHost): ActionOutcome
+    suspend fun perform(
+        actionId: String,
+        host: PluginHost,
+    ): ActionOutcome
 }
 
 /** What the shell shows the user after an [ActionProvider.perform]. */
 sealed interface ActionOutcome {
-    data class Done(val message: String? = null) : ActionOutcome
+    data class Done(
+        val message: String? = null,
+    ) : ActionOutcome
 
-    data class Failed(val message: String) : ActionOutcome
+    data class Failed(
+        val message: String,
+    ) : ActionOutcome
 }
 
 /**
@@ -60,5 +67,8 @@ sealed interface ActionOutcome {
  * continues regardless, a plugin can never hold the application hostage.
  */
 interface LifecycleHook {
-    suspend fun beforeClose(database: DatabaseContext, host: PluginHost): ActionOutcome = ActionOutcome.Done()
+    suspend fun beforeClose(
+        database: DatabaseContext,
+        host: PluginHost,
+    ): ActionOutcome = ActionOutcome.Done()
 }

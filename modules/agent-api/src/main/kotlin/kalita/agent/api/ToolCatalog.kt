@@ -14,123 +14,188 @@ import kotlinx.serialization.json.put
  * Schema documents — `kalita schema` only needs to be a short, structured description an agent (or
  * a human skimming it) can read, not a machine-validated contract yet.
  */
-data class ToolDescriptor(val name: String, val description: String, val access: String, val parameters: List<String>)
+data class ToolDescriptor(
+    val name: String,
+    val description: String,
+    val access: String,
+    val parameters: List<String>,
+)
 
 /** Backs `kalita schema` (FR-AG1) — the same descriptors a future `kalita mcp` would expose as MCP tools. */
 object ToolCatalog {
-    val tools: List<ToolDescriptor> = listOf(
-        ToolDescriptor(
-            "get_context",
-            "Today's date, base currency, live dictionaries (accounts, currencies, counterparties, " +
-                "budget tree, operation types).",
-            "read",
-            listOf("today (optional ISO date)"),
-        ),
-        ToolDescriptor(
-            "resolve",
-            "Name lookup across one or more dictionaries with a match confidence, for disambiguation " +
-                "before calling a write tool.",
-            "read",
-            listOf("query (string)", "kinds (account|budget_item|currency|counterparty|operation_type, one or more)", "limit (optional)"),
-        ),
-        ToolDescriptor(
-            "list_operations",
-            "Journal search by date/account/budget item/currency/counterparty/type/amount/comment, " +
-                "paginated, with aggregate sums.",
-            "read",
-            listOf("dateFrom", "dateTo", "budgetItemIds", "accountIds", "currencyIds", "counterpartyIds", "typeIds", "amountMin", "amountMax", "commentSubstring", "offset", "limit"),
-        ),
-        ToolDescriptor(
-            "get_balances",
-            "Account balances per currency and the ИТОГО total in the reduction currency.",
-            "read",
-            listOf("reductionCurrencyId (optional)"),
-        ),
-        ToolDescriptor(
-            "add_operations",
-            "Add one or more operations, as drafts in «Входящие» or straight to the database, with " +
-                "validation, per-operation/daily limits, a dry-run preview and idempotent replay.",
-            "draft/write",
-            listOf("drafts (list of operation drafts, ids already resolved)", "mode", "limits", "dryRun", "clientRequestId", "device"),
-        ),
-        ToolDescriptor(
-            "get_spending_summary",
-            "Income/expense totals by budget item for a period (defaults to the current month). " +
-                "Period-to-period comparison and the rest of dev_plan.md §12.8's analytics wait for release 1.5.",
-            "read",
-            listOf("dateFrom (optional)", "dateTo (optional)", "reductionCurrencyId (optional)"),
-        ),
-        ToolDescriptor(
-            "list_inbox",
-            "Pending drafts awaiting a human's confirmation. An entry's `possibleDuplicates` lists journal rows that may already be the same purchase — show them to the person before it is confirmed; with `wholeReceipt: true` those rows are the whole receipt the draft belongs to (all drafts of one `clientRequestId` added up), not the line itself.",
-            "read",
-            emptyList(),
-        ),
-        ToolDescriptor("approve_inbox", "Commit one pending draft straight to the database. Check the entry's `possibleDuplicates` from `list_inbox` first, and tell the person when a draft looks like an operation already in the journal.", "write", listOf("inboxId")),
-        ToolDescriptor("reject_inbox", "Mark one pending draft as rejected, without touching the database.", "write", listOf("inboxId")),
-        ToolDescriptor(
-            "update_operation",
-            "Replace an existing operation's fields wholesale. Write mode only, no draft fallback.",
-            "write",
-            listOf("id", "draft (operation fields, ids already resolved)", "clientRequestId", "device"),
-        ),
-        ToolDescriptor(
-            "delete_operation",
-            "Soft-delete one operation. Write mode only, no draft fallback.",
-            "write",
-            listOf("id", "clientRequestId", "device"),
-        ),
-        ToolDescriptor(
-            "restore_operation",
-            "Restore one soft-deleted operation. Write mode only, no draft fallback.",
-            "write",
-            listOf("id", "clientRequestId", "device"),
-        ),
-        ToolDescriptor(
-            "add_dictionary_item",
-            "Add a new account/budget item/counterparty/currency, by explicit call only — never a " +
-                "side effect of add_operations. Write mode only, no draft fallback.",
-            "write",
-            listOf("kind (account|budget_item|counterparty|currency)", "name", "parentId (budget_item only)", "cbId (currency only)", "clientRequestId", "device"),
-        ),
-        ToolDescriptor(
-            "propose_receipt",
-            "Send a recognized receipt to the person for review: the program shows a window with the lines, " +
-                "the budget items you picked, the sum and the paying account; nothing is written until they save. " +
-                "Draft/write mode.",
-            "draft/write",
-            listOf("merchant", "date", "currencyId", "accountFromId", "total (as printed)", "note", "imagePath", "lines (text, amount, budgetItemId)", "clientRequestId"),
-        ),
-        ToolDescriptor(
-            "get_receipt_proposal",
-            "The person's decision on a propose_receipt call: pending/saved/rejected and, per line, whether " +
-                "they confirmed, corrected, added or removed it.",
-            "read",
-            listOf("proposalId", "waitSeconds (MCP only, 0–120)"),
-        ),
-        ToolDescriptor(
-            "get_receipt_hints",
-            "Budget items for each receipt line: the person's own earlier choices first (same or similar lines, their rules, the item their journal files this product under — with evidence and confidence), else a dictionary match by name.",
-            "read",
-            listOf("texts", "merchant (optional)"),
-        ),
-        ToolDescriptor(
-            "undo_changes",
-            "Reverse one change set this same device created (a write/approve/update/delete/restore/" +
-                "add_dictionary_item call's changeSetId). Write mode only, no draft fallback.",
-            "write",
-            listOf("changeSetId", "clientRequestId", "device"),
-        ),
-    )
+    val tools: List<ToolDescriptor> =
+        listOf(
+            ToolDescriptor(
+                "get_context",
+                "Today's date, base currency, live dictionaries (accounts, currencies, counterparties, " +
+                    "budget tree, operation types).",
+                "read",
+                listOf("today (optional ISO date)"),
+            ),
+            ToolDescriptor(
+                "resolve",
+                "Name lookup across one or more dictionaries with a match confidence, for disambiguation " +
+                    "before calling a write tool.",
+                "read",
+                listOf(
+                    "query (string)",
+                    "kinds (account|budget_item|currency|counterparty|operation_type, one or more)",
+                    "limit (optional)",
+                ),
+            ),
+            ToolDescriptor(
+                "list_operations",
+                "Journal search by date/account/budget item/currency/counterparty/type/amount/comment, " +
+                    "paginated, with aggregate sums.",
+                "read",
+                listOf(
+                    "dateFrom",
+                    "dateTo",
+                    "budgetItemIds",
+                    "accountIds",
+                    "currencyIds",
+                    "counterpartyIds",
+                    "typeIds",
+                    "amountMin",
+                    "amountMax",
+                    "commentSubstring",
+                    "offset",
+                    "limit",
+                ),
+            ),
+            ToolDescriptor(
+                "get_balances",
+                "Account balances per currency and the ИТОГО total in the reduction currency.",
+                "read",
+                listOf("reductionCurrencyId (optional)"),
+            ),
+            ToolDescriptor(
+                "add_operations",
+                "Add one or more operations, as drafts in «Входящие» or straight to the database, with " +
+                    "validation, per-operation/daily limits, a dry-run preview and idempotent replay.",
+                "draft/write",
+                listOf(
+                    "drafts (list of operation drafts, ids already resolved)",
+                    "mode",
+                    "limits",
+                    "dryRun",
+                    "clientRequestId",
+                    "device",
+                ),
+            ),
+            ToolDescriptor(
+                "get_spending_summary",
+                "Income/expense totals by budget item for a period (defaults to the current month). " +
+                    "Period-to-period comparison and the rest of dev_plan.md §12.8's analytics wait for release 1.5.",
+                "read",
+                listOf("dateFrom (optional)", "dateTo (optional)", "reductionCurrencyId (optional)"),
+            ),
+            ToolDescriptor(
+                "list_inbox",
+                "Pending drafts awaiting a human's confirmation. An entry's `possibleDuplicates` lists journal rows " +
+                    "that may already be the same purchase — show them to the person before it is confirmed; " +
+                    "with `wholeReceipt: true` those rows are the whole receipt the draft belongs to " +
+                    "(all drafts of one `clientRequestId` added up), not the line itself.",
+                "read",
+                emptyList(),
+            ),
+            ToolDescriptor(
+                "approve_inbox",
+                "Commit one pending draft straight to the database. Check the entry's `possibleDuplicates` " +
+                    "from `list_inbox` first, and tell the person when a draft looks like an operation " +
+                    "already in the journal.",
+                "write",
+                listOf("inboxId"),
+            ),
+            ToolDescriptor(
+                "reject_inbox",
+                "Mark one pending draft as rejected, without touching the database.",
+                "write",
+                listOf("inboxId"),
+            ),
+            ToolDescriptor(
+                "update_operation",
+                "Replace an existing operation's fields wholesale. Write mode only, no draft fallback.",
+                "write",
+                listOf("id", "draft (operation fields, ids already resolved)", "clientRequestId", "device"),
+            ),
+            ToolDescriptor(
+                "delete_operation",
+                "Soft-delete one operation. Write mode only, no draft fallback.",
+                "write",
+                listOf("id", "clientRequestId", "device"),
+            ),
+            ToolDescriptor(
+                "restore_operation",
+                "Restore one soft-deleted operation. Write mode only, no draft fallback.",
+                "write",
+                listOf("id", "clientRequestId", "device"),
+            ),
+            ToolDescriptor(
+                "add_dictionary_item",
+                "Add a new account/budget item/counterparty/currency, by explicit call only — never a " +
+                    "side effect of add_operations. Write mode only, no draft fallback.",
+                "write",
+                listOf(
+                    "kind (account|budget_item|counterparty|currency)",
+                    "name",
+                    "parentId (budget_item only)",
+                    "cbId (currency only)",
+                    "clientRequestId",
+                    "device",
+                ),
+            ),
+            ToolDescriptor(
+                "propose_receipt",
+                "Send a recognized receipt to the person for review: the program shows a window with " +
+                    "the lines, the budget items you picked, the sum and the paying account; nothing is " +
+                    "written until they save. Draft/write mode.",
+                "draft/write",
+                listOf(
+                    "merchant",
+                    "date",
+                    "currencyId",
+                    "accountFromId",
+                    "total (as printed)",
+                    "note",
+                    "imagePath",
+                    "lines (text, amount, budgetItemId)",
+                    "clientRequestId",
+                ),
+            ),
+            ToolDescriptor(
+                "get_receipt_proposal",
+                "The person's decision on a propose_receipt call: pending/saved/rejected and, per line, whether " +
+                    "they confirmed, corrected, added or removed it.",
+                "read",
+                listOf("proposalId", "waitSeconds (MCP only, 0–120)"),
+            ),
+            ToolDescriptor(
+                "get_receipt_hints",
+                "Budget items for each receipt line: the person's own earlier choices first " +
+                    "(same or similar lines, their rules, the item their journal files this product under — " +
+                    "with evidence and confidence), else a dictionary match by name.",
+                "read",
+                listOf("texts", "merchant (optional)"),
+            ),
+            ToolDescriptor(
+                "undo_changes",
+                "Reverse one change set this same device created (a write/approve/update/delete/restore/" +
+                    "add_dictionary_item call's changeSetId). Write mode only, no draft fallback.",
+                "write",
+                listOf("changeSetId", "clientRequestId", "device"),
+            ),
+        )
 
-    fun toJson(): JsonArray = JsonArray(
-        tools.map { t ->
-            buildJsonObject {
-                put("name", t.name)
-                put("description", t.description)
-                put("access", t.access)
-                put("parameters", JsonArray(t.parameters.map { JsonPrimitive(it) }))
-            }
-        },
-    )
+    fun toJson(): JsonArray =
+        JsonArray(
+            tools.map { t ->
+                buildJsonObject {
+                    put("name", t.name)
+                    put("description", t.description)
+                    put("access", t.access)
+                    put("parameters", JsonArray(t.parameters.map { JsonPrimitive(it) }))
+                }
+            },
+        )
 }

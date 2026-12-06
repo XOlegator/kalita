@@ -65,8 +65,12 @@ class XCashScenarioInstrumentedTest {
         }
     }
 
-    private fun readShellCommand(automation: UiAutomation, command: String): String =
-        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
+    private fun readShellCommand(
+        automation: UiAutomation,
+        command: String,
+    ): String =
+        ParcelFileDescriptor
+            .AutoCloseInputStream(automation.executeShellCommand(command))
             .use { it.readBytes() }
             .decodeToString()
 }

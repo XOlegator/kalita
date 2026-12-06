@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import kalita.core.Currency
 import kalita.core.Rate
 import kalita.presentation.Formatter
+import kalita.presentation.RateStrings
 import kalita.presentation.Strings
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -49,19 +50,23 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
+private const val DEFAULT_CUSTOM_LOOKBACK_DAYS = 6L
+
+data class RatesScreenData(
+    val currencies: List<Currency>,
+    val rates: List<Rate>,
+    val baseCurrencyId: Long?,
+    val readOnly: Boolean,
+    val sourceName: String,
+)
+
 /**
  * «Курсы валют» on the phone (dev_plan.md FR-12/FR-R12): what is stored, newest first, narrowed
  * to one currency by a chip, and «Загрузить из Интернета» with the period chosen in one tap.
- * Editing a single rate by hand stays on the computer — the phone's job here is to see that the
- * rates are there and to fetch the missing ones.
  */
 @Composable
 fun RatesScreen(
-    currencies: List<Currency>,
-    rates: List<Rate>,
-    baseCurrencyId: Long?,
-    readOnly: Boolean,
-    sourceName: String,
+    data: RatesScreenData,
     onBack: () -> Unit,
     onLoad: suspend (from: LocalDate, to: LocalDate) -> String,
     today: LocalDate = LocalDate.now(),
@@ -70,67 +75,36 @@ fun RatesScreen(
     var currencyFilter by remember { mutableStateOf<Long?>(null) }
     var showLoad by remember { mutableStateOf(false) }
     var lastMessage by remember { mutableStateOf<String?>(null) }
-    val names = currencies.associate { it.id to (it.name ?: "id:${it.id}") }
-    val quoted = currencies.filter { !it.deleted && it.id != baseCurrencyId }
-    val shown = rates.filter { !it.deleted && it.date != null && (currencyFilter == null || it.currencyId == currencyFilter) }
-        .sortedWith(compareByDescending<Rate> { it.date }.thenBy { names[it.currencyId] })
+    val names = data.currencies.associate { it.id to (it.name ?: "id:${it.id}") }
+    val quoted = data.currencies.filter { !it.deleted && it.id != data.baseCurrencyId }
+    val shown =
+        data.rates
+            .filter { !it.deleted && it.date != null && (currencyFilter == null || it.currencyId == currencyFilter) }
+            .sortedWith(compareByDescending<Rate> { it.date }.thenBy { names[it.currencyId] })
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(Strings.RATES_TITLE, style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onBack) { Text("Назад") }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChip(selected = currencyFilter == null, onClick = { currencyFilter = null }, label = { Text(Strings.ALL) })
-            for (currency in quoted) {
-                FilterChip(
-                    selected = currencyFilter == currency.id,
-                    onClick = { currencyFilter = if (currencyFilter == currency.id) null else currency.id },
-                    label = { Text(names.getValue(currency.id)) },
-                )
-            }
-        }
-        if (!readOnly) {
+        RatesHeaderAndChips(quoted, names, currencyFilter, { currencyFilter = it }, onBack)
+        if (!data.readOnly) {
             Button(onClick = { showLoad = true }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text(Strings.RATES_FROM_INTERNET)
             }
         }
         lastMessage?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
         HorizontalDivider()
-        if (shown.isEmpty()) {
-            Text(Strings.RATES_EMPTY, modifier = Modifier.padding(16.dp))
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                items(shown, key = { it.id }) { rate ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("${Formatter.date(rate.date!!)}   ${names[rate.currencyId] ?: "—"}")
-                        Text(rate.value?.let { Formatter.rate(BigDecimal.valueOf(it)) } ?: "—")
-                    }
-                }
-            }
-        }
+        RatesList(shown, names)
     }
 
     if (showLoad) {
-        RateLoadDialog(
-            rates = rates,
-            currencyIds = quoted.mapTo(HashSet()) { it.id },
-            sourceName = sourceName,
-            today = today,
+        val params = RateLoadParams(data, quoted.mapTo(HashSet()) { it.id }, today, onLoad)
+        RateLoadDialogBody(
+            params = params,
             onDismiss = { showLoad = false },
-            onLoad = onLoad,
             onDone = { message ->
                 lastMessage = message
                 showLoad = false
@@ -139,55 +113,115 @@ fun RatesScreen(
     }
 }
 
-/** The period choice and the load itself; stays open with a spinner while the request is out. */
 @Composable
-private fun RateLoadDialog(
-    rates: List<Rate>,
-    currencyIds: Set<Long>,
-    sourceName: String,
-    today: LocalDate,
+private fun RatesHeaderAndChips(
+    quoted: List<Currency>,
+    names: Map<Long, String>,
+    currencyFilter: Long?,
+    onSelectFilter: (Long?) -> Unit,
+    onBack: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(Strings.RATES_TITLE, style = MaterialTheme.typography.titleLarge)
+        TextButton(onClick = onBack) { Text("Назад") }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(selected = currencyFilter == null, onClick = { onSelectFilter(null) }, label = { Text(Strings.ALL) })
+        for (currency in quoted) {
+            FilterChip(
+                selected = currencyFilter == currency.id,
+                onClick = { onSelectFilter(if (currencyFilter == currency.id) null else currency.id) },
+                label = { Text(names.getValue(currency.id)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RatesList(
+    shown: List<Rate>,
+    names: Map<Long, String>,
+) {
+    if (shown.isEmpty()) {
+        Text(Strings.RATES_EMPTY, modifier = Modifier.padding(16.dp))
+    } else {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            items(shown, key = { it.id }) { rate ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("${rate.date?.let(Formatter::date) ?: "—"}   ${names[rate.currencyId] ?: "—"}")
+                    Text(rate.value?.let { Formatter.rate(BigDecimal.valueOf(it)) } ?: "—")
+                }
+            }
+        }
+    }
+}
+
+private data class RateLoadParams(
+    val data: RatesScreenData,
+    val currencyIds: Set<Long>,
+    val today: LocalDate,
+    val onLoad: suspend (LocalDate, LocalDate) -> String,
+)
+
+private data class PeriodSelectorState(
+    val sourceName: String,
+    val sinceLast: Pair<LocalDate, LocalDate>?,
+    val choice: RatePeriodChoice,
+    val customFrom: LocalDate,
+    val customTo: LocalDate,
+    val period: Pair<LocalDate, LocalDate>?,
+    val loading: Boolean,
+)
+
+@Composable
+private fun RateLoadDialogBody(
+    params: RateLoadParams,
     onDismiss: () -> Unit,
-    onLoad: suspend (LocalDate, LocalDate) -> String,
     onDone: (String) -> Unit,
 ) {
-    val sinceLast = ratePeriod(RatePeriodChoice.SinceLast, today, rates, currencyIds)
+    val sinceLast = ratePeriod(RatePeriodChoice.SinceLast, params.today, params.data.rates, params.currencyIds)
     var choice by remember { mutableStateOf(RatePeriodChoice.Today) }
-    var customFrom by remember { mutableStateOf(today.minusDays(6)) }
-    var customTo by remember { mutableStateOf(today) }
+    var customFrom by remember { mutableStateOf(params.today.minusDays(DEFAULT_CUSTOM_LOOKBACK_DAYS)) }
+    var customTo by remember { mutableStateOf(params.today) }
     var loading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val period = if (choice == RatePeriodChoice.Custom) customFrom to customTo else ratePeriod(choice, today, rates, currencyIds)
+    val period =
+        if (choice == RatePeriodChoice.Custom) {
+            customFrom to customTo
+        } else {
+            ratePeriod(choice, params.today, params.data.rates, params.currencyIds)
+        }
     val valid = period != null && !period.first.isAfter(period.second)
 
     AlertDialog(
         onDismissRequest = { if (!loading) onDismiss() },
         title = { Text(Strings.RATE_LOAD_TITLE) },
         text = {
-            Column {
-                Text(sourceName, style = MaterialTheme.typography.bodySmall)
-                PeriodOption(Strings.RATES_PERIOD_TODAY, choice == RatePeriodChoice.Today, !loading) { choice = RatePeriodChoice.Today }
-                PeriodOption(Strings.RATES_PERIOD_WEEK, choice == RatePeriodChoice.Week, !loading) { choice = RatePeriodChoice.Week }
-                PeriodOption(Strings.RATES_PERIOD_MONTH, choice == RatePeriodChoice.Month, !loading) { choice = RatePeriodChoice.Month }
-                if (sinceLast != null) {
-                    PeriodOption(Strings.ratesPeriodSinceLast(Formatter.date(sinceLast.first)), choice == RatePeriodChoice.SinceLast, !loading) {
-                        choice = RatePeriodChoice.SinceLast
-                    }
-                }
-                PeriodOption(Strings.RATES_PERIOD_CUSTOM, choice == RatePeriodChoice.Custom, !loading) { choice = RatePeriodChoice.Custom }
-                if (choice == RatePeriodChoice.Custom) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DateButton(Strings.FROM_DATE, customFrom, !loading) { customFrom = it }
-                        DateButton(Strings.TO_DATE, customTo, !loading) { customTo = it }
-                    }
-                }
-                if (period != null && choice != RatePeriodChoice.Custom) {
-                    Text(
-                        "${Formatter.date(period.first)} — ${Formatter.date(period.second)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
+            RateLoadPeriodSelector(
+                state =
+                    PeriodSelectorState(
+                        params.data.sourceName,
+                        sinceLast,
+                        choice,
+                        customFrom,
+                        customTo,
+                        period,
+                        loading,
+                    ),
+                onChoiceChange = { choice = it },
+                onCustomFromChange = { customFrom = it },
+                onCustomToChange = { customTo = it },
+            )
         },
         confirmButton = {
             if (loading) {
@@ -198,7 +232,7 @@ private fun RateLoadDialog(
                     onClick = {
                         val (from, to) = period ?: return@TextButton
                         loading = true
-                        scope.launch { onDone(onLoad(from, to)) }
+                        scope.launch { onDone(params.onLoad(from, to)) }
                     },
                 ) { Text(Strings.RATE_LOAD_BUTTON) }
             }
@@ -208,7 +242,58 @@ private fun RateLoadDialog(
 }
 
 @Composable
-private fun PeriodOption(label: String, selected: Boolean, enabled: Boolean, onSelect: () -> Unit) {
+private fun RateLoadPeriodSelector(
+    state: PeriodSelectorState,
+    onChoiceChange: (RatePeriodChoice) -> Unit,
+    onCustomFromChange: (LocalDate) -> Unit,
+    onCustomToChange: (LocalDate) -> Unit,
+) {
+    val choice = state.choice
+    val loading = state.loading
+    Column {
+        Text(state.sourceName, style = MaterialTheme.typography.bodySmall)
+        PeriodOption(Strings.RATES_PERIOD_TODAY, choice == RatePeriodChoice.Today, !loading) {
+            onChoiceChange(RatePeriodChoice.Today)
+        }
+        PeriodOption(Strings.RATES_PERIOD_WEEK, choice == RatePeriodChoice.Week, !loading) {
+            onChoiceChange(RatePeriodChoice.Week)
+        }
+        PeriodOption(Strings.RATES_PERIOD_MONTH, choice == RatePeriodChoice.Month, !loading) {
+            onChoiceChange(RatePeriodChoice.Month)
+        }
+        state.sinceLast?.let { since ->
+            PeriodOption(
+                RateStrings.ratesPeriodSinceLast(Formatter.date(since.first)),
+                choice == RatePeriodChoice.SinceLast,
+                !loading,
+            ) { onChoiceChange(RatePeriodChoice.SinceLast) }
+        }
+        PeriodOption(Strings.RATES_PERIOD_CUSTOM, choice == RatePeriodChoice.Custom, !loading) {
+            onChoiceChange(RatePeriodChoice.Custom)
+        }
+        if (choice == RatePeriodChoice.Custom) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DateButton(Strings.FROM_DATE, state.customFrom, !loading, onCustomFromChange)
+                DateButton(Strings.TO_DATE, state.customTo, !loading, onCustomToChange)
+            }
+        }
+        state.period?.takeIf { choice != RatePeriodChoice.Custom }?.let { resolved ->
+            Text(
+                "${Formatter.date(resolved.first)} — ${Formatter.date(resolved.second)}",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PeriodOption(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onSelect: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onSelect),
         verticalAlignment = Alignment.CenterVertically,
@@ -221,16 +306,28 @@ private fun PeriodOption(label: String, selected: Boolean, enabled: Boolean, onS
 /** A date shown on a button; tapping opens the system-style calendar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateButton(label: String, date: LocalDate, enabled: Boolean, onPicked: (LocalDate) -> Unit) {
+private fun DateButton(
+    label: String,
+    date: LocalDate,
+    enabled: Boolean,
+    onPicked: (LocalDate) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     OutlinedButton(enabled = enabled, onClick = { open = true }) { Text("$label ${Formatter.date(date)}") }
     if (open) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        val state =
+            rememberDatePickerState(
+                initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+            )
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
                 TextButton(onClick = {
-                    state.selectedDateMillis?.let { onPicked(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+                    state.selectedDateMillis?.let {
+                        onPicked(
+                            Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate(),
+                        )
+                    }
                     open = false
                 }) { Text("OK") }
             },

@@ -5,7 +5,6 @@ package kalita.presentation
 
 import kalita.core.Aggregate
 import kalita.core.Dataset
-import kalita.core.JournalColumn
 import kalita.core.JournalFilter
 import kalita.core.JournalQuery
 import kalita.core.JournalRow
@@ -55,7 +54,9 @@ class JournalPresenter {
         this.rates = RateService.of(dataset)
         this.query = JournalQuery(dataset, rates)
         val s = _state.value
-        if (s.reductionCurrencyId == null || (s.reductionCurrencyId == previousBase && previousBase != rates.baseCurrencyId)) {
+        if (s.reductionCurrencyId == null ||
+            (s.reductionCurrencyId == previousBase && previousBase != rates.baseCurrencyId)
+        ) {
             _state.value = s.copy(reductionCurrencyId = rates.baseCurrencyId)
         }
         recompute()
@@ -97,18 +98,20 @@ class JournalPresenter {
         if (s.textFilter.isNotBlank()) {
             rows = rows.filter { JournalRowFormatter.allText(dataset, it).contains(s.textFilter, ignoreCase = true) }
         }
-        _state.value = s.copy(
-            rows = rows,
-            footerAmount = aggregate(rows.map { it.values.signedAmount }, s.aggregateFunction),
-            footerConvertedAmount = aggregate(rows.map { it.values.convertedAmount }, s.aggregateFunction),
-        )
+        _state.value =
+            s.copy(
+                rows = rows,
+                footerAmount = aggregate(rows.map { it.values.signedAmount }, s.aggregateFunction),
+                footerConvertedAmount = aggregate(rows.map { it.values.convertedAmount }, s.aggregateFunction),
+            )
     }
 
     private fun recomputeFooter() {
         val s = _state.value
-        _state.value = s.copy(
-            footerAmount = aggregate(s.rows.map { it.values.signedAmount }, s.aggregateFunction),
-            footerConvertedAmount = aggregate(s.rows.map { it.values.convertedAmount }, s.aggregateFunction),
-        )
+        _state.value =
+            s.copy(
+                footerAmount = aggregate(s.rows.map { it.values.signedAmount }, s.aggregateFunction),
+                footerConvertedAmount = aggregate(s.rows.map { it.values.convertedAmount }, s.aggregateFunction),
+            )
     }
 }

@@ -20,6 +20,7 @@ import kalita.core.BudgetItem
 import kalita.core.Dataset
 import kalita.plugin.reconcile.CategoryRule
 import kalita.plugin.reconcile.CategoryRuleStore
+import kalita.presentation.ImportStrings
 import kalita.presentation.Strings
 
 /**
@@ -29,46 +30,73 @@ import kalita.presentation.Strings
  */
 class CategoryRulesDialog(
     parent: QWidget?,
-    private val dataset: Dataset,
+    dataset: Dataset,
     private val store: CategoryRuleStore,
 ) : QDialog(parent) {
-    private class RowWidgets(val field: QComboBox, val match: QComboBox, val pattern: QLineEdit, val item: QComboBox, val who: QComboBox)
+    private class RowWidgets(
+        val field: QComboBox,
+        val match: QComboBox,
+        val pattern: QLineEdit,
+        val item: QComboBox,
+        val who: QComboBox,
+    )
 
     private val items: List<BudgetItem?> = budgetItemChoices(dataset, null).map { it?.first }
     private val itemLabels: List<String> = budgetItemChoices(dataset, null).map { it?.second ?: "—" }
     private val counterparties = dataset.counterparties.filter { !it.deleted }
-    private val table = QTableWidget(0, 5)
+    private val table = QTableWidget(0, COLUMN_COUNT)
     private val rows = ArrayList<RowWidgets>()
 
     init {
         setWindowTitle(Strings.RULES_TITLE)
-        resize(900, 480)
+        resize(DIALOG_WIDTH, DIALOG_HEIGHT)
         val layout = QVBoxLayout(this)
         val hint = QLabel(Strings.RULES_HINT)
         hint.setWordWrap(true)
         layout.addWidget(hint)
 
-        table.setHorizontalHeaderLabels(listOf(Strings.RULE_FIELD, Strings.RULE_MATCH, Strings.RULE_PATTERN, Strings.BUDGET_ITEM, Strings.COUNTERPARTY))
-        table.verticalHeader().setVisible(false)
+        table.setHorizontalHeaderLabels(
+            listOf(
+                Strings.RULE_FIELD,
+                Strings.RULE_MATCH,
+                Strings.RULE_PATTERN,
+                Strings.BUDGET_ITEM,
+                Strings.COUNTERPARTY,
+            ),
+        )
+        table.verticalHeader()?.setVisible(false)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        table.horizontalHeader().setStretchLastSection(true)
+        table.horizontalHeader()?.setStretchLastSection(true)
         layout.addWidget(table, 1)
 
         val tools = QHBoxLayout()
-        fun button(text: String, action: () -> Unit) = QPushButton(text).also { b ->
+
+        fun button(
+            text: String,
+            action: () -> Unit,
+        ) = QPushButton(text).also { b ->
             b.clicked.connect(QMetaObject.Slot0 { action() })
             tools.addWidget(b)
         }
-        button(Strings.ADD) { addRow(null); table.selectRow(rows.size - 1) }
+        button(Strings.ADD) {
+            addRow(null)
+            table.selectRow(rows.size - 1)
+        }
         button(Strings.DELETE) { removeSelected() }
         button(Strings.MOVE_UP) { moveSelected(-1) }
         button(Strings.MOVE_DOWN) { moveSelected(+1) }
         tools.addStretch(1)
         layout.addLayout(tools)
 
-        val buttons = QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Ok, QDialogButtonBox.StandardButton.Cancel))
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(Strings.CANCEL)
+        val buttons =
+            QDialogButtonBox(
+                QDialogButtonBox.StandardButtons(
+                    QDialogButtonBox.StandardButton.Ok,
+                    QDialogButtonBox.StandardButton.Cancel,
+                ),
+            )
+        buttons.button(QDialogButtonBox.StandardButton.Cancel)?.setText(Strings.CANCEL)
         buttons.accepted.connect(QMetaObject.Slot0 { onOk() })
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
@@ -84,24 +112,29 @@ class CategoryRulesDialog(
         val match = QComboBox().also { c -> MATCHES.forEach { c.addItem(matchLabel(it)) } }
         val pattern = QLineEdit()
         val item = QComboBox().also { c -> itemLabels.forEach { c.addItem(it) } }
-        val who = QComboBox().also { c ->
-            c.addItem("—")
-            counterparties.forEach { c.addItem(it.name ?: "id:${it.id}") }
-        }
+        val who =
+            QComboBox().also { c ->
+                c.addItem("—")
+                counterparties.forEach { c.addItem(it.name ?: "id:${it.id}") }
+            }
         if (rule != null) {
             field.setCurrentIndex(FIELDS.indexOf(rule.field))
             match.setCurrentIndex(MATCHES.indexOf(rule.match))
             pattern.setText(rule.pattern)
-            items.indexOfFirst { it != null && it.id == rule.budgetItemId }.takeIf { it > 0 }?.let(item::setCurrentIndex)
-            counterparties.indexOfFirst { it.id == rule.counterpartyId }.takeIf { it >= 0 }?.let { who.setCurrentIndex(it + 1) }
+            items.indexOfFirst { it != null && it.id == rule.budgetItemId }.takeIf { it > 0 }?.let(
+                item::setCurrentIndex,
+            )
+            counterparties.indexOfFirst { it.id == rule.counterpartyId }.takeIf { it >= 0 }?.let {
+                who.setCurrentIndex(
+                    it + 1,
+                )
+            }
         } else {
             field.setCurrentIndex(FIELDS.indexOf(CategoryRule.Field.MERCHANT))
         }
-        table.setCellWidget(i, 0, field)
-        table.setCellWidget(i, 1, match)
-        table.setCellWidget(i, 2, pattern)
-        table.setCellWidget(i, 3, item)
-        table.setCellWidget(i, 4, who)
+        listOf(field, match, pattern, item, who).forEachIndexed { col, widget ->
+            table.setCellWidget(i, col, widget)
+        }
         rows += RowWidgets(field, match, pattern, item, who)
     }
 
@@ -119,7 +152,10 @@ class CategoryRulesDialog(
     private fun selected(): Int = table.currentRow().takeIf { it in rows.indices } ?: -1
 
     /** Rebuilds the table from [rules] — simpler and safer than shuffling cell widgets between rows. */
-    private fun reload(rules: List<CategoryRule>, select: Int) {
+    private fun reload(
+        rules: List<CategoryRule>,
+        select: Int,
+    ) {
         table.setRowCount(0)
         rows.clear()
         rules.forEach(::addRow)
@@ -146,7 +182,7 @@ class CategoryRulesDialog(
         val rules = current()
         val bad = rules.withIndex().filter { !it.value.usable }.map { it.index + 1 }
         if (bad.isNotEmpty()) {
-            QMessageBox.warning(this, Strings.RULES_TITLE, Strings.rulesIncomplete(bad))
+            QMessageBox.warning(this, Strings.RULES_TITLE, ImportStrings.rulesIncomplete(bad))
             return
         }
         store.write(rules)
@@ -154,27 +190,37 @@ class CategoryRulesDialog(
     }
 
     companion object {
+        private const val COLUMN_COUNT = 5
+        private const val DIALOG_WIDTH = 900
+        private const val DIALOG_HEIGHT = 480
         private val FIELDS = listOf(CategoryRule.Field.MERCHANT, CategoryRule.Field.DESCRIPTION, CategoryRule.Field.MCC)
-        private val MATCHES = listOf(CategoryRule.Match.CONTAINS, CategoryRule.Match.STARTS_WITH, CategoryRule.Match.EQUALS)
+        private val MATCHES =
+            listOf(CategoryRule.Match.CONTAINS, CategoryRule.Match.STARTS_WITH, CategoryRule.Match.EQUALS)
 
-        fun fieldLabel(f: CategoryRule.Field): String = when (f) {
-            CategoryRule.Field.MERCHANT -> Strings.RULE_FIELD_MERCHANT
-            CategoryRule.Field.DESCRIPTION -> Strings.RULE_FIELD_DESCRIPTION
-            CategoryRule.Field.MCC -> Strings.RULE_FIELD_MCC
-        }
+        fun fieldLabel(f: CategoryRule.Field): String =
+            when (f) {
+                CategoryRule.Field.MERCHANT -> Strings.RULE_FIELD_MERCHANT
+                CategoryRule.Field.DESCRIPTION -> Strings.RULE_FIELD_DESCRIPTION
+                CategoryRule.Field.MCC -> Strings.RULE_FIELD_MCC
+            }
 
-        fun matchLabel(m: CategoryRule.Match): String = when (m) {
-            CategoryRule.Match.CONTAINS -> Strings.RULE_MATCH_CONTAINS
-            CategoryRule.Match.STARTS_WITH -> Strings.RULE_MATCH_STARTS
-            CategoryRule.Match.EQUALS -> Strings.RULE_MATCH_EQUALS
-        }
+        fun matchLabel(m: CategoryRule.Match): String =
+            when (m) {
+                CategoryRule.Match.CONTAINS -> Strings.RULE_MATCH_CONTAINS
+                CategoryRule.Match.STARTS_WITH -> Strings.RULE_MATCH_STARTS
+                CategoryRule.Match.EQUALS -> Strings.RULE_MATCH_EQUALS
+            }
 
         /** Opens the editor over the open database's rules. */
-        fun edit(parent: QWidget, controller: AppController) {
-            val ready = controller.state.value as? AppState.Ready ?: run {
-                QMessageBox.information(parent, Strings.RULES_TITLE, "Сначала откройте базу.")
-                return
-            }
+        fun edit(
+            parent: QWidget,
+            controller: AppController,
+        ) {
+            val ready =
+                controller.state.value as? AppState.Ready ?: run {
+                    QMessageBox.information(parent, Strings.RULES_TITLE, "Сначала откройте базу.")
+                    return
+                }
             val store = controller.categoryRules() ?: return
             CategoryRulesDialog(parent, ready.dataset, store).exec()
         }

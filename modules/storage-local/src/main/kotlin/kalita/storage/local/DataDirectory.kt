@@ -11,5 +11,4 @@ import java.io.File
  * app ([kalita.app.desktop.AppController]) and `agent-api`/`kalita` alike — so a database opened
  * by either one finds the same lock, backups and history as the other.
  */
-fun defaultDataDirectory(dbFile: File): File =
-    File(dbFile.parentFile, dbFile.nameWithoutExtension + ".kalita-data")
+fun defaultDataDirectory(dbFile: File): File = File(dbFile.parentFile, dbFile.nameWithoutExtension + ".kalita-data")

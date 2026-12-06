@@ -31,15 +31,22 @@ class FilterPresenter {
     }
 
     fun removeCondition(index: Int) {
-        val current = _state.value.filter.conditions.toMutableList()
+        val current =
+            _state.value.filter.conditions
+                .toMutableList()
         if (index in current.indices) {
             current.removeAt(index)
             _state.value = FilterState(JournalFilter(current))
         }
     }
 
-    fun replaceCondition(index: Int, condition: FilterCondition) {
-        val current = _state.value.filter.conditions.toMutableList()
+    fun replaceCondition(
+        index: Int,
+        condition: FilterCondition,
+    ) {
+        val current =
+            _state.value.filter.conditions
+                .toMutableList()
         if (index in current.indices) {
             current[index] = condition
             _state.value = FilterState(JournalFilter(current))

@@ -13,27 +13,84 @@ import java.nio.ByteOrder
 class Biff8Test {
     private class Records {
         val out = ByteArrayOutputStream()
-        fun record(type: Int, body: ByteArray) {
-            out.write(le16(type)); out.write(le16(body.size)); out.write(body)
+
+        fun record(
+            type: Int,
+            body: ByteArray,
+        ) {
+            out.write(le16(type))
+            out.write(le16(body.size))
+            out.write(body)
         }
+
         fun le16(v: Int) = byteArrayOf((v and 0xFF).toByte(), ((v shr 8) and 0xFF).toByte())
-        fun le32(v: Int) = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(v).array()
+
+        fun le32(v: Int): ByteArray =
+            ByteBuffer
+                .allocate(4)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(v)
+                .array()
+
         fun bof(kind: Int) = record(0x0809, le16(0x0600) + le16(kind) + ByteArray(12))
+
         fun eof() = record(0x000A, ByteArray(0))
-        fun cell(row: Int, col: Int) = le16(row) + le16(col) + le16(0)
+
+        fun cell(
+            row: Int,
+            col: Int,
+        ) = le16(row) + le16(col) + le16(0)
+
         /** LABEL: inline string, compressed (8-bit) or wide (UTF-16LE). */
-        fun label(row: Int, col: Int, text: String, wide: Boolean) {
+        fun label(
+            row: Int,
+            col: Int,
+            text: String,
+            wide: Boolean,
+        ) {
             val chars = if (wide) text.toByteArray(Charsets.UTF_16LE) else text.toByteArray(Charsets.ISO_8859_1)
             record(0x0204, cell(row, col) + le16(text.length) + byteArrayOf(if (wide) 1 else 0) + chars)
         }
-        fun number(row: Int, col: Int, v: Double) = record(0x0203, cell(row, col) + ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putDouble(v).array())
-        fun rk(row: Int, col: Int, rk: Int) = record(0x027E, cell(row, col) + le32(rk))
-        fun mulrk(row: Int, firstCol: Int, rks: List<Int>) =
-            record(0x00BD, le16(row) + le16(firstCol) + rks.flatMap { (le16(0) + le32(it)).toList() }.toByteArray() + le16(firstCol + rks.size - 1))
-        fun formulaString(row: Int, col: Int, text: String) {
+
+        fun number(
+            row: Int,
+            col: Int,
+            v: Double,
+        ) = record(
+            0x0203,
+            cell(row, col) +
+                ByteBuffer
+                    .allocate(8)
+                    .order(ByteOrder.LITTLE_ENDIAN)
+                    .putDouble(v)
+                    .array(),
+        )
+
+        fun rk(
+            row: Int,
+            col: Int,
+            rk: Int,
+        ) = record(0x027E, cell(row, col) + le32(rk))
+
+        fun mulrk(
+            row: Int,
+            firstCol: Int,
+            rks: List<Int>,
+        ) = record(
+            0x00BD,
+            le16(row) + le16(firstCol) + rks.flatMap { (le16(0) + le32(it)).toList() }.toByteArray() +
+                le16(firstCol + rks.size - 1),
+        )
+
+        fun formulaString(
+            row: Int,
+            col: Int,
+            text: String,
+        ) {
             record(0x0006, cell(row, col) + byteArrayOf(0, 0, 0, 0, 0, 0, 0xFF.toByte(), 0xFF.toByte()) + ByteArray(8))
             record(0x0207, le16(text.length) + byteArrayOf(0) + text.toByteArray(Charsets.ISO_8859_1))
         }
+
         fun bytes(): ByteArray = out.toByteArray()
     }
 
@@ -76,9 +133,10 @@ class Biff8Test {
         val r = Records()
         r.bof(0x0005)
         // SST with 2 strings: "abc" fits; "defgh" is cut after "de", continuation is wide.
-        val sstBody = r.le32(2) + r.le32(2) +
-            r.le16(3) + byteArrayOf(0) + "abc".toByteArray(Charsets.ISO_8859_1) +
-            r.le16(5) + byteArrayOf(0) + "de".toByteArray(Charsets.ISO_8859_1)
+        val sstBody =
+            r.le32(2) + r.le32(2) +
+                r.le16(3) + byteArrayOf(0) + "abc".toByteArray(Charsets.ISO_8859_1) +
+                r.le16(5) + byteArrayOf(0) + "de".toByteArray(Charsets.ISO_8859_1)
         r.record(0x00FC, sstBody)
         r.record(0x003C, byteArrayOf(1) + "fgh".toByteArray(Charsets.UTF_16LE))
         r.eof()
@@ -95,6 +153,7 @@ class Biff8Test {
 
     @Test
     fun `a file that is not OLE2 is rejected up front`() {
-        runCatching { readXlsFirstSheet("<html>not an xls</html>".toByteArray()) }.exceptionOrNull()?.message shouldBe "not an OLE2 compound file"
+        runCatching { readXlsFirstSheet("<html>not an xls</html>".toByteArray()) }.exceptionOrNull()?.message shouldBe
+            "not an OLE2 compound file"
     }
 }

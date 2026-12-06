@@ -51,7 +51,7 @@ class AppControllerNextcloudDataDirectoryTest {
     }
 
     @Test
-    fun `moving a local database to Nextcloud leaves agentConnectionsStore and readHistory pointed at the real cache directory`() {
+    fun `moving a local db keeps agentConnectionsStore and readHistory pointed at cache directory`() {
         val localFile = createXCashSchemaFixture(tempDir.resolve("Data.mdb").toFile())
         val ctrl = AppController(AppSettings(tempDir.resolve("config")))
         ctrl.openDatabase(localFile)

@@ -17,7 +17,11 @@ import java.time.LocalDate
 import java.util.UUID
 
 class AddOperationsToolTest {
-    private fun draft(ids: DemoIds, amount: String = "350.00", date: LocalDate = LocalDate.of(2026, 1, 5)) = OperationDraft(
+    private fun draft(
+        ids: DemoIds,
+        amount: String = "350.00",
+        date: LocalDate = LocalDate.of(2026, 1, 5),
+    ) = OperationDraft(
         date = date,
         amount = BigDecimal(amount),
         currencyId = ids.currencyRub,
@@ -28,55 +32,79 @@ class AddOperationsToolTest {
     )
 
     @Test
-    fun `dry-run previews without writing anything`(@TempDir dir: Path) {
+    fun `dry-run previews without writing anything`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
-            val result = AddOperationsTool(session).execute(
-                drafts = listOf(draft(ids)),
-                mode = WriteMode.Write,
-                dryRun = true,
-                clientRequestId = UUID.randomUUID().toString(),
-                device = "agent:test",
-            )
+            val result =
+                AddOperationsTool(session).execute(
+                    AddOperationsRequest(
+                        drafts = listOf(draft(ids)),
+                        mode = WriteMode.Write,
+                        dryRun = true,
+                        clientRequestId = UUID.randomUUID().toString(),
+                        device = "agent:test",
+                    ),
+                )
             result.getValue("ok").jsonPrimitive.boolean shouldBe true
             result.getValue("dryRun").jsonPrimitive.boolean shouldBe true
             val accepted = result.getValue("accepted").jsonArray
             accepted.size shouldBe 1
-            accepted[0].jsonObject.getValue("preview").jsonObject.getValue("budgetItem").jsonPrimitive.content shouldBe "Кафе"
+            accepted[0]
+                .jsonObject
+                .getValue("preview")
+                .jsonObject
+                .getValue("budgetItem")
+                .jsonPrimitive.content shouldBe
+                "Кафе"
         }
         AgentSession.open(file).use { session -> session.dataset.operations.size shouldBe 0 }
     }
 
     @Test
-    fun `draft mode writes to the inbox, not the mdb`(@TempDir dir: Path) {
+    fun `draft mode writes to the inbox, not the mdb`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
-            val result = AddOperationsTool(session).execute(
-                drafts = listOf(draft(ids)),
-                mode = WriteMode.Draft,
-                clientRequestId = UUID.randomUUID().toString(),
-                device = "agent:test",
-            )
+            val result =
+                AddOperationsTool(session).execute(
+                    AddOperationsRequest(
+                        drafts = listOf(draft(ids)),
+                        mode = WriteMode.Draft,
+                        clientRequestId = UUID.randomUUID().toString(),
+                        device = "agent:test",
+                    ),
+                )
             result.getValue("ok").jsonPrimitive.boolean shouldBe true
             result.getValue("inbox").jsonArray.size shouldBe 1
             session.dataset.operations.size shouldBe 0
-            ListInboxTool(session).execute().getValue("entries").jsonArray.size shouldBe 1
+            ListInboxTool(session)
+                .execute()
+                .getValue("entries")
+                .jsonArray.size shouldBe 1
         }
     }
 
     @Test
-    fun `write mode commits and is visible on reopen`(@TempDir dir: Path) {
+    fun `write mode commits and is visible on reopen`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
-            val result = AddOperationsTool(session).execute(
-                drafts = listOf(draft(ids)),
-                mode = WriteMode.Write,
-                clientRequestId = UUID.randomUUID().toString(),
-                device = "agent:test",
-            )
+            val result =
+                AddOperationsTool(session).execute(
+                    AddOperationsRequest(
+                        drafts = listOf(draft(ids)),
+                        mode = WriteMode.Write,
+                        clientRequestId = UUID.randomUUID().toString(),
+                        device = "agent:test",
+                    ),
+                )
             result.getValue("ok").jsonPrimitive.boolean shouldBe true
             result.getValue("appliedCount").jsonPrimitive.content shouldBe "1"
         }
@@ -87,17 +115,22 @@ class AddOperationsToolTest {
     }
 
     @Test
-    fun `a draft over the per-operation limit is rejected, others still apply`(@TempDir dir: Path) {
+    fun `a draft over the per-operation limit is rejected, others still apply`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
-            val result = AddOperationsTool(session).execute(
-                drafts = listOf(draft(ids, amount = "100.00"), draft(ids, amount = "9000.00")),
-                mode = WriteMode.Write,
-                limits = WriteLimits(maxOperationAmount = BigDecimal("1000.00")),
-                clientRequestId = UUID.randomUUID().toString(),
-                device = "agent:test",
-            )
+            val result =
+                AddOperationsTool(session).execute(
+                    AddOperationsRequest(
+                        drafts = listOf(draft(ids, amount = "100.00"), draft(ids, amount = "9000.00")),
+                        mode = WriteMode.Write,
+                        limits = WriteLimits(maxOperationAmount = BigDecimal("1000.00")),
+                        clientRequestId = UUID.randomUUID().toString(),
+                        device = "agent:test",
+                    ),
+                )
             result.getValue("appliedCount").jsonPrimitive.content shouldBe "1"
             result.getValue("rejected").jsonArray.size shouldBe 1
         }
@@ -105,40 +138,53 @@ class AddOperationsToolTest {
     }
 
     @Test
-    fun `a replayed client_request_id returns the same result without duplicating`(@TempDir dir: Path) {
+    fun `a replayed client_request_id returns the same result without duplicating`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         val requestId = UUID.randomUUID().toString()
         AgentSession.open(file).use { session ->
-            val first = AddOperationsTool(session).execute(
-                drafts = listOf(draft(ids)),
-                mode = WriteMode.Write,
-                clientRequestId = requestId,
-                device = "agent:test",
-            )
-            val second = AddOperationsTool(session).execute(
-                drafts = listOf(draft(ids)),
-                mode = WriteMode.Write,
-                clientRequestId = requestId,
-                device = "agent:test",
-            )
+            val first =
+                AddOperationsTool(session).execute(
+                    AddOperationsRequest(
+                        drafts = listOf(draft(ids)),
+                        mode = WriteMode.Write,
+                        clientRequestId = requestId,
+                        device = "agent:test",
+                    ),
+                )
+            val second =
+                AddOperationsTool(session).execute(
+                    AddOperationsRequest(
+                        drafts = listOf(draft(ids)),
+                        mode = WriteMode.Write,
+                        clientRequestId = requestId,
+                        device = "agent:test",
+                    ),
+                )
             first shouldBe second
         }
         AgentSession.open(file).use { session -> session.dataset.operations.size shouldBe 1 }
     }
 
     @Test
-    fun `an invalid draft fails the whole batch, nothing is written`(@TempDir dir: Path) {
+    fun `an invalid draft fails the whole batch, nothing is written`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
             val invalid = draft(ids).copy(amount = null)
-            val result = AddOperationsTool(session).execute(
-                drafts = listOf(draft(ids), invalid),
-                mode = WriteMode.Write,
-                clientRequestId = UUID.randomUUID().toString(),
-                device = "agent:test",
-            )
+            val result =
+                AddOperationsTool(session).execute(
+                    AddOperationsRequest(
+                        drafts = listOf(draft(ids), invalid),
+                        mode = WriteMode.Write,
+                        clientRequestId = UUID.randomUUID().toString(),
+                        device = "agent:test",
+                    ),
+                )
             result.getValue("ok").jsonPrimitive.boolean shouldBe false
             result.getValue("error").jsonPrimitive.content shouldBe "validation_failed"
         }
@@ -146,16 +192,21 @@ class AddOperationsToolTest {
     }
 
     @Test
-    fun `read-only mode is rejected without writing anything`(@TempDir dir: Path) {
+    fun `read-only mode is rejected without writing anything`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
-            val result = AddOperationsTool(session).execute(
-                drafts = listOf(draft(ids)),
-                mode = WriteMode.ReadOnly,
-                clientRequestId = UUID.randomUUID().toString(),
-                device = "agent:test",
-            )
+            val result =
+                AddOperationsTool(session).execute(
+                    AddOperationsRequest(
+                        drafts = listOf(draft(ids)),
+                        mode = WriteMode.ReadOnly,
+                        clientRequestId = UUID.randomUUID().toString(),
+                        device = "agent:test",
+                    ),
+                )
             result.getValue("ok").jsonPrimitive.boolean shouldBe false
         }
         AgentSession.open(file).use { session -> session.dataset.operations.size shouldBe 0 }

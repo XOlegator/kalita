@@ -31,7 +31,10 @@ private val PRETTY_JSON = Json { prettyPrint = true }
 internal fun prettyJson(element: JsonElement): String = PRETTY_JSON.encodeToString(JsonElement.serializer(), element)
 
 /** `--db <path>`: validated here, never by Clikt — a usage error (exit 2) either way. */
-internal fun requireDbFile(path: String, err: PrintStream): File? {
+internal fun requireDbFile(
+    path: String,
+    err: PrintStream,
+): File? {
     val file = File(path)
     if (!file.isFile) {
         err.println("no such database: $path")
@@ -48,17 +51,26 @@ internal fun requireDbFile(path: String, err: PrintStream): File? {
  */
 internal fun exitCodeFor(result: JsonObject): Int {
     val ok = result["ok"]?.jsonPrimitive?.booleanOrNull ?: true
-    if (!ok) return 1
     val rejected = result["rejected"]?.jsonArray
-    if (!rejected.isNullOrEmpty()) return 1
-    return 0
+    return if (!ok || !rejected.isNullOrEmpty()) 1 else 0
 }
 
 /** Prints [result] as pretty JSON, or [human]'s rendering of it — this CLI is primarily for
  * agents, so the non-JSON path only needs to be a short, honest summary, not a polished table. */
-internal fun printResult(result: JsonObject, asJson: Boolean, out: PrintStream, human: (JsonObject) -> String) {
+internal fun printResult(
+    result: JsonObject,
+    asJson: Boolean,
+    out: PrintStream,
+    human: (JsonObject) -> String,
+) {
     if (asJson) out.println(prettyJson(result)) else out.println(human(result))
 }
+
+internal class CliOutput(
+    val asJson: Boolean,
+    val out: PrintStream,
+    val err: PrintStream,
+)
 
 /**
  * Resolves one `NAME` argument to an id via [ResolveTool] (dev_plan.md §12.17's own worked
@@ -71,31 +83,47 @@ internal fun resolveIdOrExit(
     query: String,
     kind: ResolveKind,
     label: String,
-    asJson: Boolean,
-    out: PrintStream,
-    err: PrintStream,
+    output: CliOutput,
 ): Long {
     val result = resolveTool.execute(query, setOf(kind))
     val candidates = result.getValue("candidates").jsonArray
     val unique = uniqueWinner(candidates)
-    if (unique != null) return unique.jsonObject.getValue("id").jsonPrimitive.long
-    printResolveFailure(label, query, candidates, asJson, out, err)
+    if (unique != null) {
+        return unique.jsonObject
+            .getValue("id")
+            .jsonPrimitive.long
+    }
+    printResolveFailure(label, query, candidates, output)
     throw ProgramResult(1)
 }
 
-private fun uniqueWinner(candidates: JsonArray): JsonElement? = when {
-    candidates.isEmpty() -> null
-    candidates.size == 1 -> candidates[0]
-    else -> {
-        val top = candidates[0].jsonObject.getValue("confidence").jsonPrimitive.double
-        val second = candidates[1].jsonObject.getValue("confidence").jsonPrimitive.double
-        if (top == 1.0 && second < 1.0) candidates[0] else null
+private fun uniqueWinner(candidates: JsonArray): JsonElement? =
+    when {
+        candidates.isEmpty() -> null
+        candidates.size == 1 -> candidates[0]
+        else -> {
+            val top =
+                candidates[0]
+                    .jsonObject
+                    .getValue("confidence")
+                    .jsonPrimitive.double
+            val second =
+                candidates[1]
+                    .jsonObject
+                    .getValue("confidence")
+                    .jsonPrimitive.double
+            if (top == 1.0 && second < 1.0) candidates[0] else null
+        }
     }
-}
 
-internal fun printResolveFailure(label: String, query: String, candidates: JsonArray, asJson: Boolean, out: PrintStream, err: PrintStream) {
-    if (asJson) {
-        out.println(
+internal fun printResolveFailure(
+    label: String,
+    query: String,
+    candidates: JsonArray,
+    output: CliOutput,
+) {
+    if (output.asJson) {
+        output.out.println(
             prettyJson(
                 buildJsonObject {
                     put("ok", false)
@@ -107,11 +135,17 @@ internal fun printResolveFailure(label: String, query: String, candidates: JsonA
             ),
         )
     } else {
-        err.println("не удалось однозначно определить $label «$query»:")
-        if (candidates.isEmpty()) err.println("  (нет совпадений)")
+        output.err.println("не удалось однозначно определить $label «$query»:")
+        if (candidates.isEmpty()) output.err.println("  (нет совпадений)")
         candidates.forEach { c ->
             val o = c.jsonObject
-            err.println("  ${o.getValue("name").jsonPrimitive.content} (id=${o.getValue("id").jsonPrimitive.content}, confidence=${o.getValue("confidence").jsonPrimitive.content})")
+            output.err.println(
+                "  ${o.getValue(
+                    "name",
+                ).jsonPrimitive.content} (id=${o.getValue(
+                    "id",
+                ).jsonPrimitive.content}, confidence=${o.getValue("confidence").jsonPrimitive.content})",
+            )
         }
     }
 }
@@ -120,7 +154,10 @@ internal fun JsonObject.boolOrFalse(key: String): Boolean = this[key]?.jsonPrimi
 
 internal fun JsonObject.ok(): Boolean = this["ok"]?.jsonPrimitive?.boolean ?: true
 
-internal data class AgentAccess(val mode: WriteMode, val limits: WriteLimits)
+internal data class AgentAccess(
+    val mode: WriteMode,
+    val limits: WriteLimits,
+)
 
 /**
  * Resolves what `kalita mcp` runs with (dev_plan.md §12.14/§12.15): either a named
@@ -131,17 +168,27 @@ internal data class AgentAccess(val mode: WriteMode, val limits: WriteLimits)
  * invocation is not a persistent connection (see [buildMcpServer]'s own KDoc), so there is nothing
  * for a `--connection` flag to mean there.
  */
-internal fun resolveAgentAccess(dataDirectory: File, connectionName: String?, modeFlag: String?, maxAmount: String?, maxDaily: String?): AgentAccess? {
+internal fun resolveAgentAccess(
+    dataDirectory: File,
+    connectionName: String?,
+    modeFlag: String?,
+    maxAmount: String?,
+    maxDaily: String?,
+): AgentAccess? =
     if (connectionName != null) {
-        val found = AgentConnectionStore(dataDirectory).find(connectionName) ?: return null
-        return AgentAccess(found.mode, found.limits)
+        AgentConnectionStore(dataDirectory).find(connectionName)?.let { AgentAccess(it.mode, it.limits) }
+    } else {
+        parseWriteMode(modeFlag ?: "draft")?.let { writeMode ->
+            AgentAccess(writeMode, WriteLimits(maxAmount?.let(::BigDecimal), maxDaily?.let(::BigDecimal)))
+        }
     }
-    val writeMode = parseWriteMode(modeFlag ?: "draft") ?: return null
-    return AgentAccess(writeMode, WriteLimits(maxAmount?.let(::BigDecimal), maxDaily?.let(::BigDecimal)))
-}
 
-internal fun agentAccessError(connectionName: String?, modeFlag: String?): String = if (connectionName != null) {
-    "no such agent connection: $connectionName (configure it with `kalita agent add`, or in the desktop app's «Агенты» dialog)"
-} else {
-    "unknown --mode: $modeFlag (expected read-only|draft|write)"
-}
+internal fun agentAccessError(
+    connectionName: String?,
+    modeFlag: String?,
+): String =
+    if (connectionName != null) {
+        "no such agent connection: $connectionName (configure it with `kalita agent add`, or in the desktop app's «Агенты» dialog)"
+    } else {
+        "unknown --mode: $modeFlag (expected read-only|draft|write)"
+    }

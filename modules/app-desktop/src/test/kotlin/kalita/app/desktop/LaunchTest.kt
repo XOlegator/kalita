@@ -23,7 +23,10 @@ class LaunchTest {
         launch("-h") shouldBe Launch.Cli(7)
         // The CLI sees every argument, not only the first.
         val seen = ArrayList<List<String>>()
-        launchOf(listOf("inbox", "list", "--json", "--db", "x.mdb")) { seen += it; 0 } shouldBe Launch.Cli(0)
+        launchOf(listOf("inbox", "list", "--json", "--db", "x.mdb")) {
+            seen += it
+            0
+        } shouldBe Launch.Cli(0)
         seen.single() shouldBe listOf("inbox", "list", "--json", "--db", "x.mdb")
     }
 

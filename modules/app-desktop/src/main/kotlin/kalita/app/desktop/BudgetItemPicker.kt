@@ -21,7 +21,9 @@ import kalita.presentation.Strings
  * needed for that part; this class only adds single-selection semantics on top (one статья per
  * operation) and a way to clear the pick, since the field is optional.
  */
-class BudgetItemPicker(private val controller: AppController) : QWidget() {
+class BudgetItemPicker(
+    private val controller: AppController,
+) : QWidget() {
     private val treeModel = BudgetTreeModel()
     private val treeView = QTreeView()
     private val clearButton = QPushButton(Strings.BUDGET_ITEM_CLEAR)
@@ -70,7 +72,10 @@ class BudgetItemPicker(private val controller: AppController) : QWidget() {
      * tree when [rootId] is `null` (no type chosen yet). Resets the current pick when it falls
      * outside the new branch, same as the original X-Cash dialog switching «Приход»/«Расход».
      */
-    fun setTypeRoot(rootId: Long?, fixedId: Long? = null) {
+    fun setTypeRoot(
+        rootId: Long?,
+        fixedId: Long? = null,
+    ) {
         if (rootId == typeRootId && fixedId == fixedItemId) return
         val previous = selectedId.takeIf { fixedItemId == null }
         typeRootId = rootId

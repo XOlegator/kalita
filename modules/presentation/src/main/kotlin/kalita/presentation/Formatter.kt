@@ -20,14 +20,19 @@ object Formatter {
     private val RU = Locale.forLanguageTag("ru")
     private val DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
-    private val amountSymbols = DecimalFormatSymbols(RU).apply {
-        groupingSeparator = ' ' // non-breaking space
-        decimalSeparator = ','
-    }
+    private val amountSymbols =
+        DecimalFormatSymbols(RU).apply {
+            groupingSeparator = ' ' // non-breaking space
+            decimalSeparator = ','
+        }
 
     fun date(value: LocalDate): String = DATE_FMT.format(value)
 
-    fun amount(value: BigDecimal, scale: Int = 2, roundingMode: RoundingMode = RoundingMode.HALF_UP): String {
+    fun amount(
+        value: BigDecimal,
+        scale: Int = 2,
+        roundingMode: RoundingMode = RoundingMode.HALF_UP,
+    ): String {
         val targetScale = scale.coerceAtLeast(0)
         val pattern = if (targetScale == 0) "#,##0" else "#,##0.${"0".repeat(targetScale)}"
         val fmt = DecimalFormat(pattern, amountSymbols)

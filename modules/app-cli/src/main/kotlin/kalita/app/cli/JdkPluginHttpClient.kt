@@ -17,19 +17,38 @@ import java.time.Duration
  * to `sync`'s OkHttp just for plugins). The response charset comes from its `Content-Type`.
  */
 class JdkPluginHttpClient : PluginHttpClient {
-    private val client: HttpClient by lazy { HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(20)).build() }
+    private val client: HttpClient by lazy {
+        HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(CONNECT_TIMEOUT_SECONDS)).build()
+    }
 
-    override suspend fun get(url: String, headers: Map<String, String>): String =
-        send(HttpRequest.newBuilder(URI.create(url)).GET(), headers)
+    override suspend fun get(
+        url: String,
+        headers: Map<String, String>,
+    ): String = send(HttpRequest.newBuilder(URI.create(url)).GET(), headers)
 
-    override suspend fun post(url: String, body: String, headers: Map<String, String>): String =
-        send(HttpRequest.newBuilder(URI.create(url)).POST(HttpRequest.BodyPublishers.ofString(body)), headers)
+    override suspend fun post(
+        url: String,
+        body: String,
+        headers: Map<String, String>,
+    ): String = send(HttpRequest.newBuilder(URI.create(url)).POST(HttpRequest.BodyPublishers.ofString(body)), headers)
 
-    private suspend fun send(builder: HttpRequest.Builder, headers: Map<String, String>): String {
-        builder.timeout(Duration.ofSeconds(60))
+    private suspend fun send(
+        builder: HttpRequest.Builder,
+        headers: Map<String, String>,
+    ): String {
+        builder.timeout(Duration.ofSeconds(REQUEST_TIMEOUT_SECONDS))
         headers.forEach { (k, v) -> builder.header(k, v) }
         val response = client.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofString()).await()
-        if (response.statusCode() !in 200..299) throw java.io.IOException("HTTP ${response.statusCode()} from ${response.uri()}")
+        if (response.statusCode() !in HTTP_OK_MIN..HTTP_OK_MAX) {
+            throw java.io.IOException("HTTP ${response.statusCode()} from ${response.uri()}")
+        }
         return response.body()
+    }
+
+    private companion object {
+        const val CONNECT_TIMEOUT_SECONDS = 20L
+        const val REQUEST_TIMEOUT_SECONDS = 60L
+        const val HTTP_OK_MIN = 200
+        const val HTTP_OK_MAX = 299
     }
 }

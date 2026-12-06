@@ -8,11 +8,16 @@ import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 
-internal class ReceiptFrameStore(dataDirectory: File) {
+internal class ReceiptFrameStore(
+    dataDirectory: File,
+) {
     private val root = File(dataDirectory, "android-receipt-frames")
     private val proposals = File(dataDirectory, "receipt-proposals")
 
-    fun <T> publishing(id: String, block: () -> T): T {
+    fun <T> publishing(
+        id: String,
+        block: () -> T,
+    ): T {
         val key = File(root, id).absoluteFile.normalize().path
         synchronized(lock) { active[key] = (active[key] ?: 0) + 1 }
         try {
@@ -25,31 +30,47 @@ internal class ReceiptFrameStore(dataDirectory: File) {
         }
     }
 
-    fun deleteOrphans() = synchronized(lock) {
-        val proposalNames = if (Files.notExists(proposals.toPath())) emptySet() else {
-            proposals.listFiles()?.map { it.name }?.toSet() ?: return@synchronized
+    fun deleteOrphans() =
+        synchronized(lock) {
+            val proposalNames =
+                if (Files.notExists(proposals.toPath())) {
+                    emptySet()
+                } else {
+                    proposals.listFiles()?.map { it.name }?.toSet() ?: return@synchronized
+                }
+            root.listFiles()?.forEach { directory ->
+                if (isOrphanFrameDirectory(directory, proposalNames)) {
+                    runCatching { directory.deleteRecursively() }
+                }
+            }
         }
-        root.listFiles()?.forEach { directory ->
-            if (validId(directory.name) && directory.isDirectory && !Files.isSymbolicLink(directory.toPath()) &&
-                directory.canonicalFile.parentFile == root.canonicalFile &&
-                directory.absoluteFile.normalize().path !in active && "${directory.name}.json" !in proposalNames
-            ) runCatching { directory.deleteRecursively() }
-        }
+
+    private fun isOrphanFrameDirectory(
+        directory: File,
+        proposalNames: Set<String>,
+    ): Boolean {
+        val validDir = validId(directory.name) && directory.isDirectory && !Files.isSymbolicLink(directory.toPath())
+        val insideRoot = directory.canonicalFile.parentFile == root.canonicalFile
+        val activeOrLinked =
+            directory.absoluteFile.normalize().path in active || "${directory.name}.json" in proposalNames
+        return validDir && insideRoot && !activeOrLinked
     }
 
-    fun save(id: String, images: List<ReceiptImage>) {
+    fun save(
+        id: String,
+        images: List<ReceiptImage>,
+    ) {
         require(validId(id))
-        require(images.size <= 10) { "Слишком много снимков чека" }
+        require(images.size <= MAX_FRAMES_PER_RECEIPT) { "Слишком много снимков чека" }
         if (images.isEmpty()) return
         check(root.mkdirs() || root.isDirectory) { "Не удалось создать хранилище снимков" }
         val directory = File(root, id)
         Files.createDirectory(directory.toPath())
-        try {
+        runCatching {
             images.forEachIndexed { index, image -> File(directory, "${index + 1}.jpg").writeBytes(image.bytes) }
-        } catch (e: Throwable) {
+        }.onFailure {
             directory.deleteRecursively()
-            throw e
-        }
+        }.getOrThrow()
     }
 
     fun delete(id: String) {
@@ -65,16 +86,20 @@ internal class ReceiptFrameStore(dataDirectory: File) {
     }
 
     fun frames(id: String): List<File> {
-        if (!validId(id)) return emptyList()
         val directory = File(root, id)
-        if (directory.canonicalFile.parentFile != root.canonicalFile) return emptyList()
-        return (1..10).map { File(directory, "$it.jpg") }
-            .filter { it.isFile && it.canonicalFile.parentFile == directory.canonicalFile }
+        return if (!validId(id) || directory.canonicalFile.parentFile != root.canonicalFile) {
+            emptyList()
+        } else {
+            (1..MAX_FRAMES_PER_RECEIPT)
+                .map { File(directory, "$it.jpg") }
+                .filter { it.isFile && it.canonicalFile.parentFile == directory.canonicalFile }
+        }
     }
 
     private fun validId(id: String): Boolean = runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false)
 
     private companion object {
+        const val MAX_FRAMES_PER_RECEIPT = 10
         val lock = Any()
         val active = mutableMapOf<String, Int>()
     }

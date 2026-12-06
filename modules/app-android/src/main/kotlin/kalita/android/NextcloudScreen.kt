@@ -19,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,14 +34,15 @@ import kalita.sync.LoginFlowV2
 import kalita.sync.NextcloudClient
 import kalita.sync.NextcloudCredentials
 import kalita.sync.NextcloudEntry
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Which action this screen's Nextcloud setup dialog is walking the user through (Android's equivalent of the desktop menu items). */
-enum class NextcloudSetupMode { MoveToNextcloud, OpenFromNextcloud }
+private const val POLL_INTERVAL_MS = 2_000L
+private const val STEP_SERVER = 0
+private const val STEP_POLL = 1
+private const val STEP_REMOTE_PATH = 2
 
 /**
  * FR-S1/FR-S2's Login Flow v2 walk, in three steps: server address → open the login page in the
@@ -50,121 +52,50 @@ enum class NextcloudSetupMode { MoveToNextcloud, OpenFromNextcloud }
  * the credentials and path; [onDismiss] can fire from any step (the user backing out).
  */
 @Composable
-fun NextcloudSetupDialog(onDismiss: () -> Unit, onReady: (NextcloudCredentials, String) -> Unit) {
-    var step by remember { mutableStateOf(0) } // 0 = server, 1 = waiting for the browser, 2 = remote path
+fun NextcloudSetupDialog(
+    onDismiss: () -> Unit,
+    onReady: (NextcloudCredentials, String) -> Unit,
+) {
+    val dispatchers = remember { AppDispatchers() }
+    var step by remember { mutableIntStateOf(STEP_SERVER) }
     var server by remember { mutableStateOf("") }
     var session by remember { mutableStateOf<LoginFlowSession?>(null) }
     var credentials by remember { mutableStateOf<NextcloudCredentials?>(null) }
-    var remotePath by remember { mutableStateOf("/Data.mdb") }
-    var currentFolder by remember { mutableStateOf("") }
-    var entries by remember { mutableStateOf<List<NextcloudEntry>>(emptyList()) }
-    var listError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
 
     when (step) {
-        0 -> AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("Nextcloud") },
-            text = {
-                OutlinedTextField(
-                    value = server,
-                    onValueChange = { server = it },
-                    label = { Text("Адрес сервера (например, https://cloud.example.com)") },
-                    singleLine = true,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        val started = withContext(Dispatchers.IO) { runCatching { LoginFlowV2().start(server.trim()) } }
-                        started.onSuccess {
-                            session = it
-                            context.startActivity(Intent(Intent.ACTION_VIEW, it.loginUrl.toUri()))
-                            step = 1
-                        }.onFailure { error = it.message }
-                    }
-                }) { Text("Далее") }
-            },
-            dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
-        )
-        1 -> {
-            LaunchedEffect(session) {
-                val activeSession = session ?: return@LaunchedEffect
-                val flow = LoginFlowV2()
-                while (isActive) {
-                    val result = withContext(Dispatchers.IO) { runCatching { flow.poll(activeSession) }.getOrNull() }
-                    if (result != null) {
-                        credentials = result
-                        step = 2
-                        break
-                    }
-                    delay(2000)
-                }
-            }
-            AlertDialog(
-                onDismissRequest = onDismiss,
-                title = { Text("Вход в Nextcloud") },
-                text = { Text("Завершите вход в открывшейся странице браузера…") },
-                confirmButton = {},
-                dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
+        STEP_SERVER ->
+            NextcloudServerStep(
+                server = server,
+                dispatchers = dispatchers,
+                callbacks =
+                    NextcloudServerStepCallbacks(
+                        onServerChange = { server = it },
+                        onStartSuccess = { started ->
+                            session = started
+                            step = STEP_POLL
+                        },
+                        onError = { error = it },
+                        onDismiss = onDismiss,
+                    ),
             )
-        }
-        2 -> {
-            // Browsing the server's own listing (PROPFIND Depth: 1) instead of a bare text field —
-            // the path field below stays editable throughout (unlike the list, it never fails),
-            // since FR-S1's "Переместить базу в Nextcloud" needs a path that does not exist on the
-            // server yet, which no listing would ever show as a pickable entry.
-            LaunchedEffect(credentials, currentFolder) {
-                val creds = credentials ?: return@LaunchedEffect
-                val client = NextcloudClient(creds.server, creds.loginName, creds.appPassword)
-                val result = withContext(Dispatchers.IO) { runCatching { client.list(currentFolder) } }
-                result.onSuccess { entries = it.sortedWith(compareBy({ !it.isFolder }, { it.path.lowercase() })); listError = null }
-                    .onFailure { entries = emptyList(); listError = it.message }
-            }
-            AlertDialog(
-                onDismissRequest = onDismiss,
-                title = { Text("Nextcloud") },
-                text = {
-                    Column {
-                        Row {
-                            Text("/$currentFolder", modifier = Modifier.padding(bottom = 4.dp))
-                        }
-                        if (currentFolder.isNotEmpty()) {
-                            TextButton(onClick = { currentFolder = currentFolder.substringBeforeLast('/', "") }) {
-                                Text("⬆ Вверх")
-                            }
-                        }
-                        listError?.let { Text("Не удалось получить список: $it") }
-                        LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
-                            items(entries) { entry ->
-                                val name = entry.path.substringAfterLast('/')
-                                Text(
-                                    (if (entry.isFolder) "📁 " else "📄 ") + name,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            if (entry.isFolder) currentFolder = entry.path else remotePath = "/${entry.path}"
-                                        }
-                                        .padding(vertical = 8.dp),
-                                )
-                            }
-                        }
-                        OutlinedTextField(
-                            value = remotePath,
-                            onValueChange = { remotePath = it },
-                            label = { Text("Путь к файлу базы на сервере") },
-                            singleLine = true,
-                        )
-                    }
+        STEP_POLL ->
+            NextcloudPollStep(
+                session = session,
+                dispatchers = dispatchers,
+                onCredentials = {
+                    credentials = it
+                    step = STEP_REMOTE_PATH
                 },
-                confirmButton = {
-                    TextButton(onClick = { credentials?.let { onReady(it, remotePath.trim()) } }) { Text(Strings.SAVE) }
-                },
-                dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
+                onDismiss = onDismiss,
             )
-        }
+        STEP_REMOTE_PATH ->
+            NextcloudRemotePathStep(
+                credentials = credentials,
+                dispatchers = dispatchers,
+                onReady = onReady,
+                onDismiss = onDismiss,
+            )
     }
 
     error?.let { message ->
@@ -173,6 +104,163 @@ fun NextcloudSetupDialog(onDismiss: () -> Unit, onReady: (NextcloudCredentials, 
             title = { Text("Ошибка") },
             text = { Text(message) },
             confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } },
+        )
+    }
+}
+
+private data class NextcloudServerStepCallbacks(
+    val onServerChange: (String) -> Unit,
+    val onStartSuccess: (LoginFlowSession) -> Unit,
+    val onError: (String?) -> Unit,
+    val onDismiss: () -> Unit,
+)
+
+private data class NextcloudPathDialogState(
+    val currentFolder: String,
+    val entries: List<NextcloudEntry>,
+    val listError: String?,
+    val remotePath: String,
+)
+
+@Composable
+private fun NextcloudServerStep(
+    server: String,
+    dispatchers: AppDispatchers,
+    callbacks: NextcloudServerStepCallbacks,
+) {
+    val onServerChange = callbacks.onServerChange
+    val onStartSuccess = callbacks.onStartSuccess
+    val onError = callbacks.onError
+    val onDismiss = callbacks.onDismiss
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nextcloud") },
+        text = {
+            OutlinedTextField(
+                value = server,
+                onValueChange = onServerChange,
+                label = { Text("Адрес сервера (например, https://cloud.example.com)") },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch {
+                    withContext(dispatchers.io) { runCatching { LoginFlowV2().start(server.trim()) } }
+                        .onSuccess { started ->
+                            context.startActivity(Intent(Intent.ACTION_VIEW, started.loginUrl.toUri()))
+                            onStartSuccess(started)
+                        }.onFailure { onError(it.message) }
+                }
+            }) { Text("Далее") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
+    )
+}
+
+@Composable
+private fun NextcloudPollStep(
+    session: LoginFlowSession?,
+    dispatchers: AppDispatchers,
+    onCredentials: (NextcloudCredentials) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    LaunchedEffect(session) {
+        val activeSession = session ?: return@LaunchedEffect
+        val flow = LoginFlowV2()
+        while (isActive) {
+            val result = withContext(dispatchers.io) { runCatching { flow.poll(activeSession) }.getOrNull() }
+            if (result != null) {
+                onCredentials(result)
+                break
+            }
+            delay(POLL_INTERVAL_MS)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Вход в Nextcloud") },
+        text = { Text("Завершите вход в открывшейся странице браузера…") },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
+    )
+}
+
+@Composable
+private fun NextcloudRemotePathStep(
+    credentials: NextcloudCredentials?,
+    dispatchers: AppDispatchers,
+    onReady: (NextcloudCredentials, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var remotePath by remember { mutableStateOf("/Data.mdb") }
+    var currentFolder by remember { mutableStateOf("") }
+    var entries by remember { mutableStateOf<List<NextcloudEntry>>(emptyList()) }
+    var listError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(credentials, currentFolder) {
+        val creds = credentials ?: return@LaunchedEffect
+        val client = NextcloudClient(creds.server, creds.loginName, creds.appPassword)
+        withContext(dispatchers.io) { runCatching { client.list(currentFolder) } }
+            .onSuccess { items ->
+                entries = items.sortedWith(compareBy({ !it.isFolder }, { it.path.lowercase() }))
+                listError = null
+            }.onFailure {
+                entries = emptyList()
+                listError = it.message
+            }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nextcloud") },
+        text = {
+            NextcloudPathDialogBody(
+                state = NextcloudPathDialogState(currentFolder, entries, listError, remotePath),
+                onSelectFolder = { currentFolder = it },
+                onRemotePathChange = { remotePath = it },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { credentials?.let { onReady(it, remotePath.trim()) } }) { Text(Strings.SAVE) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
+    )
+}
+
+@Composable
+private fun NextcloudPathDialogBody(
+    state: NextcloudPathDialogState,
+    onSelectFolder: (String) -> Unit,
+    onRemotePathChange: (String) -> Unit,
+) {
+    val (currentFolder, entries, listError, remotePath) = state
+    Column {
+        Row { Text("/$currentFolder", modifier = Modifier.padding(bottom = 4.dp)) }
+        if (currentFolder.isNotEmpty()) {
+            TextButton(onClick = { onSelectFolder(currentFolder.substringBeforeLast('/', "")) }) { Text("⬆ Вверх") }
+        }
+        listError?.let { Text("Не удалось получить список: $it") }
+        LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
+            items(entries) { entry ->
+                val name = entry.path.substringAfterLast('/')
+                Text(
+                    (if (entry.isFolder) "📁 " else "📄 ") + name,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (entry.isFolder) onSelectFolder(entry.path) else onRemotePathChange("/${entry.path}")
+                            }.padding(vertical = 8.dp),
+                )
+            }
+        }
+        OutlinedTextField(
+            value = remotePath,
+            onValueChange = onRemotePathChange,
+            label = { Text("Путь к файлу базы на сервере") },
+            singleLine = true,
         )
     }
 }

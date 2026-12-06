@@ -8,13 +8,19 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
 class SettingsSchemaTest {
-    private val schema = SettingsSchema(
-        listOf(
-            SettingsField.Text(id = "login", label = "Login", required = true),
-            SettingsField.Secret(id = "token", label = "API token", required = true),
-            SettingsField.Choice(id = "mode", label = "Mode", options = listOf("read-only", "draft", "write"), default = "draft"),
-        ),
-    )
+    private val schema =
+        SettingsSchema(
+            listOf(
+                SettingsField.Text(id = "login", label = "Login", required = true),
+                SettingsField.Secret(id = "token", label = "API token", required = true),
+                SettingsField.Choice(
+                    id = "mode",
+                    label = "Mode",
+                    options = listOf("read-only", "draft", "write"),
+                    default = "draft",
+                ),
+            ),
+        )
 
     @Test
     fun `rejects duplicate field ids`() {
@@ -47,14 +53,15 @@ class SettingsSchemaTest {
 }
 
 class SettingsSchemaDefaultsTest {
-    private val schema = SettingsSchema(
-        listOf(
-            SettingsField.Toggle(id = "onClose", label = "On close", default = true),
-            SettingsField.Path(id = "dir", label = "Folder", placeholder = "next to the database"),
-            SettingsField.Number(id = "keep", label = "Keep", default = 5.0),
-            SettingsField.Secret(id = "token", label = "Token"),
-        ),
-    )
+    private val schema =
+        SettingsSchema(
+            listOf(
+                SettingsField.Toggle(id = "onClose", label = "On close", default = true),
+                SettingsField.Path(id = "dir", label = "Folder", placeholder = "next to the database"),
+                SettingsField.Number(id = "keep", label = "Keep", default = 5.0),
+                SettingsField.Secret(id = "token", label = "Token"),
+            ),
+        )
 
     @Test
     fun `withDefaults fills declared defaults and lets saved values win`() {

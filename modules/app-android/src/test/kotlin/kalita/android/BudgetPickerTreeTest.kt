@@ -8,15 +8,16 @@ import kalita.core.BudgetItem
 import org.junit.jupiter.api.Test
 
 class BudgetPickerTreeTest {
-    private val items = listOf(
-        BudgetItem(1, null, "Расходы", 1),
-        BudgetItem(2, 1, "Продукты", 1),
-        BudgetItem(3, 2, "Молочное", 1),
-        BudgetItem(4, 2, "Овощи", 2),
-        BudgetItem(5, 1, "Транспорт", 2),
-        BudgetItem(6, 1, "Старое", 3, deleted = true),
-        BudgetItem(7, null, "Доходы", 2),
-    )
+    private val items =
+        listOf(
+            BudgetItem(1, null, "Расходы", 1),
+            BudgetItem(2, 1, "Продукты", 1),
+            BudgetItem(3, 2, "Молочное", 1),
+            BudgetItem(4, 2, "Овощи", 2),
+            BudgetItem(5, 1, "Транспорт", 2),
+            BudgetItem(6, 1, "Старое", 3, deleted = true),
+            BudgetItem(7, null, "Доходы", 2),
+        )
 
     private fun names(rows: List<BudgetPickerRow>) = rows.map { "${"-".repeat(it.depth)}${it.item.name}" }
 
@@ -55,7 +56,12 @@ class BudgetPickerTreeTest {
         val selected = setOf(3L, 5L)
         val open = BudgetPickerTree.initiallyExpanded(items, selected)
         open shouldBe setOf(1L, 2L)
-        BudgetPickerTree.rows(items, open).filter { it.item.id in selected }.map { it.item.id }.toSet() shouldBe selected
+        BudgetPickerTree
+            .rows(items, open)
+            .filter { it.item.id in selected }
+            .map { it.item.id }
+            .toSet() shouldBe
+            selected
         BudgetPickerTree.toggle(selected, 2L) shouldBe setOf(2L, 3L, 5L)
         BudgetPickerTree.toggle(selected, 3L) shouldBe setOf(5L)
         BudgetPickerTree.initiallyExpanded(items, emptySet()) shouldBe emptySet()

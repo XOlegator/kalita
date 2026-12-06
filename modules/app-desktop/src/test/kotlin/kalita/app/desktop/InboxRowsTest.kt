@@ -14,23 +14,49 @@ import java.util.Locale
 class InboxRowsTest {
     @Test
     fun `agent preview preserves identifiers and displays optional fields`() {
-        val result = Json.parseToJsonElement(
-            """{"entries":[{"id":"draft-1","createdAt":"2026-01-01T00:00:00Z","device":"agent:test","clientRequestId":"req-1","preview":{"date":"2026-01-02","amount":"10.00","currency":"RUB","operationType":"Expense","budgetItem":"Food","counterparty":null,"accountFrom":"Card","accountTo":null,"comment":"Lunch"}}]}""",
-        ).jsonObject
-        agentInboxRows(result, Locale.US, ZoneId.of("America/New_York")) shouldBe listOf(
+        val result =
+            Json
+                .parseToJsonElement(
+                    """{"entries":[{"id":"draft-1","createdAt":"2026-01-01T00:00:00Z","device":"agent:test",""" +
+                        """"clientRequestId":"req-1","preview":{"date":"2026-01-02","amount":"10.00",""" +
+                        """"currency":"RUB","operationType":"Expense","budgetItem":"Food",""" +
+                        """"counterparty":null,"accountFrom":"Card","accountTo":null,"comment":"Lunch"}}]}""",
+                ).jsonObject
+        agentInboxRows(result, Locale.US, ZoneId.of("America/New_York")) shouldBe
             listOf(
-                "Dec 31, 2025, 7:00:00\u202fPM", "Jan 2, 2026", "10.00", "RUB", "Expense", "Food", "", "Card", "", "Lunch",
-                "", "agent:test", "req-1", "draft-1",
-            ),
-        )
+                listOf(
+                    "Dec 31, 2025, 7:00:00\u202fPM",
+                    "Jan 2, 2026",
+                    "10.00",
+                    "RUB",
+                    "Expense",
+                    "Food",
+                    "",
+                    "Card",
+                    "",
+                    "Lunch",
+                    "",
+                    "agent:test",
+                    "req-1",
+                    "draft-1",
+                ),
+            )
     }
 
     @Test
     fun `a draft that looks like a journal purchase names the rows in its own column`() {
-        val result = Json.parseToJsonElement(
-            """{"entries":[{"id":"draft-1","createdAt":"2026-01-01T00:00:00Z","device":"agent:test","clientRequestId":"req-1","preview":{"date":"2026-01-02","amount":"10.00"},"possibleDuplicates":[{"id":12,"date":"2026-01-02","amount":"10.00","comment":"Lunch"}]},
-                {"id":"draft-2","createdAt":"2026-01-01T00:00:00Z","device":"agent:test","clientRequestId":"req-2","preview":{"date":"2026-01-02","amount":"10.00"},"possibleDuplicates":[{"id":13,"date":"2026-01-02","amount":"4.00","comment":null},{"id":14,"date":"2026-01-02","amount":"6.00","comment":null}]}]}""",
-        ).jsonObject
+        val result =
+            Json
+                .parseToJsonElement(
+                    """{"entries":[{"id":"draft-1","createdAt":"2026-01-01T00:00:00Z","device":"agent:test",""" +
+                        """"clientRequestId":"req-1","preview":{"date":"2026-01-02","amount":"10.00"},""" +
+                        """"possibleDuplicates":[{"id":12,"date":"2026-01-02",""" +
+                        """"amount":"10.00","comment":"Lunch"}]},""" +
+                        """{"id":"draft-2","createdAt":"2026-01-01T00:00:00Z","device":"agent:test",""" +
+                        """"clientRequestId":"req-2","preview":{"date":"2026-01-02","amount":"10.00"},""" +
+                        """"possibleDuplicates":[{"id":13,"date":"2026-01-02","amount":"4.00",""" +
+                        """"comment":null},{"id":14,"date":"2026-01-02","amount":"6.00","comment":null}]}]}""",
+                ).jsonObject
         val rows = agentInboxRows(result, Locale.US, ZoneId.of("UTC"))
         agentHeaders.indexOf(Strings.INBOX_POSSIBLE_DUPLICATES) shouldBe 10
         rows.map { it[10] } shouldBe listOf("#12 02.01.2026 · 10,00", "#13 + #14 02.01.2026 · 10,00")
@@ -41,22 +67,34 @@ class InboxRowsTest {
 
     @Test
     fun `a draft whose whole receipt is already in the journal says so in its column`() {
-        val result = Json.parseToJsonElement(
-            """{"entries":[{"id":"draft-1","device":"agent:test","clientRequestId":"req-1","preview":{"date":"2026-01-02","amount":"10.00"},"possibleDuplicates":[{"id":13,"date":"2026-01-02","amount":"4.00"},{"id":14,"date":"2026-01-02","amount":"16.00"}],"wholeReceipt":true},
-                {"id":"draft-2","device":"agent:test","clientRequestId":"req-1","preview":{"date":"2026-01-02","amount":"10.00"},"possibleDuplicates":[{"id":13,"date":"2026-01-02","amount":"4.00"},{"id":14,"date":"2026-01-02","amount":"16.00"}],"wholeReceipt":false}]}""",
-        ).jsonObject
+        val result =
+            Json
+                .parseToJsonElement(
+                    """{"entries":[{"id":"draft-1","device":"agent:test","clientRequestId":"req-1",""" +
+                        """"preview":{"date":"2026-01-02","amount":"10.00"},"possibleDuplicates":[""" +
+                        """{"id":13,"date":"2026-01-02","amount":"4.00"},""" +
+                        """{"id":14,"date":"2026-01-02","amount":"16.00"}],"wholeReceipt":true},""" +
+                        """{"id":"draft-2","device":"agent:test","clientRequestId":"req-1",""" +
+                        """"preview":{"date":"2026-01-02","amount":"10.00"},"possibleDuplicates":[""" +
+                        """{"id":13,"date":"2026-01-02","amount":"4.00"},""" +
+                        """{"id":14,"date":"2026-01-02","amount":"16.00"}],"wholeReceipt":false}]}""",
+                ).jsonObject
         val rows = agentInboxRows(result, Locale.US, ZoneId.of("UTC"))
-        rows.map { it[10] } shouldBe listOf(
-            "${Strings.INBOX_WHOLE_RECEIPT}: #13 + #14 02.01.2026 · 20,00",
-            "#13 + #14 02.01.2026 · 20,00",
-        )
+        rows.map { it[10] } shouldBe
+            listOf(
+                "${Strings.INBOX_WHOLE_RECEIPT}: #13 + #14 02.01.2026 · 20,00",
+                "#13 + #14 02.01.2026 · 20,00",
+            )
     }
 
     @Test
     fun `invalid and missing dates remain visible without breaking the inbox`() {
-        val result = Json.parseToJsonElement(
-            """{"entries":[{"id":"id","createdAt":"invalid","device":"agent","clientRequestId":"req","preview":{"date":"bad-date"}},{"id":"id2","preview":{}}]}""",
-        ).jsonObject
+        val result =
+            Json
+                .parseToJsonElement(
+                    """{"entries":[{"id":"id","createdAt":"invalid","device":"agent","clientRequestId":"req",""" +
+                        """"preview":{"date":"bad-date"}},{"id":"id2","preview":{}}]}""",
+                ).jsonObject
         val rows = agentInboxRows(result, Locale.US, ZoneId.of("UTC"))
         rows[0].take(2) shouldBe listOf("invalid", "bad-date")
         rows[1].take(2) shouldBe listOf("", "")

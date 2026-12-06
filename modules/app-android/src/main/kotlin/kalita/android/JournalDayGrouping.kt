@@ -6,11 +6,7 @@ package kalita.android
 import kalita.core.Aggregate
 import kalita.core.JournalRow
 import kalita.core.aggregate
-import java.math.BigDecimal
 import java.time.LocalDate
-
-/** One day's slice of the Android journal (FR-A2: "список операций по дням с итогами дня"). */
-data class JournalDayGroup(val date: LocalDate?, val rows: List<JournalRow>, val total: BigDecimal?)
 
 /**
  * Groups journal rows into one entry per day, in the order they already come in — so [rows] must

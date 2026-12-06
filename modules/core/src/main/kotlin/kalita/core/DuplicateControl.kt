@@ -51,7 +51,10 @@ enum class DuplicateSource {
 }
 
 /** One checked draft and what to call it in the window («Операция 1», a bank line's description…). */
-data class DuplicateCandidate(val label: String, val draft: OperationDraft)
+data class DuplicateCandidate(
+    val label: String,
+    val draft: OperationDraft,
+)
 
 /**
  * New draft(s) against journal rows that look like the same purchase. A match is not proof: the
@@ -68,13 +71,19 @@ data class DuplicateFinding(
     val alternatives: List<DuplicateMatch> = emptyList(),
 )
 
-data class DuplicateReport(val findings: List<DuplicateFinding>, val truncated: Boolean) {
+data class DuplicateReport(
+    val findings: List<DuplicateFinding>,
+    val truncated: Boolean,
+) {
     /** Nothing to ask about. [truncated] alone is a note for the window, not a reason to interrupt. */
     val clean: Boolean get() = findings.isEmpty()
 }
 
 /** A field of a kept journal row that the new drafts know better. [column] is the `DvizhenieDeneg` column. */
-enum class EnrichField(val label: String, val column: String) {
+enum class EnrichField(
+    val label: String,
+    val column: String,
+) {
     ACCOUNT_FROM("Счёт-Откуда", "AccountFrom"),
     ACCOUNT_TO("Счёт-Куда", "AccountTo"),
     COUNTERPARTY("Кто/Кому", "People_ID"),
@@ -83,7 +92,12 @@ enum class EnrichField(val label: String, val column: String) {
 }
 
 /** One field a kept row would take from the new drafts; [suggested] is the likely answer. */
-data class EnrichChange(val rowId: Long, val field: EnrichField, val value: Any?, val suggested: Boolean)
+data class EnrichChange(
+    val rowId: Long,
+    val field: EnrichField,
+    val value: Any?,
+    val suggested: Boolean,
+)
 
 /** What the person can decide about one [DuplicateFinding]. */
 enum class DuplicateAction {
@@ -131,40 +145,54 @@ object DuplicateControl {
     fun check(
         dataset: Dataset,
         candidates: List<DuplicateCandidate>,
-        source: DuplicateSource,
         editingId: Long? = null,
         options: DuplicateCheckOptions = DuplicateCheckOptions.DEFAULT,
         sumTotal: Boolean = false,
     ): DuplicateReport {
-        val kindOf: (Long?) -> OperationKind? = { dataset.operationType(it)?.kind }
+        val searchOptions =
+            DuplicateSearchOptions(
+                editingId = editingId,
+                daysWindow = options.daysWindow,
+                amountTolerance = options.amountTolerance,
+                kindOf = { dataset.operationType(it)?.kind },
+            )
         val complete = candidates.indices.filter { complete(candidates[it].draft) }
         val findings = ArrayList<DuplicateFinding>()
         val covered = HashSet<Long>()
         var truncated = false
-        fun search(draft: OperationDraft): DuplicateSearchResult {
-            val result = DuplicateSearch.find(draft, dataset.operations, editingId, options.daysWindow, options.amountTolerance, kindOf)
-            truncated = truncated || result.truncated
-            return result
-        }
+
+        fun search(draft: OperationDraft): DuplicateSearchResult =
+            DuplicateSearch.find(draft, dataset.operations, searchOptions).also {
+                truncated = truncated || it.truncated
+            }
+
         for (i in complete) {
             val result = search(candidates[i].draft)
             result.matches.firstOrNull()?.let { best ->
-                findings += DuplicateFinding(listOf(i), best.operations, best.amountDifference, result.matches.drop(1).take(MAX_ALTERNATIVES))
+                findings +=
+                    DuplicateFinding(
+                        listOf(i),
+                        best.operations,
+                        best.amountDifference,
+                        result.matches.drop(1).take(MAX_ALTERNATIVES),
+                    )
                 covered += best.operations.map { it.operation.id }
             }
         }
         // The total of several drafts — a receipt's lines — against one journal row: the way a
-        // purchase entered earlier as a single bank line meets the itemized new entries. Only a
-        // group of rows not asked about yet is news.
+        // purchase entered earlier as a single bank line meets the itemized new entries.
         if (sumTotal && complete.size > 1) {
-            val total = candidates[complete.first()].draft.copy(
-                amount = complete.fold(BigDecimal.ZERO) { sum, i -> sum + candidates[i].draft.amount!! },
-                budgetItemId = null,
-                comment = null,
-            )
-            search(total).matches.firstOrNull { match -> match.operations.any { it.operation.id !in covered } }?.let { best ->
-                findings += DuplicateFinding(complete, best.operations, best.amountDifference)
-            }
+            val sumAmount = complete.mapNotNull { candidates[it].draft.amount }.fold(BigDecimal.ZERO, BigDecimal::add)
+            val total =
+                candidates[complete.first()].draft.copy(
+                    amount = sumAmount,
+                    budgetItemId = null,
+                    comment = null,
+                )
+            search(total)
+                .matches
+                .firstOrNull { match -> match.operations.any { it.operation.id !in covered } }
+                ?.let { best -> findings += DuplicateFinding(complete, best.operations, best.amountDifference) }
         }
         return DuplicateReport(findings, truncated)
     }
@@ -185,73 +213,163 @@ object DuplicateControl {
         options: DuplicateCheckOptions = DuplicateCheckOptions.DEFAULT,
     ): DuplicateScan {
         require(!from.isAfter(to)) { "The period ends before it starts" }
-        val kindOf: (Long?) -> OperationKind? = { dataset.operationType(it)?.kind }
-        val byDate = dataset.operations.filter { !it.deleted && it.date != null }.groupBy { it.date!! }
-        val days = byDate.keys.sorted()
-        val window = options.daysWindow.toLong()
-        val nearbyByDay = days.associateWith { day ->
-            days.filter { !it.isBefore(day.minusDays(window)) && !it.isAfter(day.plusDays(window)) }.flatMap(byDate::getValue)
-        }
+        val byDate =
+            dataset.operations
+                .mapNotNull { op -> op.date?.takeIf { !op.deleted }?.let { it to op } }
+                .groupBy({ it.first }, { it.second })
         val links = ArrayList<DuplicateLink>()
         val union = Union()
-        var truncated = false
-        for (day in days) {
-            if (day < from || day > to) continue
-            for (row in byDate.getValue(day)) {
-                val draft = draftOf(row)
-                if (!complete(draft)) continue
-                val result = DuplicateSearch.find(draft, nearbyByDay.getValue(day), editingId = row.id, daysWindow = options.daysWindow, amountTolerance = options.amountTolerance, kindOf = kindOf, limits = DuplicateLimits.SCAN)
-                truncated = truncated || result.truncated
-                for (match in result.matches) {
-                    val ids = match.operations.map { it.operation.id }
-                    // Two equal rows are reported once, from the lower id; a sum group only from its total.
-                    if (ids.size == 1 && ids[0] < row.id) continue
-                    links += DuplicateLink(row.id, ids.sorted(), match.amountDifference)
-                    ids.forEach { union.join(row.id, it) }
-                }
-            }
-        }
+        val scanState = ScanState(dataset, options, links, union)
+        val truncated = scanState.collect(byDate, from..to)
         val byId = dataset.operations.associateBy { it.id }
-        val groups = links.groupBy { union.root(it.left) }.map { (_, owned) ->
-            val ids = owned.flatMapTo(HashSet()) { listOf(it.left) + it.right }
-            val rows = ids.mapNotNull(byId::get).sortedWith(compareBy({ it.date ?: LocalDate.MAX }, { it.id }))
-            val keeps = HashSet<Long>()
-            val losers = HashSet<Long>()
-            for (link in owned) {
-                if (link.right.size > 1) {
-                    // A single bank-style line against a day's rows: the lines are the detail worth keeping.
-                    losers += link.left
-                    keeps += link.right
-                } else {
-                    val w = winner(link, byId)
-                    keeps += w
-                    losers += setOf(link.left, link.right.single()) - w
-                }
-            }
-            DuplicateGroup(rows, owned, losers.filter { it !in keeps }.toSet())
-        }.sortedBy { it.rows.firstOrNull()?.date ?: LocalDate.MAX }
+        val groups = buildGroups(links, union, byId)
         return DuplicateScan(groups, truncated)
     }
 
-    private fun draftOf(op: Operation) = OperationDraft(
-        date = op.date, amount = op.amount, currencyId = op.currencyId, budgetItemId = op.budgetItemId, typeId = op.typeId,
-        comment = op.comment, counterpartyId = op.counterpartyId, accountFrom = op.accountFrom, accountTo = op.accountTo,
-    )
+    private class ScanState(
+        dataset: Dataset,
+        private val options: DuplicateCheckOptions,
+        private val links: MutableList<DuplicateLink>,
+        private val union: Union,
+    ) {
+        private val kindOf: (Long?) -> OperationKind? = { dataset.operationType(it)?.kind }
+
+        fun collect(
+            byDate: Map<LocalDate, List<Operation>>,
+            period: ClosedRange<LocalDate>,
+        ): Boolean {
+            val nearbyByDay = buildNearbyMap(byDate, options.daysWindow.toLong())
+            var truncated = false
+            for ((day, rows) in byDate) {
+                if (day !in period) continue
+                for (row in rows) {
+                    val draft = draftOf(row)
+                    if (!complete(draft)) continue
+                    val result =
+                        DuplicateSearch.find(
+                            draft,
+                            nearbyByDay.getValue(day),
+                            DuplicateSearchOptions(
+                                editingId = row.id,
+                                daysWindow = options.daysWindow,
+                                amountTolerance = options.amountTolerance,
+                                kindOf = kindOf,
+                                limits = DuplicateLimits.SCAN,
+                            ),
+                        )
+                    truncated = truncated || result.truncated
+                    recordScanMatches(row.id, result.matches, links, union)
+                }
+            }
+            return truncated
+        }
+    }
+
+    private fun buildNearbyMap(
+        byDate: Map<LocalDate, List<Operation>>,
+        window: Long,
+    ): Map<LocalDate, List<Operation>> {
+        val days = byDate.keys.sorted()
+        return days.associateWith { day ->
+            days
+                .filter { !it.isBefore(day.minusDays(window)) && !it.isAfter(day.plusDays(window)) }
+                .flatMap(byDate::getValue)
+        }
+    }
+
+    private fun recordScanMatches(
+        rowId: Long,
+        matches: List<DuplicateMatch>,
+        links: MutableList<DuplicateLink>,
+        union: Union,
+    ) {
+        for (match in matches) {
+            val ids = match.operations.map { it.operation.id }
+            // Two equal rows are reported once, from the lower id; a sum group only from its total.
+            if (ids.size == 1 && ids[0] < rowId) continue
+            links += DuplicateLink(rowId, ids.sorted(), match.amountDifference)
+            ids.forEach { union.join(rowId, it) }
+        }
+    }
+
+    private fun buildGroups(
+        links: List<DuplicateLink>,
+        union: Union,
+        byId: Map<Long, Operation>,
+    ): List<DuplicateGroup> =
+        links
+            .groupBy { union.root(it.left) }
+            .map { (_, owned) -> toGroup(owned, byId) }
+            .sortedBy { it.rows.firstOrNull()?.date ?: LocalDate.MAX }
+
+    private fun toGroup(
+        owned: List<DuplicateLink>,
+        byId: Map<Long, Operation>,
+    ): DuplicateGroup {
+        val ids = owned.flatMapTo(HashSet()) { listOf(it.left) + it.right }
+        val rows = ids.mapNotNull(byId::get).sortedWith(compareBy({ it.date ?: LocalDate.MAX }, { it.id }))
+        val keeps = HashSet<Long>()
+        val losers = HashSet<Long>()
+        for (link in owned) {
+            if (link.right.size > 1) {
+                // A single bank-style line against a day's rows: the lines are the detail worth keeping.
+                losers += link.left
+                keeps += link.right
+            } else {
+                val w = winner(link, byId)
+                keeps += w
+                losers += setOf(link.left, link.right.single()) - w
+            }
+        }
+        return DuplicateGroup(rows, owned, losers.filter { it !in keeps }.toSet())
+    }
+
+    private fun draftOf(op: Operation) =
+        OperationDraft(
+            date = op.date,
+            amount = op.amount,
+            currencyId = op.currencyId,
+            budgetItemId = op.budgetItemId,
+            typeId = op.typeId,
+            comment = op.comment,
+            counterpartyId = op.counterpartyId,
+            accountFrom = op.accountFrom,
+            accountTo = op.accountTo,
+        )
 
     /** Filled fields of a row: item, «Кто/Кому», comment, either account. */
-    internal fun detail(op: Operation): Int = listOf(op.budgetItemId != null, op.counterpartyId != null, !op.comment.isNullOrBlank(), op.accountFrom != null || op.accountTo != null).count { it }
+    internal fun detail(op: Operation): Int =
+        listOf(
+            op.budgetItemId != null,
+            op.counterpartyId != null,
+            !op.comment.isNullOrBlank(),
+            op.accountFrom != null || op.accountTo != null,
+        ).count { it }
 
     /** The row of a one-to-one link that stays: the more detailed one, either when they are alike. */
-    private fun winner(link: DuplicateLink, byId: Map<Long, Operation>): Long {
-        val right = byId[link.right.single()] ?: return link.left
-        val left = byId[link.left] ?: return link.right.single()
-        return if (detail(left) < detail(right)) link.right.single() else link.left
+    private fun winner(
+        link: DuplicateLink,
+        byId: Map<Long, Operation>,
+    ): Long {
+        val right = byId[link.right.single()]
+        val left = byId[link.left]
+        return when {
+            right == null -> link.left
+            left == null -> link.right.single()
+            detail(left) < detail(right) -> link.right.single()
+            else -> link.left
+        }
     }
 
     private class Union {
         private val parent = HashMap<Long, Long>()
+
         fun root(id: Long): Long = parent.getOrPut(id) { id }.let { if (it == id) id else root(it) }
-        fun join(a: Long, b: Long) {
+
+        fun join(
+            a: Long,
+            b: Long,
+        ) {
             // No reset of a's and b's pointers here: that undid the joins made before, and the rows
             // of one purchase came out as a handful of separate groups.
             val ra = root(a)
@@ -262,7 +380,11 @@ object DuplicateControl {
 }
 
 /** One row ([left]) against one or several ([right]) that may be the same purchase. */
-data class DuplicateLink(val left: Long, val right: List<Long>, val difference: BigDecimal)
+data class DuplicateLink(
+    val left: Long,
+    val right: List<Long>,
+    val difference: BigDecimal,
+)
 
 /** Journal rows that may be one purchase entered more than once. */
 data class DuplicateGroup(
@@ -272,7 +394,10 @@ data class DuplicateGroup(
     val suggested: Set<Long>,
 )
 
-data class DuplicateScan(val groups: List<DuplicateGroup>, val truncated: Boolean) {
+data class DuplicateScan(
+    val groups: List<DuplicateGroup>,
+    val truncated: Boolean,
+) {
     val clean: Boolean get() = groups.isEmpty()
 }
 
@@ -283,33 +408,69 @@ data class DuplicateScan(val groups: List<DuplicateGroup>, val truncated: Boolea
  * bank statement — and merely offered elsewhere.
  */
 object DuplicateEnrichment {
-    fun changes(finding: DuplicateFinding, candidates: List<DuplicateCandidate>, source: DuplicateSource): List<EnrichChange> {
+    fun changes(
+        finding: DuplicateFinding,
+        candidates: List<DuplicateCandidate>,
+        source: DuplicateSource,
+    ): List<EnrichChange> {
         val rows = finding.rows.map { it.operation }.sortedWith(compareBy({ it.amount }, { it.id }))
         val drafts = finding.candidates.map { candidates[it].draft }.sortedBy { it.amount }
         // Several new lines cannot enrich one old row without losing their breakdown.
         if (rows.size == 1 && drafts.size > 1) return emptyList()
         val oneByOne = rows.size == drafts.size
         val pairs = if (oneByOne) rows.zip(drafts) else rows.map { it to drafts.first() }
-        return pairs.flatMap { (row, draft) ->
-            buildList {
-                fun account(field: EnrichField, wanted: Long?, current: Long?) {
-                    if (wanted != null && current != wanted) add(EnrichChange(row.id, field, wanted, suggested = source == DuplicateSource.IMPORT || current == null))
-                }
-                account(EnrichField.ACCOUNT_FROM, draft.accountFrom, row.accountFrom)
-                account(EnrichField.ACCOUNT_TO, draft.accountTo, row.accountTo)
-                if (draft.counterpartyId != null && row.counterpartyId != draft.counterpartyId) {
-                    add(EnrichChange(row.id, EnrichField.COUNTERPARTY, draft.counterpartyId, suggested = row.counterpartyId == null))
-                }
-                // An item belongs to its operation type's subtree, and a comment to one line.
-                if (oneByOne) {
-                    if (draft.budgetItemId != null && row.budgetItemId != draft.budgetItemId && row.typeId == draft.typeId) {
-                        add(EnrichChange(row.id, EnrichField.BUDGET_ITEM, draft.budgetItemId, suggested = row.budgetItemId == null))
-                    }
-                    if (!draft.comment.isNullOrBlank() && row.comment.isNullOrBlank()) {
-                        add(EnrichChange(row.id, EnrichField.COMMENT, draft.comment, suggested = true))
-                    }
+        return pairs.flatMap { (row, draft) -> enrichPair(row, draft, oneByOne, source) }
+    }
+
+    private fun enrichPair(
+        row: Operation,
+        draft: OperationDraft,
+        oneByOne: Boolean,
+        source: DuplicateSource,
+    ): List<EnrichChange> =
+        buildList {
+            fun addAccountChange(
+                field: EnrichField,
+                wanted: Long?,
+                current: Long?,
+            ) {
+                if (wanted != null && current != wanted) {
+                    val suggested = source == DuplicateSource.IMPORT || current == null
+                    add(EnrichChange(row.id, field, wanted, suggested = suggested))
                 }
             }
+            addAccountChange(EnrichField.ACCOUNT_FROM, draft.accountFrom, row.accountFrom)
+            addAccountChange(EnrichField.ACCOUNT_TO, draft.accountTo, row.accountTo)
+            if (draft.counterpartyId != null && row.counterpartyId != draft.counterpartyId) {
+                add(
+                    EnrichChange(
+                        row.id,
+                        EnrichField.COUNTERPARTY,
+                        draft.counterpartyId,
+                        suggested = row.counterpartyId == null,
+                    ),
+                )
+            }
+            // An item belongs to its operation type's subtree, and a comment to one line.
+            if (oneByOne) addOneToOneChanges(row, draft, this)
+        }
+
+    private fun addOneToOneChanges(
+        row: Operation,
+        draft: OperationDraft,
+        out: MutableList<EnrichChange>,
+    ) {
+        if (draft.budgetItemId != null && row.budgetItemId != draft.budgetItemId && row.typeId == draft.typeId) {
+            out +=
+                EnrichChange(
+                    row.id,
+                    EnrichField.BUDGET_ITEM,
+                    draft.budgetItemId,
+                    suggested = row.budgetItemId == null,
+                )
+        }
+        if (!draft.comment.isNullOrBlank() && row.comment.isNullOrBlank()) {
+            out += EnrichChange(row.id, EnrichField.COMMENT, draft.comment, suggested = true)
         }
     }
 }
@@ -328,13 +489,20 @@ class DuplicateSession(
 ) {
     sealed interface Outcome {
         /** The draft is written; [replaces] are old rows marked deleted in the same change. */
-        data class Write(val replaces: Set<Long>) : Outcome
+        data class Write(
+            val replaces: Set<Long>,
+        ) : Outcome
 
         /** The old rows stay and [changes] fill them in; the draft is not written. */
-        data class Merge(val rows: Set<Long>, val changes: List<EnrichChange>) : Outcome
+        data class Merge(
+            val rows: Set<Long>,
+            val changes: List<EnrichChange>,
+        ) : Outcome
     }
 
-    private class Slot(var outcome: Outcome? = null)
+    private class Slot(
+        var outcome: Outcome? = null,
+    )
 
     private val slots = candidates.map { Slot() }.toTypedArray()
     private val replaced = HashSet<Long>()
@@ -365,11 +533,17 @@ class DuplicateSession(
         val rows = finding.rows.map { it.operation.id }
         val unclaimed = finding.candidates.count { slots[it].outcome == null }
         val whole = rows.size > 1 || rows.size == finding.candidates.size
+        val canKeepOld = unclaimed > 0 && whole && source != DuplicateSource.EDIT && rows.none { it in replaced }
         return buildList {
             if (rows.none { it in kept }) add(DuplicateAction.REPLACE)
-            if (unclaimed > 0 && rows.none { it in replaced } && source != DuplicateSource.EDIT && whole) add(DuplicateAction.KEEP_OLD)
-            if (unclaimed > 0 || finding.candidates.any { slots[it].outcome is Outcome.Merge }) add(DuplicateAction.KEEP_BOTH)
-            if (source == DuplicateSource.RECEIPT || source == DuplicateSource.IMPORT || source == DuplicateSource.INBOX) {
+            if (canKeepOld) add(DuplicateAction.KEEP_OLD)
+            if (unclaimed > 0 || finding.candidates.any { slots[it].outcome is Outcome.Merge }) {
+                add(DuplicateAction.KEEP_BOTH)
+            }
+            if (source == DuplicateSource.RECEIPT ||
+                source == DuplicateSource.IMPORT ||
+                source == DuplicateSource.INBOX
+            ) {
                 add(DuplicateAction.LATER)
                 add(DuplicateAction.DISCARD)
             }
@@ -377,9 +551,17 @@ class DuplicateSession(
     }
 
     /** Fields [DuplicateAction.KEEP_OLD] could fill in; [suggested] ones are the default selection. */
-    fun changes(finding: DuplicateFinding): List<EnrichChange> = DuplicateEnrichment.changes(finding, candidates, source)
+    fun changes(finding: DuplicateFinding): List<EnrichChange> =
+        DuplicateEnrichment.changes(finding, candidates, source)
 
-    fun decide(finding: DuplicateFinding, action: DuplicateAction, changes: List<EnrichChange> = changes(finding).filter { it.suggested }) {
+    fun decide(
+        finding: DuplicateFinding,
+        action: DuplicateAction,
+        changes: List<EnrichChange> =
+            changes(finding).filter {
+                it.suggested
+            },
+    ) {
         val rows = finding.rows.map { it.operation.id }.toSet()
         when (action) {
             DuplicateAction.REPLACE -> {
@@ -388,9 +570,22 @@ class DuplicateSession(
             }
             DuplicateAction.KEEP_OLD -> {
                 kept += rows
-                finding.candidates.forEach { if (slots[it].outcome == null) slots[it].outcome = Outcome.Merge(rows, changes) }
+                finding.candidates.forEach {
+                    if (slots[it].outcome ==
+                        null
+                    ) {
+                        slots[it].outcome = Outcome.Merge(rows, changes)
+                    }
+                }
             }
-            DuplicateAction.KEEP_BOTH -> finding.candidates.forEach { if (slots[it].outcome == null) slots[it].outcome = Outcome.Write(emptySet()) }
+            DuplicateAction.KEEP_BOTH ->
+                finding.candidates.forEach {
+                    if (slots[it].outcome ==
+                        null
+                    ) {
+                        slots[it].outcome = Outcome.Write(emptySet())
+                    }
+                }
             DuplicateAction.LATER, DuplicateAction.DISCARD -> finished = true
         }
     }
@@ -403,9 +598,18 @@ class DuplicateSession(
      */
     fun plan(): DuplicatePlan {
         val updates = LinkedHashMap<Long, MutableMap<EnrichField, Any?>>()
-        slots.forEach { slot -> (slot.outcome as? Outcome.Merge)?.changes?.forEach { c -> updates.getOrPut(c.rowId) { LinkedHashMap() }[c.field] = c.value } }
+        slots.forEach { slot ->
+            (slot.outcome as? Outcome.Merge)?.changes?.forEach { c ->
+                updates.getOrPut(c.rowId) { LinkedHashMap() }[c.field] =
+                    c.value
+            }
+        }
         return DuplicatePlan(
-            inserts = slots.indices.filterTo(HashSet()) { slots[it].outcome == null || slots[it].outcome is Outcome.Write },
+            inserts =
+                slots.indices.filterTo(HashSet()) {
+                    slots[it].outcome == null ||
+                        slots[it].outcome is Outcome.Write
+                },
             softDeletes = replaced.toSet(),
             updates = updates,
         )

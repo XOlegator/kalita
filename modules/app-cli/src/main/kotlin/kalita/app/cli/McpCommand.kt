@@ -23,13 +23,16 @@ import java.io.PrintStream
  * command in this module, this one does not exit after one call: it blocks for the whole lifetime
  * of the client connection, serving [buildMcpServer]'s tools until the client disconnects.
  */
-internal class McpCommand(private val err: PrintStream) : CliktCommand(name = "mcp") {
+internal class McpCommand(
+    private val err: PrintStream,
+) : CliktCommand(name = "mcp") {
     private val dbPath by option("--db").required()
     private val connection by option(
         "--connection",
-        help = "Named agent connection (dev_plan.md §12.14/§12.15) set up in the desktop app's " +
-            "«Агенты» dialog or via `kalita agent add` — supplies mode and limits instead of " +
-            "--mode/--max-amount/--max-daily.",
+        help =
+            "Named agent connection (dev_plan.md §12.14/§12.15) set up in the desktop app's " +
+                "«Агенты» dialog or via `kalita agent add` — supplies mode and limits instead of " +
+                "--mode/--max-amount/--max-daily.",
     )
     private val mode by option("--mode")
     private val maxAmount by option("--max-amount")
@@ -46,12 +49,17 @@ internal class McpCommand(private val err: PrintStream) : CliktCommand(name = "m
         try {
             val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
             AgentSession.open(file).use { session ->
-                val access = resolveAgentAccess(session.dataDirectory, connection, mode, maxAmount, maxDaily) ?: run {
-                    err.println(agentAccessError(connection, mode))
-                    throw ProgramResult(2)
-                }
+                val access =
+                    resolveAgentAccess(session.dataDirectory, connection, mode, maxAmount, maxDaily) ?: run {
+                        err.println(agentAccessError(connection, mode))
+                        throw ProgramResult(2)
+                    }
                 val server = buildMcpServer(session, access.mode, access.limits, device)
-                val transport = StdioServerTransport(input = System.`in`.asSource().buffered(), output = protocolOut.asSink().buffered())
+                val transport =
+                    StdioServerTransport(
+                        input = System.`in`.asSource().buffered(),
+                        output = protocolOut.asSink().buffered(),
+                    )
                 runBlocking {
                     val mcpSession = server.createSession(transport)
                     val done = Job()

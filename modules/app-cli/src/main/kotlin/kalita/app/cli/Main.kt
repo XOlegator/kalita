@@ -20,30 +20,47 @@ fun main(args: Array<String>) {
  * the output streams explicitly (mirrors `modules:cli`'s `devcli` entry point) so tests can capture
  * them instead of going through `System.out`/`System.exit`.
  */
-fun run(args: List<String>, out: PrintStream, err: PrintStream): Int {
-    val root = RootCommand(err).subcommands(
-        VersionCommand(out),
-        ContextCommand(out, err),
-        ResolveCommand(out, err),
-        OpCommand().subcommands(
-            OpListCommand(out, err),
-            OpAddCommand(out, err),
-            OpUpdateCommand(out, err),
-            OpDeleteCommand(out, err),
-            OpRestoreCommand(out, err),
-        ),
-        BalanceCommand(out, err),
-        SummaryCommand(out, err),
-        InboxCommand().subcommands(InboxListCommand(out, err), InboxApproveCommand(out, err), InboxRejectCommand(out, err)),
-        DictCommand().subcommands(DictAddCommand(out, err), DictSetCodeCommand(out, err)),
-        UndoCommand(out, err),
-        ReceiptCommand().subcommands(ReceiptProposeCommand(out, err), ReceiptGetCommand(out, err), ReceiptHintsCommand(out, err)),
-        AgentCommand().subcommands(AgentListCommand(out, err), AgentAddCommand(out, err), AgentRemoveCommand(out, err)),
-        SchemaCommand(out),
-        XCashCommand().subcommands(XCashCheckCommand(out, err), XCashUpgradeCommand(out, err)),
-        RatesCommand().subcommands(RatesLoadCommand(out, err)),
-        McpCommand(err),
-    )
+fun run(
+    args: List<String>,
+    out: PrintStream,
+    err: PrintStream,
+): Int {
+    val root =
+        RootCommand(err).subcommands(
+            VersionCommand(out),
+            ContextCommand(out, err),
+            ResolveCommand(out, err),
+            OpCommand().subcommands(
+                OpListCommand(out, err),
+                OpAddCommand(out, err),
+                OpUpdateCommand(out, err),
+                OpDeleteCommand(out, err),
+                OpRestoreCommand(out, err),
+            ),
+            BalanceCommand(out, err),
+            SummaryCommand(out, err),
+            InboxCommand().subcommands(
+                InboxListCommand(out, err),
+                InboxApproveCommand(out, err),
+                InboxRejectCommand(out, err),
+            ),
+            DictCommand().subcommands(DictAddCommand(out, err), DictSetCodeCommand(out, err)),
+            UndoCommand(out, err),
+            ReceiptCommand().subcommands(
+                ReceiptProposeCommand(out, err),
+                ReceiptGetCommand(out, err),
+                ReceiptHintsCommand(out, err),
+            ),
+            AgentCommand().subcommands(
+                AgentListCommand(out, err),
+                AgentAddCommand(out, err),
+                AgentRemoveCommand(out, err),
+            ),
+            SchemaCommand(out),
+            XCashCommand().subcommands(XCashCheckCommand(out, err), XCashUpgradeCommand(out, err)),
+            RatesCommand().subcommands(RatesLoadCommand(out, err)),
+            McpCommand(err),
+        )
     return try {
         root.parse(args)
         0
@@ -61,8 +78,21 @@ fun run(args: List<String>, out: PrintStream, err: PrintStream): Int {
         val message = root.getFormattedHelp(e)
         if (message != null) (if (e.printError) err else out).println(message)
         e.statusCode
-    } catch (e: Exception) {
-        err.println("error: ${e.message ?: e.javaClass.simpleName}")
-        2
+    } catch (e: java.io.IOException) {
+        reportCliFailure(err, e)
+    } catch (e: IllegalArgumentException) {
+        reportCliFailure(err, e)
+    } catch (e: IllegalStateException) {
+        reportCliFailure(err, e)
+    } catch (e: SecurityException) {
+        reportCliFailure(err, e)
     }
+}
+
+private fun reportCliFailure(
+    err: PrintStream,
+    e: Throwable,
+): Int {
+    err.println("error: ${e.message ?: e.javaClass.simpleName}")
+    return 2
 }

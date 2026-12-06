@@ -24,11 +24,12 @@ class SortCodecTest {
 
     @Test
     fun `round-trips a multi-level sort preserving order`() {
-        val sort = listOf(
-            SortKey(JournalColumn.OperationType, descending = false),
-            SortKey(JournalColumn.Amount, descending = true),
-            SortKey(JournalColumn.Comment, descending = false),
-        )
+        val sort =
+            listOf(
+                SortKey(JournalColumn.OperationType, descending = false),
+                SortKey(JournalColumn.Amount, descending = true),
+                SortKey(JournalColumn.Comment, descending = false),
+            )
         decodeSortCompact(encodeSortCompact(sort)) shouldBe sort
     }
 

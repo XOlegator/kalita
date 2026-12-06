@@ -22,13 +22,17 @@ import java.nio.file.StandardCopyOption
  * small, rewrite-on-every-change files elsewhere in this project. Queues are a handful of entries
  * at most under normal use, so reading/writing the whole file each time costs nothing noticeable.
  */
-class PendingQueue(private val file: File) {
+class PendingQueue(
+    private val file: File,
+) {
     @Synchronized
     fun read(): List<ChangeSet> {
-        if (!file.isFile) return emptyList()
-        val text = file.readText(Charsets.UTF_8)
-        if (text.isBlank()) return emptyList()
-        return Json.parseToJsonElement(text).jsonArray.map { ChangeSetJson.decode(it.jsonObject) }
+        val text = if (file.isFile) file.readText(Charsets.UTF_8) else ""
+        return if (text.isBlank()) {
+            emptyList()
+        } else {
+            Json.parseToJsonElement(text).jsonArray.map { ChangeSetJson.decode(it.jsonObject) }
+        }
     }
 
     @Synchronized

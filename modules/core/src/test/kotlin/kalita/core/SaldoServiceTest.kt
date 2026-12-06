@@ -28,15 +28,18 @@ class SaldoServiceTest {
         val saldo = SaldoService.compute(dataset, rates, RUB)
 
         // dev_plan.md §5.3: (account, currency, received, spent); the deleted expense of Wife is ignored.
-        saldo.lines.map { listOf(it.accountId, it.currencyId, it.received.cents(), it.spent.cents(), it.balance.cents()) } shouldContainExactlyInAnyOrder listOf(
-            listOf(WIFE, RUB, BigDecimal("2000.00"), BigDecimal("0.00"), BigDecimal("2000.00")),
-            listOf(HUSBAND, USD, BigDecimal("100.00"), BigDecimal("100.00"), BigDecimal("0.00")),
-            listOf(HUSBAND, RUB, BigDecimal("3860.00"), BigDecimal("3060.00"), BigDecimal("800.00")),
-            listOf(MAIN, USD, BigDecimal("1000.00"), BigDecimal("100.00"), BigDecimal("900.00")),
-            listOf(MAIN, RUB, BigDecimal("7860.00"), BigDecimal("0.00"), BigDecimal("7860.00")),
-            listOf(CHILD, RUB, BigDecimal("200.00"), BigDecimal("0.00"), BigDecimal("200.00")),
-            listOf(BANK, RUB, BigDecimal("50000.00"), BigDecimal("0.00"), BigDecimal("50000.00")),
-        )
+        saldo.lines.map {
+            listOf(it.accountId, it.currencyId, it.received.cents(), it.spent.cents(), it.balance.cents())
+        } shouldContainExactlyInAnyOrder
+            listOf(
+                listOf(WIFE, RUB, BigDecimal("2000.00"), BigDecimal("0.00"), BigDecimal("2000.00")),
+                listOf(HUSBAND, USD, BigDecimal("100.00"), BigDecimal("100.00"), BigDecimal("0.00")),
+                listOf(HUSBAND, RUB, BigDecimal("3860.00"), BigDecimal("3060.00"), BigDecimal("800.00")),
+                listOf(MAIN, USD, BigDecimal("1000.00"), BigDecimal("100.00"), BigDecimal("900.00")),
+                listOf(MAIN, RUB, BigDecimal("7860.00"), BigDecimal("0.00"), BigDecimal("7860.00")),
+                listOf(CHILD, RUB, BigDecimal("200.00"), BigDecimal("0.00"), BigDecimal("200.00")),
+                listOf(BANK, RUB, BigDecimal("50000.00"), BigDecimal("0.00"), BigDecimal("50000.00")),
+            )
     }
 
     @Test
@@ -51,13 +54,15 @@ class SaldoServiceTest {
 
     @Test
     fun `currencies without any rate are reported, not silently summed`() {
-        val data = Dataset(
-            operations = listOf(
-                Operation(1, DemoData.jan1, BigDecimal("10"), RUB, null, null, accountTo = MAIN),
-                Operation(2, DemoData.jan1, BigDecimal("7"), 999, null, null, accountTo = MAIN),
-                Operation(3, DemoData.jan1, null, RUB, null, null, accountTo = MAIN),
-            ),
-        )
+        val data =
+            Dataset(
+                operations =
+                    listOf(
+                        Operation(1, DemoData.jan1, BigDecimal("10"), RUB, null, null, accountTo = MAIN),
+                        Operation(2, DemoData.jan1, BigDecimal("7"), 999, null, null, accountTo = MAIN),
+                        Operation(3, DemoData.jan1, null, RUB, null, null, accountTo = MAIN),
+                    ),
+            )
         val saldo = SaldoService.compute(data, RateService(emptyList(), RUB), RUB)
 
         saldo.lines.size shouldBe 2
@@ -68,19 +73,25 @@ class SaldoServiceTest {
     @Test
     fun `closed accounts are shown only when active on at least one day of the period`() {
         val today = LocalDate.of(2026, 12, 15)
-        val data = Dataset(
-            accounts = listOf(
-                Account(1, "Открытый", closedOn = null),
-                Account(2, "Закрыт 1 дек", closedOn = LocalDate.of(2026, 12, 1)),
-                Account(3, "Закрыт 30 ноя", closedOn = LocalDate.of(2026, 11, 30)),
-            ),
-            currencies = listOf(Currency(1, "RUB", "RUB")),
-            operations = listOf(
-                Operation(1, LocalDate.of(2026, 1, 1), BigDecimal("500"), 1, null, null, accountTo = 1),
-                Operation(2, LocalDate.of(2026, 1, 1), BigDecimal("200"), 1, null, null, accountTo = 2),
-                Operation(3, LocalDate.of(2026, 1, 1), BigDecimal("300"), 1, null, null, accountTo = 3),
-            ),
-        )
+        val data =
+            Dataset(
+                dictionaries =
+                    Dictionaries(
+                        accounts =
+                            listOf(
+                                Account(1, "Открытый", closedOn = null),
+                                Account(2, "Закрыт 1 дек", closedOn = LocalDate.of(2026, 12, 1)),
+                                Account(3, "Закрыт 30 ноя", closedOn = LocalDate.of(2026, 11, 30)),
+                            ),
+                        currencies = listOf(Currency(1, "RUB", "RUB")),
+                    ),
+                operations =
+                    listOf(
+                        Operation(1, LocalDate.of(2026, 1, 1), BigDecimal("500"), 1, null, null, accountTo = 1),
+                        Operation(2, LocalDate.of(2026, 1, 1), BigDecimal("200"), 1, null, null, accountTo = 2),
+                        Operation(3, LocalDate.of(2026, 1, 1), BigDecimal("300"), 1, null, null, accountTo = 3),
+                    ),
+            )
         val r = RateService.of(data)
 
         // Default current month (2026-12-01..2026-12-31): account 1 (open) and 2 (active Dec 1) show; 3 is hidden.

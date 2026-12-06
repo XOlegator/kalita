@@ -18,18 +18,29 @@ import java.nio.file.Path
 import java.time.LocalDate
 
 class ReceiptProposalsTest {
-    private fun input(ids: DemoIds, total: String? = "1000.00") = ReceiptProposalInput(
-        merchant = "Пятёрочка", date = LocalDate.of(2026, 1, 5), currencyId = ids.currencyRub, accountFromId = ids.accountCard,
-        total = total?.let(::BigDecimal), note = null, imagePath = null,
-        lines = listOf(
-            ReceiptLine("Молоко 3.2% 1л", BigDecimal("100.00"), ids.budgetFood),
-            ReceiptLine("Кофе капучино", BigDecimal("250.00"), ids.budgetFood),
-            ReceiptLine("Пакет", BigDecimal("650.00"), ids.budgetTransport),
-        ),
+    private fun input(
+        ids: DemoIds,
+        total: String? = "1000.00",
+    ) = ReceiptProposalInput(
+        merchant = "Пятёрочка",
+        date = LocalDate.of(2026, 1, 5),
+        currencyId = ids.currencyRub,
+        accountFromId = ids.accountCard,
+        total = total?.let(::BigDecimal),
+        note = null,
+        imagePath = null,
+        lines =
+            listOf(
+                ReceiptLine("Молоко 3.2% 1л", BigDecimal("100.00"), ids.budgetFood),
+                ReceiptLine("Кофе капучино", BigDecimal("250.00"), ids.budgetFood),
+                ReceiptLine("Пакет", BigDecimal("650.00"), ids.budgetTransport),
+            ),
     )
 
     @Test
-    fun `unfinished review round trips without changing recognition or pending status`(@TempDir dir: Path) {
+    fun `unfinished review round trips without changing recognition or pending status`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
@@ -42,8 +53,15 @@ class ReceiptProposalsTest {
             model.currencyId = null
             model.mergeByItem = false
             model.rows.removeAt(1)
-            model.rows[0].apply { text = "edited"; amount = null; budgetItemId = null }
-            model.addRow().apply { text = "new"; amount = BigDecimal("1.2300") }
+            model.rows[0].apply {
+                text = "edited"
+                amount = null
+                budgetItemId = null
+            }
+            model.addRow().apply {
+                text = "new"
+                amount = BigDecimal("1.2300")
+            }
             model.duplicateWarning = "Возможный дубль: операция 42"
             val snapshot = model.reviewDraft()
             store.saveReviewDraft(original.id, snapshot)
@@ -66,9 +84,14 @@ class ReceiptProposalsTest {
     }
 
     @Test
-    fun `legacy proposal imports without a review draft`(@TempDir dir: Path) {
+    fun `legacy proposal imports without a review draft`(
+        @TempDir dir: Path,
+    ) {
         val store = ReceiptProposalStore(dir.toFile())
-        val legacy = """{"id":"legacy","createdAt":"2026-01-01T00:00:00Z","device":"agent","clientRequestId":"r","lines":[{"text":"milk","amount":"1.00","budgetItemId":null}],"status":"pending"}"""
+        val legacy =
+            """{"id":"legacy","createdAt":"2026-01-01T00:00:00Z","device":"agent",""" +
+                """"clientRequestId":"r","lines":[{"text":"milk","amount":"1.00","budgetItemId":null}],""" +
+                """"status":"pending"}"""
         val imported = store.import(legacy)!!
         imported.reviewDraft shouldBe null
         store.find("legacy") shouldBe imported
@@ -77,7 +100,9 @@ class ReceiptProposalsTest {
     }
 
     @Test
-    fun `possible duplicates are separate nonblocking warnings based on current edits`(@TempDir dir: Path) {
+    fun `possible duplicates are separate nonblocking warnings based on current edits`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
@@ -100,7 +125,9 @@ class ReceiptProposalsTest {
     }
 
     @Test
-    fun `propose stores a pending proposal, is idempotent and refuses read-only`(@TempDir dir: Path) {
+    fun `propose stores a pending proposal, is idempotent and refuses read-only`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
@@ -111,24 +138,41 @@ class ReceiptProposalsTest {
             val again = tool.execute(input(ids), WriteMode.Draft, "req-1", "agent:test")
             again["proposalId"] shouldBe first["proposalId"]
             ReceiptProposalStore(session.dataDirectory).pending() shouldHaveSize 1
-            tool.execute(input(ids), WriteMode.ReadOnly, "req-2", "agent:test")["ok"]!!.jsonPrimitive.boolean shouldBe false
+            tool.execute(input(ids), WriteMode.ReadOnly, "req-2", "agent:test")["ok"]!!.jsonPrimitive.boolean shouldBe
+                false
         }
     }
 
     @Test
-    fun `propose rejects unknown items and empty lines`(@TempDir dir: Path) {
+    fun `propose rejects unknown items and empty lines`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
             val bad = input(ids).copy(lines = listOf(ReceiptLine("x", BigDecimal("1"), 99999)))
-            ProposeReceiptTool(session).execute(bad, WriteMode.Draft, "r", "d")["error"]!!.jsonPrimitive.content shouldBe "validation_failed"
-            ProposeReceiptTool(session).execute(input(ids).copy(lines = emptyList()), WriteMode.Draft, "r2", "d")["ok"]!!.jsonPrimitive.boolean shouldBe false
+            ProposeReceiptTool(
+                session,
+            ).execute(bad, WriteMode.Draft, "r", "d")["error"]!!.jsonPrimitive.content shouldBe
+                "validation_failed"
+            ProposeReceiptTool(
+                session,
+            ).execute(
+                input(ids).copy(lines = emptyList()),
+                WriteMode.Draft,
+                "r2",
+                "d",
+            )["ok"]!!
+                .jsonPrimitive.boolean shouldBe
+                false
             ReceiptProposalStore(session.dataDirectory).pending().shouldBeEmpty()
         }
     }
 
     @Test
-    fun `review model sums lines, groups by item and blocks an incomplete receipt`(@TempDir dir: Path) {
+    fun `review model sums lines, groups by item and blocks an incomplete receipt`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
@@ -156,7 +200,9 @@ class ReceiptProposalsTest {
     }
 
     @Test
-    fun `saving teaches the layer and hints reflect the corrections`(@TempDir dir: Path) {
+    fun `saving teaches the layer and hints reflect the corrections`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
@@ -166,13 +212,25 @@ class ReceiptProposalsTest {
             model.rows[1].budgetItemId = ids.budgetCafe // corrected: coffee is Кафе, not Еда
             model.changedByPerson(model.rows[1]) shouldBe true
             model.rows.removeAt(2) // the bag was removed
-            model.addRow().apply { text = "Хлеб"; amount = BigDecimal("40.00"); budgetItemId = ids.budgetFood }
+            model.addRow().apply {
+                text = "Хлеб"
+                amount = BigDecimal("40.00")
+                budgetItemId = ids.budgetFood
+            }
 
             val saved = store.complete(proposal, model.resolution("cs-1", 2), session.dataset)
             ReceiptFeedback.outcomes(saved).map { it.kind } shouldBe
-                listOf(LineOutcomeKind.Confirmed, LineOutcomeKind.Corrected, LineOutcomeKind.Added, LineOutcomeKind.Removed)
+                listOf(
+                    LineOutcomeKind.Confirmed,
+                    LineOutcomeKind.Corrected,
+                    LineOutcomeKind.Added,
+                    LineOutcomeKind.Removed,
+                )
 
-            val hints = ReceiptLearningStore(session.dataDirectory).hints(listOf("Кофе капучино 0,3л", "Хлеб", "Пакет", "Неизвестное"), "Пятёрочка", session.dataset)
+            val hints =
+                ReceiptLearningStore(
+                    session.dataDirectory,
+                ).hints(listOf("Кофе капучино 0,3л", "Хлеб", "Пакет", "Неизвестное"), "Пятёрочка", session.dataset)
             hints[0].budgetItemId shouldBe ids.budgetCafe
             hints[0].basis shouldBe "exact"
             hints[0].oftenCorrectedFrom shouldBe "Еда"
@@ -182,12 +240,15 @@ class ReceiptProposalsTest {
 
             val result = GetReceiptProposalTool(session).execute(proposal.id)
             result["status"]!!.jsonPrimitive.content shouldBe RECEIPT_STATUS_SAVED
-            result["lines"]!!.jsonArray.map { it.jsonObject["outcome"]!!.jsonPrimitive.content } shouldBe listOf("confirmed", "corrected", "added", "removed")
+            result["lines"]!!.jsonArray.map { it.jsonObject["outcome"]!!.jsonPrimitive.content } shouldBe
+                listOf("confirmed", "corrected", "added", "removed")
         }
     }
 
     @Test
-    fun `a rejected receipt is reported to the agent and teaches nothing`(@TempDir dir: Path) {
+    fun `a rejected receipt is reported to the agent and teaches nothing`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
@@ -197,12 +258,15 @@ class ReceiptProposalsTest {
             val result = GetReceiptProposalTool(session).execute(proposal.id)
             result["status"]!!.jsonPrimitive.content shouldBe RECEIPT_STATUS_REJECTED
             result["reason"]!!.jsonPrimitive.content shouldBe "не мой чек"
-            ReceiptLearningStore(session.dataDirectory).hints(listOf("Молоко"), null, session.dataset)[0].basis shouldBe "none"
+            ReceiptLearningStore(session.dataDirectory).hints(listOf("Молоко"), null, session.dataset)[0].basis shouldBe
+                "none"
         }
     }
 
     @Test
-    fun `similar texts match by shared words`(@TempDir dir: Path) {
+    fun `similar texts match by shared words`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
@@ -210,21 +274,32 @@ class ReceiptProposalsTest {
             val model = ReceiptReviewModel(proposal, session.dataset)
             ReceiptProposalStore(session.dataDirectory).complete(proposal, model.resolution(null, 3), session.dataset)
 
-            val hint = ReceiptLearningStore(session.dataDirectory).hints(listOf("Кофе капучино большой"), null, session.dataset).single()
+            val hint =
+                ReceiptLearningStore(
+                    session.dataDirectory,
+                ).hints(listOf("Кофе капучино большой"), null, session.dataset).single()
             hint.basis shouldBe "similar"
             hint.budgetItemId shouldBe ids.budgetFood
         }
     }
 
     @Test
-    fun `serbian scripts match learned items while original exact matches take priority`(@TempDir dir: Path) {
+    fun `serbian scripts match learned items while original exact matches take priority`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         val ids = buildDemoFixture(file)
         AgentSession.open(file).use { session ->
             val store = ReceiptLearningStore(session.dataDirectory)
-            store.append(kotlinx.serialization.json.Json.parseToJsonElement(
-                """{"status":"saved","merchant":"Пекара","lines":[{"text":"МЛЕКО ЉУБИЧИЦА","finalItemId":${ids.budgetFood}},{"text":"Mleko Ljubičica","finalItemId":${ids.budgetCafe}},{"text":"ХЛЕБ БЕЛИ","finalItemId":${ids.budgetFood}}]}""",
-            ).jsonObject)
+            store.append(
+                kotlinx.serialization.json.Json
+                    .parseToJsonElement(
+                        """{"status":"saved","merchant":"Пекара","lines":[""" +
+                            """{"text":"МЛЕКО ЉУБИЧИЦА","finalItemId":${ids.budgetFood}},""" +
+                            """{"text":"Mleko Ljubičica","finalItemId":${ids.budgetCafe}},""" +
+                            """{"text":"ХЛЕБ БЕЛИ","finalItemId":${ids.budgetFood}}]}""",
+                    ).jsonObject,
+            )
             val cyrillic = store.hints(listOf("млеко љубичица"), "Pekara", session.dataset).single()
             cyrillic.budgetItemId shouldBe ids.budgetFood
             cyrillic.basis shouldBe "exact"
@@ -246,8 +321,20 @@ class ReceiptProposalsTest {
         ReceiptLearningStore.normalizeSerbian("Mleko LJUBIC\u030cICA 500g") shouldBe "mleko ljubičica"
     }
 
-    private fun receiptOf(session: AgentSession, input: ReceiptProposalInput): ReceiptProposal {
-        val id = ProposeReceiptTool(session).execute(input, WriteMode.Draft, "req-${System.nanoTime()}", "agent:test")["proposalId"]!!.jsonPrimitive.content
+    private fun receiptOf(
+        session: AgentSession,
+        input: ReceiptProposalInput,
+    ): ReceiptProposal {
+        val id =
+            ProposeReceiptTool(
+                session,
+            ).execute(
+                input,
+                WriteMode.Draft,
+                "req-${System.nanoTime()}",
+                "agent:test",
+            )["proposalId"]!!
+                .jsonPrimitive.content
         return ReceiptProposalStore(session.dataDirectory).find(id)!!
     }
 }

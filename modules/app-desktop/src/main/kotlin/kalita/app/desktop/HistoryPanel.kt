@@ -25,7 +25,6 @@ class HistoryPanel(
     private val controller: AppController,
     parent: QWidget? = null,
 ) : QWidget(parent) {
-
     private val tableModel = HistoryTableModel()
     private val tableView = QTableView()
     private val emptyLabel = QLabel(Strings.HISTORY_EMPTY)
@@ -55,6 +54,7 @@ class HistoryPanel(
 }
 
 private enum class HistoryCol { Time, Description, Device }
+
 private val HISTORY_COLS = HistoryCol.entries.toTypedArray()
 private val TIME_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss")
 
@@ -71,18 +71,26 @@ private class HistoryTableModel : QAbstractTableModel() {
 
     override fun columnCount(parent: QModelIndex): Int = HISTORY_COLS.size
 
-    override fun data(index: QModelIndex, role: Int): Any? {
-        if (role != Qt.ItemDataRole.DisplayRole) return null
-        val entry = entries.getOrNull(index.row()) ?: return null
-        return when (HISTORY_COLS.getOrNull(index.column())) {
-            HistoryCol.Time -> TIME_FMT.format(entry.appliedAt.atZone(ZoneId.systemDefault()))
-            HistoryCol.Description -> entry.changeSet.description
-            HistoryCol.Device -> entry.changeSet.device
-            null -> null
+    override fun data(
+        index: QModelIndex,
+        role: Int,
+    ): Any? {
+        val entry = entries.getOrNull(index.row())?.takeIf { role == Qt.ItemDataRole.DisplayRole }
+        return entry?.let {
+            when (HISTORY_COLS.getOrNull(index.column())) {
+                HistoryCol.Time -> TIME_FMT.format(it.appliedAt.atZone(ZoneId.systemDefault()))
+                HistoryCol.Description -> it.changeSet.description
+                HistoryCol.Device -> it.changeSet.device
+                null -> null
+            }
         }
     }
 
-    override fun headerData(section: Int, orientation: Qt.Orientation, role: Int): Any? {
+    override fun headerData(
+        section: Int,
+        orientation: Qt.Orientation,
+        role: Int,
+    ): Any? {
         if (role != Qt.ItemDataRole.DisplayRole || orientation != Qt.Orientation.Horizontal) return null
         return when (HISTORY_COLS.getOrNull(section)) {
             HistoryCol.Time -> Strings.HISTORY_TIME

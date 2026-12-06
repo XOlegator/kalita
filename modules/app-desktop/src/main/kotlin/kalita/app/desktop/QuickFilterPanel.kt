@@ -27,8 +27,10 @@ class QuickFilterPanel(
     private val controller: AppController,
     parent: QWidget? = null,
 ) : QWidget(parent) {
-
-    private data class Entry(val condition: FilterCondition, var enabled: Boolean = true)
+    private data class Entry(
+        val condition: FilterCondition,
+        var enabled: Boolean = true,
+    )
 
     private val entries = mutableListOf<Entry>()
     private val list = QListWidget()
@@ -97,29 +99,42 @@ class QuickFilterPanel(
         val dict = controller.dictionary.state.value
         return when (condition) {
             is DateCondition -> "${Strings.DATE}: ${condition.intervals.size}"
-            is AmountCondition -> "${Strings.AMOUNT}: ${condition.min?.let(Formatter::amount) ?: "…"} – ${condition.max?.let(Formatter::amount) ?: "…"}"
+            is AmountCondition -> "${Strings.AMOUNT}: ${condition.min?.let(
+                Formatter::amount,
+            ) ?: "…"} – ${condition.max?.let(Formatter::amount) ?: "…"}"
             is TextCondition -> "${Strings.COMMENT} ⊃ «${condition.substring}»"
-            is RefCondition -> {
-                val label = when (condition.field) {
-                    kalita.core.RefField.OperationType -> Strings.OPERATION_TYPE
-                    kalita.core.RefField.BudgetItem -> Strings.BUDGET_ITEM
-                    kalita.core.RefField.Currency -> Strings.CURRENCY
-                    kalita.core.RefField.Counterparty -> Strings.COUNTERPARTY
-                    kalita.core.RefField.AccountFrom -> Strings.ACCOUNT_FROM
-                    kalita.core.RefField.AccountTo -> Strings.ACCOUNT_TO
-                    kalita.core.RefField.Account -> Strings.ACCOUNT
-                }
-                val names = condition.ids.mapNotNull {
-                    when (condition.field) {
-                        kalita.core.RefField.OperationType -> dict.operationTypes.firstOrNull { t -> t.id == it }?.name
-                        kalita.core.RefField.BudgetItem -> dict.budgetTree.item(it)?.name
-                        kalita.core.RefField.Currency -> dict.currencies.firstOrNull { c -> c.id == it }?.name
-                        kalita.core.RefField.Counterparty -> dict.counterparties.firstOrNull { c -> c.id == it }?.name
-                        else -> dict.accounts.firstOrNull { a -> a.id == it }?.name
-                    }
-                }
-                if (names.isEmpty()) "$label: —" else "$label: ${names.joinToString(", ")}"
-            }
+            is RefCondition -> summarizeRef(condition, dict)
         }
     }
+
+    private fun summarizeRef(
+        condition: RefCondition,
+        dict: kalita.presentation.DictionaryState,
+    ): String {
+        val label =
+            when (condition.field) {
+                kalita.core.RefField.OperationType -> Strings.OPERATION_TYPE
+                kalita.core.RefField.BudgetItem -> Strings.BUDGET_ITEM
+                kalita.core.RefField.Currency -> Strings.CURRENCY
+                kalita.core.RefField.Counterparty -> Strings.COUNTERPARTY
+                kalita.core.RefField.AccountFrom -> Strings.ACCOUNT_FROM
+                kalita.core.RefField.AccountTo -> Strings.ACCOUNT_TO
+                kalita.core.RefField.Account -> Strings.ACCOUNT
+            }
+        val names = condition.ids.mapNotNull { resolveRefName(condition.field, it, dict) }
+        return if (names.isEmpty()) "$label: —" else "$label: ${names.joinToString(", ")}"
+    }
+
+    private fun resolveRefName(
+        field: kalita.core.RefField,
+        id: Long,
+        dict: kalita.presentation.DictionaryState,
+    ): String? =
+        when (field) {
+            kalita.core.RefField.OperationType -> dict.operationTypes.firstOrNull { it.id == id }?.name
+            kalita.core.RefField.BudgetItem -> dict.budgetTree.item(id)?.name
+            kalita.core.RefField.Currency -> dict.currencies.firstOrNull { it.id == id }?.name
+            kalita.core.RefField.Counterparty -> dict.counterparties.firstOrNull { it.id == id }?.name
+            else -> dict.accounts.firstOrNull { it.id == id }?.name
+        }
 }

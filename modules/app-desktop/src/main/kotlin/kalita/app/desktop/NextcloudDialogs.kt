@@ -30,17 +30,36 @@ import kalita.sync.NextcloudEntry
  * finishes logging in there. Returns `null` on any cancel/failure — [server] is only a starting
  * suggestion (the last one used), never required to be non-empty.
  */
-fun promptNextcloudLogin(parent: QWidget, lastServer: String?): NextcloudCredentials? {
-    val serverInput = QInputDialog.getText(parent, "Nextcloud", "Адрес сервера (например, https://cloud.example.com):", QLineEdit.EchoMode.Normal, lastServer ?: "")
-    val server = serverInput?.trim()
-    if (server.isNullOrEmpty()) return null
-
-    val session = try {
-        LoginFlowV2().start(server)
-    } catch (e: Exception) {
-        QMessageBox.critical(parent, "Nextcloud", "Не удалось начать вход: ${e.message}")
-        return null
-    }
+fun promptNextcloudLogin(
+    parent: QWidget,
+    lastServer: String?,
+): NextcloudCredentials? {
+    val serverInput =
+        QInputDialog.getText(
+            parent,
+            "Nextcloud",
+            "Адрес сервера (например, https://cloud.example.com):",
+            QLineEdit.EchoMode.Normal,
+            lastServer.orEmpty(),
+        )
+    val server = serverInput?.trim().orEmpty()
+    val session =
+        if (server.isEmpty()) {
+            null
+        } else {
+            try {
+                LoginFlowV2().start(server)
+            } catch (e: java.io.IOException) {
+                QMessageBox.critical(parent, "Nextcloud", "Не удалось начать вход: ${e.message}")
+                null
+            } catch (e: IllegalStateException) {
+                QMessageBox.critical(parent, "Nextcloud", "Не удалось начать вход: ${e.message}")
+                null
+            } catch (e: IllegalArgumentException) {
+                QMessageBox.critical(parent, "Nextcloud", "Не удалось начать вход: ${e.message}")
+                null
+            }
+        } ?: return null
     QDesktopServices.openUrl(QUrl(session.loginUrl))
     return WaitForLoginDialog(parent, session).let { dialog ->
         if (dialog.exec() == QDialog.DialogCode.Accepted.value()) dialog.credentials else null
@@ -54,13 +73,20 @@ fun promptNextcloudLogin(parent: QWidget, lastServer: String?): NextcloudCredent
  * (an odd WebDAV quirk, a path the account can't `PROPFIND`) still lets the user type the path by
  * hand instead of being stuck.
  */
-fun promptRemotePath(parent: QWidget, client: NextcloudClient, initial: String = "/Data.mdb"): String? {
+fun promptRemotePath(
+    parent: QWidget,
+    client: NextcloudClient,
+    initial: String = "/Data.mdb",
+): String? {
     val dialog = NextcloudBrowserDialog(parent, client, initial)
     return if (dialog.exec() == QDialog.DialogCode.Accepted.value()) dialog.selectedPath else null
 }
 
 /** Modal dialog shown while [promptNextcloudLogin] waits on the browser side of Login Flow v2. */
-private class WaitForLoginDialog(parent: QWidget, private val session: LoginFlowSession) : QDialog(parent) {
+private class WaitForLoginDialog(
+    parent: QWidget,
+    private val session: LoginFlowSession,
+) : QDialog(parent) {
     private val flow = LoginFlowV2()
     private val timer = QTimer(this)
     var credentials: NextcloudCredentials? = null
@@ -74,25 +100,36 @@ private class WaitForLoginDialog(parent: QWidget, private val session: LoginFlow
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
 
-        timer.setInterval(2000)
+        timer.setInterval(POLL_INTERVAL_MS)
         timer.timeout.connect(this::poll)
         timer.start()
     }
 
     private fun poll() {
-        val result = try {
-            flow.poll(session)
-        } catch (e: Exception) {
-            timer.stop()
-            QMessageBox.critical(this, "Nextcloud", "Ошибка при проверке входа: ${e.message}")
-            reject()
-            return
-        }
-        if (result != null) {
-            timer.stop()
-            credentials = result
-            accept()
-        }
+        val result =
+            try {
+                Result.success(flow.poll(session))
+            } catch (e: java.io.IOException) {
+                Result.failure(e)
+            } catch (e: IllegalStateException) {
+                Result.failure(e)
+            } catch (e: IllegalArgumentException) {
+                Result.failure(e)
+            }
+        result
+            .onSuccess { creds ->
+                if (creds != null) {
+                    timer.stop()
+                    credentials = creds
+                    accept()
+                }
+            }.onFailure { failPoll(it) }
+    }
+
+    private fun failPoll(e: Throwable) {
+        timer.stop()
+        QMessageBox.critical(this, "Nextcloud", "Ошибка при проверке входа: ${e.message}")
+        reject()
     }
 }
 
@@ -104,7 +141,11 @@ private class WaitForLoginDialog(parent: QWidget, private val session: LoginFlow
  * the only way: FR-S1's "Переместить базу в Nextcloud" needs a path that does not exist on the
  * server yet, which no listing would ever show as a pickable entry.
  */
-private class NextcloudBrowserDialog(parent: QWidget?, private val client: NextcloudClient, initialPath: String) : QDialog(parent) {
+private class NextcloudBrowserDialog(
+    parent: QWidget?,
+    private val client: NextcloudClient,
+    initialPath: String,
+) : QDialog(parent) {
     private val folderLabel = QLabel()
     private val list = QListWidget()
     private val pathField = QLineEdit()
@@ -115,7 +156,7 @@ private class NextcloudBrowserDialog(parent: QWidget?, private val client: Nextc
 
     init {
         setWindowTitle("Nextcloud")
-        resize(420, 360)
+        resize(BROWSER_WIDTH, BROWSER_HEIGHT)
         val trimmed = initialPath.trim('/')
         currentFolder = trimmed.substringBeforeLast('/', "")
         pathField.setText(trimmed)
@@ -130,9 +171,13 @@ private class NextcloudBrowserDialog(parent: QWidget?, private val client: Nextc
         layout.addWidget(upButton)
         layout.addWidget(QLabel("Путь к файлу базы на сервере:"))
         layout.addWidget(pathField)
-        val buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Ok, QDialogButtonBox.StandardButton.Cancel),
-        )
+        val buttons =
+            QDialogButtonBox(
+                QDialogButtonBox.StandardButtons(
+                    QDialogButtonBox.StandardButton.Ok,
+                    QDialogButtonBox.StandardButton.Cancel,
+                ),
+            )
         buttons.accepted.connect(this::onOk)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
@@ -143,12 +188,19 @@ private class NextcloudBrowserDialog(parent: QWidget?, private val client: Nextc
     private fun refreshListing() {
         folderLabel.setText("/$currentFolder")
         list.clear()
-        entries = try {
-            client.list(currentFolder).sortedWith(compareBy({ !it.isFolder }, { it.path.lowercase() }))
-        } catch (e: Exception) {
-            list.addItem("Не удалось получить список: ${e.message}")
-            emptyList()
-        }
+        entries =
+            try {
+                client.list(currentFolder).sortedWith(compareBy({ !it.isFolder }, { it.path.lowercase() }))
+            } catch (e: java.io.IOException) {
+                list.addItem("Не удалось получить список: ${e.message}")
+                emptyList()
+            } catch (e: IllegalStateException) {
+                list.addItem("Не удалось получить список: ${e.message}")
+                emptyList()
+            } catch (e: IllegalArgumentException) {
+                list.addItem("Не удалось получить список: ${e.message}")
+                emptyList()
+            }
         for (entry in entries) {
             val name = entry.path.substringAfterLast('/')
             list.addItem((if (entry.isFolder) "📁 " else "📄 ") + name) // 📁/📄
@@ -186,3 +238,7 @@ private class NextcloudBrowserDialog(parent: QWidget?, private val client: Nextc
         accept()
     }
 }
+
+private const val POLL_INTERVAL_MS = 2000
+private const val BROWSER_WIDTH = 420
+private const val BROWSER_HEIGHT = 360

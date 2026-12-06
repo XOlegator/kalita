@@ -14,15 +14,19 @@ internal object OtherLine {
     const val NAME = "spannm"
 
     fun dump(file: File): JetDump =
-        io.github.spannm.jackcess.DatabaseBuilder(file).withReadOnly(true).open().use { db ->
+        io.github.spannm.jackcess.DatabaseBuilder.newDatabase(file.toPath()).withReadOnly(true).open().use { db ->
             db.dateTimeType = io.github.spannm.jackcess.DateTimeType.LOCAL_DATE_TIME
             db.tableNames.sorted().associateWith { name ->
                 val table = db.getTable(name)
                 TableDump(
                     rows = table.map { LinkedHashMap(it) },
-                    indexWalks = table.indexes.associate {
-                        it.name to io.github.spannm.jackcess.CursorBuilder.createCursor(it).count()
-                    },
+                    indexWalks =
+                        table.indexes.associate {
+                            it.name to
+                                io.github.spannm.jackcess.CursorBuilder
+                                    .createCursor(it)
+                                    .count()
+                        },
                 )
             }
         }

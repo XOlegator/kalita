@@ -14,15 +14,19 @@ internal object OtherLine {
     const val NAME = "upstream"
 
     fun dump(file: File): JetDump =
-        com.healthmarketscience.jackcess.DatabaseBuilder(file).setReadOnly(true).open().use { db ->
+        com.healthmarketscience.jackcess.DatabaseBuilder(file.toPath()).setReadOnly(true).open().use { db ->
             db.dateTimeType = com.healthmarketscience.jackcess.DateTimeType.LOCAL_DATE_TIME
             db.tableNames.sorted().associateWith { name ->
                 val table = db.getTable(name)
                 TableDump(
                     rows = table.map { LinkedHashMap(it) },
-                    indexWalks = table.indexes.associate {
-                        it.name to com.healthmarketscience.jackcess.CursorBuilder.createCursor(it).count()
-                    },
+                    indexWalks =
+                        table.indexes.associate {
+                            it.name to
+                                com.healthmarketscience.jackcess.CursorBuilder
+                                    .createCursor(it)
+                                    .count()
+                        },
                 )
             }
         }

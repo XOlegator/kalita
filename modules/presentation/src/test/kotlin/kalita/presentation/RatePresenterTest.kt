@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import kalita.core.Currency
 import kalita.core.Dataset
+import kalita.core.Dictionaries
 import kalita.core.Rate
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -22,20 +23,26 @@ class RatePresenterTest {
     private val jan26 = LocalDate.of(2006, 1, 26)
     private val feb1 = LocalDate.of(2006, 2, 1)
 
-    private val dataset = Dataset(
-        currencies = listOf(
-            Currency(usd, "Доллар", "R01235"),
-            Currency(eur, "Евро", "R01239"),
-            Currency(13, "Рубль", null),
-        ),
-        rates = listOf(
-            Rate(201, usd, jan1, 28.7825),
-            Rate(202, usd, jan26, 27.9805),
-            Rate(203, eur, jan1, 34.1850),
-            Rate(204, eur, jan15, 33.5000),
-            Rate(299, usd, feb1, 28.0000, deleted = true),
-        ),
-    )
+    private val dataset =
+        Dataset(
+            dictionaries =
+                Dictionaries(
+                    currencies =
+                        listOf(
+                            Currency(usd, "Доллар", "R01235"),
+                            Currency(eur, "Евро", "R01239"),
+                            Currency(13, "Рубль", null),
+                        ),
+                ),
+            rates =
+                listOf(
+                    Rate(201, usd, jan1, 28.7825),
+                    Rate(202, usd, jan26, 27.9805),
+                    Rate(203, eur, jan1, 34.1850),
+                    Rate(204, eur, jan15, 33.5000),
+                    Rate(299, usd, feb1, 28.0000, deleted = true),
+                ),
+        )
 
     @BeforeEach
     fun setUp() {
@@ -50,7 +57,9 @@ class RatePresenterTest {
 
     @Test
     fun `rates sorted by date descending`() {
-        val dates = presenter.state.value.rates.mapNotNull { it.date }
+        val dates =
+            presenter.state.value.rates
+                .mapNotNull { it.date }
         dates shouldBe dates.sortedDescending()
     }
 
@@ -58,7 +67,8 @@ class RatePresenterTest {
     fun `filter by currency`() {
         presenter.setFilterCurrency(usd)
         presenter.state.value.rates shouldHaveSize 2
-        presenter.state.value.rates.all { it.currencyId == usd } shouldBe true
+        presenter.state.value.rates
+            .all { it.currencyId == usd } shouldBe true
     }
 
     @Test
@@ -66,7 +76,8 @@ class RatePresenterTest {
         presenter.setFilterFrom(jan10())
         presenter.setFilterTo(jan20())
         presenter.state.value.rates shouldHaveSize 1
-        presenter.state.value.rates[0].id shouldBe 204
+        presenter.state.value.rates[0]
+            .id shouldBe 204
     }
 
     @Test
@@ -74,7 +85,8 @@ class RatePresenterTest {
         presenter.setFilterCurrency(usd)
         presenter.setFilterFrom(jan20())
         presenter.state.value.rates shouldHaveSize 1
-        presenter.state.value.rates[0].id shouldBe 202
+        presenter.state.value.rates[0]
+            .id shouldBe 202
     }
 
     @Test
@@ -92,5 +104,6 @@ class RatePresenterTest {
     }
 
     private fun jan10() = LocalDate.of(2006, 1, 10)
+
     private fun jan20() = LocalDate.of(2006, 1, 20)
 }

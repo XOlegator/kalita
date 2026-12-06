@@ -1,0 +1,278 @@
+// SPDX-FileCopyrightText: 2026 Oleg Ekhlakov <o.ekhlakov@protonmail.com>
+// SPDX-License-Identifier: GPL-3.0-only
+
+package kalita.android
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import kalita.core.Dataset
+import kalita.core.JournalRow
+import kalita.presentation.JournalState
+import kalita.presentation.Strings
+
+private const val OLDER_ROWS_PAGE_SIZE = 50
+private const val SCROLL_PREFETCH_THRESHOLD = 3
+private const val DOT_GRID_STEP_DP = 16
+private const val DOT_RADIUS_DP = 0.4f
+private const val DOT_ALPHA = 0.06f
+private const val JOURNAL_DARK_BG_ARGB = 0xFF24272CL
+
+internal data class JournalScreenState(
+    val dataset: Dataset,
+    val journalState: JournalState,
+    val chips: JournalChipSelection,
+    val readOnly: Boolean,
+    val syncText: String?,
+    val syncing: Boolean,
+    val pendingReceiptCount: Int,
+)
+
+internal data class JournalScreenActions(
+    val onChipsChange: (JournalChipSelection) -> Unit,
+    val onSearchChange: (String) -> Unit,
+    val onShowDeletedChange: (Boolean) -> Unit,
+    val onExport: () -> Unit,
+    val onAddOperation: () -> Unit,
+    val onOpenDetails: (JournalRow) -> Unit,
+    val onEditOperation: (JournalRow) -> Unit,
+    val onCopyOperation: (JournalRow) -> Unit,
+    val onDeleteOperation: (Long) -> Unit,
+    val onRestoreOperation: (Long) -> Unit,
+    val onOpenSaldo: () -> Unit,
+    val onSync: () -> Unit,
+    val onOpenReceipts: () -> Unit,
+    val onImportReceipt: () -> Unit,
+    val onCaptureReceipt: () -> Unit,
+    val onOpenDictionaries: () -> Unit,
+    val onOpenStatement: () -> Unit,
+    val onOpenInbox: () -> Unit,
+    val onOpenRules: () -> Unit,
+    val onOpenMappings: () -> Unit,
+    val onOpenReceiptRules: () -> Unit,
+    val onOpenDuplicateCheck: () -> Unit,
+    val onMoveToNextcloud: () -> Unit,
+    val onOpenFromNextcloud: () -> Unit,
+)
+
+@Composable
+internal fun JournalScreen(
+    state: JournalScreenState,
+    actions: JournalScreenActions,
+) {
+    // Confirms before a destructive soft-delete (FR-A4), same as the desktop grid's own QMessageBox.
+    var confirmDelete by remember { mutableStateOf<JournalRow?>(null) }
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    var showSummary by rememberSaveable { mutableStateOf(false) }
+    val darkJournal = isSystemInDarkTheme()
+    val journalBackground = if (darkJournal) Color(JOURNAL_DARK_BG_ARGB) else MaterialTheme.colorScheme.background
+
+    Column(modifier = Modifier.fillMaxSize().journalBackground(journalBackground, darkJournal)) {
+        JournalTopBar(
+            state = state,
+            actions = actions,
+            showSummary = showSummary,
+            onToggleFilters = { filtersOpen = !filtersOpen },
+            onToggleSummary = { showSummary = !showSummary },
+        )
+        JournalSyncAndFilters(state, actions, filtersOpen)
+        Text(
+            "Доходы и расходы",
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Text(
+            periodLabel(state.chips.period),
+            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.labelMedium,
+        )
+        if (showSummary) PeriodSummaryPanel(state.dataset, state.journalState)
+        HorizontalDivider()
+        if (state.readOnly) {
+            Text(
+                "Только просмотр — база открыта в другом месте",
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            HorizontalDivider()
+        }
+        JournalOperationsList(
+            state = state,
+            actions = actions,
+            journalBackground = journalBackground,
+            onRequestDelete = { row -> confirmDelete = row },
+        )
+    }
+    confirmDelete?.let { row ->
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text(Strings.CONFIRM_DELETE_TITLE) },
+            text = { Text(Strings.confirmDeleteOperations(1)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    actions.onDeleteOperation(row.operation.id)
+                    confirmDelete = null
+                }) { Text(Strings.DELETE) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(Strings.CANCEL) } },
+        )
+    }
+}
+
+private fun Modifier.journalBackground(
+    journalBackground: Color,
+    darkJournal: Boolean,
+): Modifier =
+    background(journalBackground).drawBehind {
+        if (!darkJournal) return@drawBehind
+        val step = DOT_GRID_STEP_DP.dp.toPx()
+        var y = step / 2
+        while (y < size.height) {
+            var x = step / 2
+            while (x < size.width) {
+                drawCircle(Color.White.copy(alpha = DOT_ALPHA), radius = DOT_RADIUS_DP.dp.toPx(), center = Offset(x, y))
+                x += step
+            }
+            y += step
+        }
+    }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun JournalOperationsList(
+    state: JournalScreenState,
+    actions: JournalScreenActions,
+    journalBackground: Color,
+    onRequestDelete: (JournalRow) -> Unit,
+) {
+    val jState = state.journalState
+    val olderRows =
+        remember(state.dataset, jState.filter, jState.textFilter, jState.showDeleted, jState.reductionCurrencyId) {
+            olderJournalRows(state.dataset, jState)
+        }
+    var olderCount by remember(jState.filter, jState.textFilter, jState.showDeleted, state.dataset) {
+        mutableIntStateOf(0)
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(jState.filter, jState.textFilter) { listState.scrollToItem(0) }
+    LaunchedEffect(listState, olderRows.size) {
+        snapshotFlow {
+            Triple(
+                listState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: -1,
+                olderCount,
+                listState.isScrollInProgress,
+            )
+        }.collect { (last, count, scrolling) ->
+            val nearBottom = last >= 0 && last >= listState.layoutInfo.totalItemsCount - SCROLL_PREFETCH_THRESHOLD
+            if (scrolling && nearBottom && count < olderRows.size) {
+                olderCount = (count + OLDER_ROWS_PAGE_SIZE).coerceAtMost(olderRows.size)
+            }
+        }
+    }
+    val rowActions =
+        JournalRowActions(
+            onOpen = actions.onOpenDetails,
+            onEdit = actions.onEditOperation,
+            onCopy = actions.onCopyOperation,
+            onDelete = onRequestDelete,
+            onRestore = { row -> actions.onRestoreOperation(row.operation.id) },
+        )
+    val visibleRows = remember(jState.rows, olderRows, olderCount) { jState.rows + olderRows.take(olderCount) }
+    val groups = remember(visibleRows) { groupByDay(visibleRows) }
+    LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
+        groups.forEach { group ->
+            stickyHeader(key = "header-${group.date}") { DayHeader(group, journalBackground) }
+            items(group.rows, key = { it.operation.id }) { row ->
+                JournalRowItem(state.dataset, row, state.readOnly, rowActions)
+                HorizontalDivider()
+            }
+        }
+        if (olderCount < olderRows.size) {
+            item(key = "older-operations") {
+                TextButton(
+                    onClick = { olderCount = (olderCount + OLDER_ROWS_PAGE_SIZE).coerceAtMost(olderRows.size) },
+                ) {
+                    Text("Показать более ранние операции")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JournalSyncAndFilters(
+    state: JournalScreenState,
+    actions: JournalScreenActions,
+    filtersOpen: Boolean,
+) {
+    if (state.syncText != null) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (state.syncing) "Синхронизация…" else state.syncText,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = actions.onSync, enabled = !state.syncing) { Text("Синхронизировать") }
+        }
+    }
+    AnimatedVisibility(visible = filtersOpen) {
+        Column {
+            OutlinedTextField(
+                value = state.journalState.textFilter,
+                onValueChange = actions.onSearchChange,
+                placeholder = { Text(Strings.SEARCH) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+            FilterChipsRow(dataset = state.dataset, chips = state.chips, onChipsChange = actions.onChipsChange)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = state.journalState.showDeleted,
+                    onClick = { actions.onShowDeletedChange(!state.journalState.showDeleted) },
+                    label = { Text(Strings.SHOW_DELETED) },
+                )
+            }
+        }
+    }
+}

@@ -27,7 +27,11 @@ class ChangeSetBuilder(
     fun nextTempKey(): TempKey = TempKey("t${++tempKeyCounter}")
 
     /** Insert a new row. Audit fields (`Creator`, `DateCreate`, `Editor`, `DateEdit`) are added. */
-    fun insert(table: Table, tempKey: TempKey, values: Map<String, Any?>): ChangeSetBuilder {
+    fun insert(
+        table: Table,
+        tempKey: TempKey,
+        values: Map<String, Any?>,
+    ): ChangeSetBuilder {
         ops += Op.Insert(table, tempKey, values + auditInsertFields())
         return this
     }
@@ -38,32 +42,46 @@ class ChangeSetBuilder(
      *
      * @throws IllegalArgumentException if the row is missing from the snapshot.
      */
-    fun update(table: Table, id: Long, newValues: Map<String, Any?>): ChangeSetBuilder {
+    fun update(
+        table: Table,
+        id: Long,
+        newValues: Map<String, Any?>,
+    ): ChangeSetBuilder {
         val row = requireRow(table, id)
-        val fields = buildMap<String, FieldChange>(newValues.size + 2) {
-            for ((col, newVal) in newValues) {
-                put(col, FieldChange(base = row[col], new = newVal))
+        val fields =
+            buildMap<String, FieldChange>(newValues.size + 2) {
+                for ((col, newVal) in newValues) {
+                    put(col, FieldChange(base = row[col], new = newVal))
+                }
+                putAll(auditUpdateFields(row))
             }
-            putAll(auditUpdateFields(row))
-        }
         ops += Op.Update(table, RowRef.Existing(id), fields)
         return this
     }
 
-    fun softDelete(table: Table, id: Long): ChangeSetBuilder {
+    fun softDelete(
+        table: Table,
+        id: Long,
+    ): ChangeSetBuilder {
         val row = requireRow(table, id)
         ops += Op.SetDeleted(table, RowRef.Existing(id), base = row["del"] == true, new = true)
         return this
     }
 
-    fun restore(table: Table, id: Long): ChangeSetBuilder {
+    fun restore(
+        table: Table,
+        id: Long,
+    ): ChangeSetBuilder {
         val row = requireRow(table, id)
         ops += Op.SetDeleted(table, RowRef.Existing(id), base = row["del"] == true, new = false)
         return this
     }
 
     /** Physical delete (only rates, dev_plan.md §5.5); captures the full base row. */
-    fun hardDelete(table: Table, id: Long): ChangeSetBuilder {
+    fun hardDelete(
+        table: Table,
+        id: Long,
+    ): ChangeSetBuilder {
         val row = requireRow(table, id)
         ops += Op.HardDelete(table, RowRef.Existing(id), baseRow = row)
         return this
@@ -88,28 +106,34 @@ class ChangeSetBuilder(
         return this
     }
 
-    fun build(description: String): ChangeSet = ChangeSet(
-        id = UUID.randomUUID(),
-        device = device,
-        author = audit.userId,
-        createdAt = Instant.now(),
-        description = description,
-        ops = ops.toList(),
-    )
+    fun build(description: String): ChangeSet =
+        ChangeSet(
+            id = UUID.randomUUID(),
+            device = device,
+            author = audit.userId,
+            createdAt = Instant.now(),
+            description = description,
+            ops = ops.toList(),
+        )
 
-    private fun requireRow(table: Table, id: Long): Row =
+    private fun requireRow(
+        table: Table,
+        id: Long,
+    ): Row =
         snapshot.row(table, id)
             ?: throw IllegalArgumentException("Row $id not found in ${table.tableName}")
 
-    private fun auditInsertFields(): Map<String, Any?> = mapOf(
-        "Creator" to audit.userId?.toLong(),
-        "DateCreate" to audit.timestamp,
-        "Editor" to audit.userId?.toLong(),
-        "DateEdit" to audit.timestamp,
-    )
+    private fun auditInsertFields(): Map<String, Any?> =
+        mapOf(
+            "Creator" to audit.userId?.toLong(),
+            "DateCreate" to audit.timestamp,
+            "Editor" to audit.userId?.toLong(),
+            "DateEdit" to audit.timestamp,
+        )
 
-    private fun auditUpdateFields(row: Row): Map<String, FieldChange> = mapOf(
-        "Editor" to FieldChange(base = row["Editor"], new = audit.userId?.toLong()),
-        "DateEdit" to FieldChange(base = row["DateEdit"], new = audit.timestamp),
-    )
+    private fun auditUpdateFields(row: Row): Map<String, FieldChange> =
+        mapOf(
+            "Editor" to FieldChange(base = row["Editor"], new = audit.userId?.toLong()),
+            "DateEdit" to FieldChange(base = row["DateEdit"], new = audit.timestamp),
+        )
 }

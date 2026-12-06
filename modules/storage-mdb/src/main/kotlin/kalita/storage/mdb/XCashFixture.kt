@@ -7,11 +7,16 @@ import java.io.File
 import java.math.BigDecimal
 import java.time.LocalDateTime
 
+private const val AMOUNT_PER_OPERATION = 10L
+
 /**
  * Empty database with the exact MVP table layout of dev_plan.md appendix A (generated from
  * [XCASH_SCHEMA], no vendor data). Used by tests and as the base for stage 1 fixtures.
  */
-fun createXCashSchemaFixture(file: File, primaryKeyFlag: Boolean = true): File {
+fun createXCashSchemaFixture(
+    file: File,
+    primaryKeyFlag: Boolean = true,
+): File {
     Jackcess.create(file).use { db ->
         for (spec in XCASH_SCHEMA) {
             val builder = TableBuilder(spec.table.tableName)
@@ -21,7 +26,9 @@ fun createXCashSchemaFixture(file: File, primaryKeyFlag: Boolean = true): File {
                 builder.addColumn(column)
             }
             if (primaryKeyFlag) {
-                builder.addIndex(Jackcess.primaryKey(Jackcess.indexOn(IndexBuilder(Jackcess.PRIMARY_KEY_NAME), true, "id")))
+                builder.addIndex(
+                    Jackcess.primaryKey(Jackcess.indexOn(IndexBuilder(Jackcess.PRIMARY_KEY_NAME), true, "id")),
+                )
             } else {
                 // Real X-Cash files: a unique index on id, but without the primary-key flag.
                 builder.addIndex(Jackcess.unique(Jackcess.indexOn(IndexBuilder("idxId"), true, "id")))
@@ -39,11 +46,15 @@ fun createXCashSchemaFixture(file: File, primaryKeyFlag: Boolean = true): File {
  * Full-schema database with demo data: accounts, operation types, budget items, and operations.
  * Used by the `--self-test` smoke check and integration tests that need a populated DB.
  */
-fun createDemoFixture(file: File, operationCount: Int = 12, softDeleteEvery: Int = 4): File {
+fun createDemoFixture(
+    file: File,
+    operationCount: Int = 12,
+    softDeleteEvery: Int = 4,
+): File {
     createXCashSchemaFixture(file)
     Jackcess.open(file).use { db ->
         val accounts = db.getTable("Account")
-        for ((i, name) in listOf("Кошелёк", "Карта", "Вклад", "Заначка", "Копилка").withIndex()) {
+        for (name in listOf("Кошелёк", "Карта", "Вклад", "Заначка", "Копилка")) {
             accounts.addRow(Jackcess.AUTO_NUMBER, null, null, null, null, false, name)
         }
         val types = db.getTable("TypeOper")
@@ -55,13 +66,20 @@ fun createDemoFixture(file: File, operationCount: Int = 12, softDeleteEvery: Int
         for (i in 1..operationCount) {
             ops.addRow(
                 Jackcess.AUTO_NUMBER,
-                null, null, null, null,
+                null,
+                null,
+                null,
+                null,
                 i % softDeleteEvery == 0,
                 now.minusDays(i.toLong()),
-                BigDecimal.valueOf(i * 10L),
-                null, null, null,
+                BigDecimal.valueOf(i * AMOUNT_PER_OPERATION),
+                null,
+                null,
+                null,
                 "fixture operation $i",
-                null, null, null,
+                null,
+                null,
+                null,
             )
         }
     }

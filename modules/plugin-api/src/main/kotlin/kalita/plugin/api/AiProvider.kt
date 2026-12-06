@@ -9,20 +9,35 @@ package kalita.plugin.api
  * never has to invent a number itself). [parametersJsonSchema] is a JSON Schema object, passed
  * through to the provider's own function-calling format by its implementation.
  */
-data class AiTool(val name: String, val description: String, val parametersJsonSchema: String)
+data class AiTool(
+    val name: String,
+    val description: String,
+    val parametersJsonSchema: String,
+)
 
 /** One entry of the conversation sent to [AiProvider.chat]. */
-data class AiMessage(val role: Role, val content: String) {
+data class AiMessage(
+    val role: Role,
+    val content: String,
+) {
     enum class Role { System, User, Assistant, Tool }
 }
 
 /** Either the model's final answer, or one or more tools it wants called before it continues. */
 sealed interface AiResponse {
-    data class Answer(val text: String) : AiResponse
+    data class Answer(
+        val text: String,
+    ) : AiResponse
 
-    data class ToolCalls(val calls: List<ToolCall>) : AiResponse
+    data class ToolCalls(
+        val calls: List<ToolCall>,
+    ) : AiResponse
 
-    data class ToolCall(val id: String, val name: String, val argumentsJson: String)
+    data class ToolCall(
+        val id: String,
+        val name: String,
+        val argumentsJson: String,
+    )
 }
 
 /**
@@ -32,5 +47,9 @@ sealed interface AiResponse {
  * the privacy preview and request log (§12.10, FR-AI10) stay complete.
  */
 interface AiProvider {
-    suspend fun chat(host: PluginHost, messages: List<AiMessage>, tools: List<AiTool>): AiResponse
+    suspend fun chat(
+        host: PluginHost,
+        messages: List<AiMessage>,
+        tools: List<AiTool>,
+    ): AiResponse
 }

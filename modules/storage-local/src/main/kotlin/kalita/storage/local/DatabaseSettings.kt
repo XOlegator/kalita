@@ -32,7 +32,9 @@ import java.time.LocalDate
  * rates» does not single one out ([Dataset.detectBaseCurrency]), and the duplicate control's
  * options ([DuplicateCheckOptions]) — whether every save is checked and how far amounts may drift.
  */
-class DatabaseSettings(private val dataDirectory: File) {
+class DatabaseSettings(
+    private val dataDirectory: File,
+) {
     private val file get() = File(dataDirectory, FILE_NAME)
 
     private fun read(): JsonObject =
@@ -42,26 +44,37 @@ class DatabaseSettings(private val dataDirectory: File) {
     var baseCurrencyId: Long?
         get() = read()[BASE_CURRENCY]?.jsonPrimitive?.longOrNull
         set(value) {
-            val next = JsonObject(
-                if (value == null) read() - BASE_CURRENCY else read() + (BASE_CURRENCY to JsonPrimitive(value)),
-            )
+            val next =
+                JsonObject(
+                    if (value == null) read() - BASE_CURRENCY else read() + (BASE_CURRENCY to JsonPrimitive(value)),
+                )
             write(next)
         }
 
     /** The duplicate control's options; unknown stored values fall back to the defaults. */
     fun duplicateOptions(): DuplicateCheckOptions {
         val o = read()
-        val mode = o[DUPLICATE_MODE]?.jsonPrimitive?.contentOrNull
-            ?.let { name -> DuplicateCheckMode.entries.firstOrNull { it.name == name } }
-            ?: DuplicateCheckOptions.DEFAULT.mode
+        val mode =
+            o[DUPLICATE_MODE]
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.let { name -> DuplicateCheckMode.entries.firstOrNull { it.name == name } }
+                ?: DuplicateCheckOptions.DEFAULT.mode
         // Bounded the way the search is: a larger tolerance would make every check throw.
-        val tolerance = o[DUPLICATE_TOLERANCE]?.jsonPrimitive?.contentOrNull
-            ?.let { runCatching { BigDecimal(it) }.getOrNull() }
-            ?.takeIf { it.signum() >= 0 && it <= DuplicateSearch.MAX_AMOUNT_TOLERANCE }
-            ?: DuplicateCheckOptions.DEFAULT.amountTolerance
-        val days = o[DUPLICATE_DAYS]?.jsonPrimitive?.longOrNull?.toInt()
-            ?.takeIf { it in 0..31 }
-            ?: DuplicateCheckOptions.DEFAULT.daysWindow
+        val tolerance =
+            o[DUPLICATE_TOLERANCE]
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.let { runCatching { BigDecimal(it) }.getOrNull() }
+                ?.takeIf { it.signum() >= 0 && it <= DuplicateSearch.MAX_AMOUNT_TOLERANCE }
+                ?: DuplicateCheckOptions.DEFAULT.amountTolerance
+        val days =
+            o[DUPLICATE_DAYS]
+                ?.jsonPrimitive
+                ?.longOrNull
+                ?.toInt()
+                ?.takeIf { it in 0..31 }
+                ?: DuplicateCheckOptions.DEFAULT.daysWindow
         return DuplicateCheckOptions(mode, tolerance, days)
     }
 
@@ -79,27 +92,42 @@ class DatabaseSettings(private val dataDirectory: File) {
     /** Per-account inclusive last active dates, keyed by `Account.id` (empty when none set). */
     fun accountClosingDates(): Map<Long, LocalDate> {
         val obj = runCatching { read()[ACCOUNT_CLOSING_DATES]?.jsonObject }.getOrNull() ?: return emptyMap()
-        val result = LinkedHashMap<Long, LocalDate>()
-        for ((key, value) in obj) {
-            val id = key.toLongOrNull() ?: continue
-            val dateStr = value.jsonPrimitive.contentOrNull ?: continue
-            val date = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
-            result[id] = date
+        return buildMap {
+            for ((key, value) in obj) {
+                parseClosingEntry(key, value.jsonPrimitive.contentOrNull)?.let { (id, date) -> put(id, date) }
+            }
         }
-        return result
     }
 
+    private fun parseClosingEntry(
+        key: String,
+        dateStr: String?,
+    ): Pair<Long, LocalDate>? =
+        key.toLongOrNull()?.let { id ->
+            dateStr?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { id to it }
+        }
+
     /** Sets or clears (`closedOn == null`) the inclusive closing date for [accountId]. */
-    fun setAccountClosingDate(accountId: Long, closedOn: LocalDate?) {
+    fun setAccountClosingDate(
+        accountId: Long,
+        closedOn: LocalDate?,
+    ) {
         val current = accountClosingDates().toMutableMap()
         if (closedOn == null) current.remove(accountId) else current[accountId] = closedOn
         val root = read()
-        val next = if (current.isEmpty()) {
-            JsonObject(root - ACCOUNT_CLOSING_DATES)
-        } else {
-            val encoded = JsonObject(current.entries.associate { (id, date) -> id.toString() to JsonPrimitive(date.toString()) })
-            JsonObject(root + (ACCOUNT_CLOSING_DATES to encoded))
-        }
+        val next =
+            if (current.isEmpty()) {
+                JsonObject(root - ACCOUNT_CLOSING_DATES)
+            } else {
+                val encoded =
+                    JsonObject(
+                        current.entries.associate { (id, date) ->
+                            id.toString() to
+                                JsonPrimitive(date.toString())
+                        },
+                    )
+                JsonObject(root + (ACCOUNT_CLOSING_DATES to encoded))
+            }
         write(next)
     }
 
@@ -123,8 +151,9 @@ class DatabaseSettings(private val dataDirectory: File) {
 /** [toDataset] with this database's own settings applied — what every shell shows and computes from. */
 fun DbSnapshot.toDataset(dataDirectory: File?): Dataset =
     toDataset().let { dataset ->
-        if (dataDirectory == null) dataset
-        else {
+        if (dataDirectory == null) {
+            dataset
+        } else {
             val settings = DatabaseSettings(dataDirectory)
             dataset
                 .withBaseCurrency(settings.baseCurrencyId)

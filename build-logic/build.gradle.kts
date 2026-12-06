@@ -5,6 +5,12 @@ plugins {
     `kotlin-dsl`
 }
 
+kotlin {
+    compilerOptions {
+        allWarningsAsErrors.set(true)
+    }
+}
+
 repositories {
     google()
     mavenCentral()
@@ -24,6 +30,9 @@ dependencies {
     // SBOM generation for release artifacts (dev_plan.md §13.4) — keep this version equal to
     // `cyclonedx` in gradle/libs.versions.toml.
     implementation("org.cyclonedx.bom:org.cyclonedx.bom.gradle.plugin:3.6.1")
+    // Static analysis & style checking (dev_plan.md §13.3) — keep equal to gradle/libs.versions.toml.
+    implementation("dev.detekt:detekt-gradle-plugin:2.0.0-alpha.7")
+    implementation("org.jlleitschuh.gradle:ktlint-gradle:14.2.0")
     // PatchJackcessForAndroidTask (kalita.buildlogic): rewrites Jackcess's java.lang.System.Logger
     // usage, which doesn't exist on Android (see that task's own comment), to a local shim type.
     implementation("org.ow2.asm:asm:9.11.1")

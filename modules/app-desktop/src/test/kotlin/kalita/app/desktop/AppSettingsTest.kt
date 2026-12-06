@@ -157,7 +157,8 @@ class AppSettingsTest {
         val s = AppSettings(tempDir)
         s.addOrReplaceSavedView(SavedView("Вид", "aa", emptyList(), "", null, "{}"))
         s.addOrReplaceSavedView(SavedView("Вид", "bb", listOf("Amount"), "Amount:true", 2L, "{\"v\":2}"))
-        s.savedViews shouldContainExactly listOf(SavedView("Вид", "bb", listOf("Amount"), "Amount:true", 2L, "{\"v\":2}"))
+        s.savedViews shouldContainExactly
+            listOf(SavedView("Вид", "bb", listOf("Amount"), "Amount:true", 2L, "{\"v\":2}"))
     }
 
     @Test
@@ -166,7 +167,8 @@ class AppSettingsTest {
         s.addOrReplaceSavedView(SavedView("Вид 1", "aa", emptyList(), "", null, "{}"))
         s.addOrReplaceSavedView(SavedView("Вид 2", "bb", emptyList(), "", null, "{}"))
         s.removeSavedView("Вид 1")
-        AppSettings(tempDir).savedViews shouldContainExactly listOf(SavedView("Вид 2", "bb", emptyList(), "", null, "{}"))
+        AppSettings(tempDir).savedViews shouldContainExactly
+            listOf(SavedView("Вид 2", "bb", emptyList(), "", null, "{}"))
     }
 
     @Test

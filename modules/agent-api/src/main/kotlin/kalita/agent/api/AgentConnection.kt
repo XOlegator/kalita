@@ -22,7 +22,11 @@ import java.math.BigDecimal
  * is the key a human picks in the desktop app's settings screen (or `kalita agent add`) and the
  * same string `kalita mcp --connection` is given, not a generated id.
  */
-data class AgentConnection(val name: String, val mode: WriteMode, val limits: WriteLimits = WriteLimits())
+data class AgentConnection(
+    val name: String,
+    val mode: WriteMode,
+    val limits: WriteLimits = WriteLimits(),
+)
 
 /**
  * Named connections persisted per database (`<dataDirectory>/agent-connections.json`), so the
@@ -30,14 +34,14 @@ data class AgentConnection(val name: String, val mode: WriteMode, val limits: Wr
  * the same list without either side hardcoding it. Whole-file rewrite on every change, same
  * simplicity-first choice [InboxStore] documents for a file this small.
  */
-class AgentConnectionStore(dataDirectory: File) {
+class AgentConnectionStore(
+    dataDirectory: File,
+) {
     private val file = File(dataDirectory, "agent-connections.json")
 
     fun list(): List<AgentConnection> {
-        if (!file.isFile) return emptyList()
-        val text = file.readText()
-        if (text.isBlank()) return emptyList()
-        return Json.parseToJsonElement(text).jsonArray.map(::decode)
+        val text = if (file.isFile) file.readText() else ""
+        return if (text.isBlank()) emptyList() else Json.parseToJsonElement(text).jsonArray.map(::decode)
     }
 
     fun find(name: String): AgentConnection? = list().firstOrNull { it.name == name }
@@ -56,22 +60,24 @@ class AgentConnectionStore(dataDirectory: File) {
         file.writeText(JsonArray(connections.map(::encode)).toString())
     }
 
-    private fun encode(c: AgentConnection): JsonObject = buildJsonObject {
-        put("name", c.name)
-        put("mode", c.mode.name)
-        c.limits.maxOperationAmount?.let { put("maxOperationAmount", it.toPlainString()) }
-        c.limits.maxDailyAmount?.let { put("maxDailyAmount", it.toPlainString()) }
-    }
+    private fun encode(c: AgentConnection): JsonObject =
+        buildJsonObject {
+            put("name", c.name)
+            put("mode", c.mode.name)
+            c.limits.maxOperationAmount?.let { put("maxOperationAmount", it.toPlainString()) }
+            c.limits.maxDailyAmount?.let { put("maxDailyAmount", it.toPlainString()) }
+        }
 
     private fun decode(e: JsonElement): AgentConnection {
         val o = e.jsonObject
         return AgentConnection(
             name = o.getValue("name").jsonPrimitive.content,
             mode = WriteMode.valueOf(o.getValue("mode").jsonPrimitive.content),
-            limits = WriteLimits(
-                maxOperationAmount = o["maxOperationAmount"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
-                maxDailyAmount = o["maxDailyAmount"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
-            ),
+            limits =
+                WriteLimits(
+                    maxOperationAmount = o["maxOperationAmount"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
+                    maxDailyAmount = o["maxDailyAmount"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
+                ),
         )
     }
 }

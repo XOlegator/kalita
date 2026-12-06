@@ -29,7 +29,10 @@ data class SaldoTotal(
     val balance: BigDecimal get() = received.subtract(spent)
 }
 
-data class Saldo(val lines: List<SaldoLine>, val total: SaldoTotal)
+data class Saldo(
+    val lines: List<SaldoLine>,
+    val total: SaldoTotal,
+)
 
 /**
  * Account balances per (account, currency) over the live operations (dev_plan.md §5.3). A transfer
@@ -47,21 +50,42 @@ object SaldoService {
         val received = LinkedHashMap<Pair<Long, Long?>, BigDecimal>()
         val spent = LinkedHashMap<Pair<Long, Long?>, BigDecimal>()
         for (op in dataset.operations) {
-            if (op.deleted) continue
-            val amount = op.amount ?: continue
-            op.accountTo?.let { received.merge(it to op.currencyId, amount, BigDecimal::add) }
-            op.accountFrom?.let { spent.merge(it to op.currencyId, amount, BigDecimal::add) }
-        }
-        val lines = (received.keys + spent.keys)
-            .filter { (accountId, _) ->
-                if (periodFilter == null) true
-                else dataset.account(accountId)?.isActiveIn(periodFilter, today) ?: true
+            val amount = op.amount
+            if (!op.deleted && amount != null) {
+                op.accountTo?.let { received.merge(it to op.currencyId, amount, BigDecimal::add) }
+                op.accountFrom?.let { spent.merge(it to op.currencyId, amount, BigDecimal::add) }
             }
+        }
+        val lines = buildLines(received, spent, dataset, periodFilter, today)
+        return Saldo(lines, computeTotal(lines, rates, reductionCurrencyId))
+    }
+
+    private fun buildLines(
+        received: Map<Pair<Long, Long?>, BigDecimal>,
+        spent: Map<Pair<Long, Long?>, BigDecimal>,
+        dataset: Dataset,
+        periodFilter: JournalFilter?,
+        today: LocalDate,
+    ): List<SaldoLine> =
+        (received.keys + spent.keys)
+            .filter { (accountId, _) -> isAccountIncluded(dataset, accountId, periodFilter, today) }
             .sortedWith(compareBy({ it.first }, { it.second }))
             .map { key ->
                 SaldoLine(key.first, key.second, received[key] ?: BigDecimal.ZERO, spent[key] ?: BigDecimal.ZERO)
             }
 
+    private fun isAccountIncluded(
+        dataset: Dataset,
+        accountId: Long,
+        periodFilter: JournalFilter?,
+        today: LocalDate,
+    ): Boolean = periodFilter == null || (dataset.account(accountId)?.isActiveIn(periodFilter, today) ?: true)
+
+    private fun computeTotal(
+        lines: List<SaldoLine>,
+        rates: RateService,
+        reductionCurrencyId: Long?,
+    ): SaldoTotal {
         var totalReceived = BigDecimal.ZERO
         var totalSpent = BigDecimal.ZERO
         val withoutRate = LinkedHashSet<Long?>()
@@ -74,6 +98,6 @@ object SaldoService {
             totalReceived += line.received.multiply(rate)
             totalSpent += line.spent.multiply(rate)
         }
-        return Saldo(lines, SaldoTotal(totalReceived, totalSpent, withoutRate))
+        return SaldoTotal(totalReceived, totalSpent, withoutRate)
     }
 }

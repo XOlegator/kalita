@@ -39,7 +39,9 @@ class SaldoPresenter {
         val previousBase = rates.baseCurrencyId
         this.rates = RateService.of(dataset)
         val s = _state.value
-        if (s.reductionCurrencyId == null || (s.reductionCurrencyId == previousBase && previousBase != rates.baseCurrencyId)) {
+        if (s.reductionCurrencyId == null ||
+            (s.reductionCurrencyId == previousBase && previousBase != rates.baseCurrencyId)
+        ) {
             _state.value = s.copy(reductionCurrencyId = rates.baseCurrencyId)
         }
         recompute()
@@ -51,13 +53,17 @@ class SaldoPresenter {
     }
 
     /** Updates the viewing period filter used to hide accounts closed before the period. */
-    fun setPeriodFilter(filter: JournalFilter, today: LocalDate = LocalDate.now()) {
+    fun setPeriodFilter(
+        filter: JournalFilter,
+        today: LocalDate = LocalDate.now(),
+    ) {
         _state.value = _state.value.copy(periodFilter = filter)
         recompute(today)
     }
 
     private fun recompute(today: LocalDate = LocalDate.now()) {
         val s = _state.value
-        _state.value = s.copy(saldo = SaldoService.compute(dataset, rates, s.reductionCurrencyId, s.periodFilter, today))
+        _state.value =
+            s.copy(saldo = SaldoService.compute(dataset, rates, s.reductionCurrencyId, s.periodFilter, today))
     }
 }

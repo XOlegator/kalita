@@ -30,75 +30,131 @@ sealed interface XCashCompatReport {
      * [missing] tables and [missingColumns] (as `Table.Column`) would make X-Cash 2.1.1.54 stop with an
      * error on start-up or while using the corresponding feature.
      */
-    data class Incompatible(val missing: List<String>, val missingColumns: List<String>) : XCashCompatReport
+    data class Incompatible(
+        val missing: List<String>,
+        val missingColumns: List<String>,
+    ) : XCashCompatReport
 }
 
 sealed interface UpgradeResult {
-    data class Upgraded(val added: List<String>, val addedColumns: List<String>, val backup: File) : UpgradeResult
+    data class Upgraded(
+        val added: List<String>,
+        val addedColumns: List<String>,
+        val backup: File,
+    ) : UpgradeResult
+
     data object NothingToDo : UpgradeResult
-    data class Failed(val reason: String, val cause: Throwable? = null) : UpgradeResult
+
+    data class Failed(
+        val reason: String,
+        val cause: Throwable? = null,
+    ) : UpgradeResult
 }
 
 object XCashCompat {
-    private class TableDef(val name: String) {
-        val columns = mutableListOf<Triple<String, DataType, Int>>()
-        val autoNumber = mutableSetOf<String>()
-        val indexes = mutableListOf<Triple<String, Boolean, List<String>>>()
-        val rows = mutableListOf<List<String?>>()
-    }
-
-    private class ColumnDef(val table: String, val name: String, val type: DataType, val size: Int)
-
-    private class Definitions(val tables: List<TableDef>, val columns: List<ColumnDef>)
-
-    private val definitions: Definitions by lazy { parse() }
+    private val definitions: XCashCompatDefinitions by lazy { parseCompatDefinitions() }
 
     fun check(file: File): XCashCompatReport =
         Jackcess.open(file, readOnly = true).use { db ->
-            val tables = missing(db).map(TableDef::name)
-            val columns = missingColumns(db).map { "${it.table}.${it.name}" }
-            if (tables.isEmpty() && columns.isEmpty()) XCashCompatReport.Compatible else XCashCompatReport.Incompatible(tables, columns)
+            val tables = findMissingTables(definitions, db).map(XCashTableDef::name)
+            val columns = findMissingColumns(definitions, db).map { "${it.table}.${it.name}" }
+            if (tables.isEmpty() &&
+                columns.isEmpty()
+            ) {
+                XCashCompatReport.Compatible
+            } else {
+                XCashCompatReport.Incompatible(tables, columns)
+            }
         }
 
     /**
      * Copy → add tables to the copy → reopen and verify → backup the original → atomic replace
      * (same discipline as [AtomicCommit]). The working file is untouched on any failure.
      */
-    fun upgrade(workingFile: File, reference: File? = null): UpgradeResult {
-        val target = try {
-            workingFile.toPath().toRealPath().toFile()
-        } catch (e: IOException) {
-            return UpgradeResult.Failed(e.message ?: e.javaClass.simpleName, e)
-        }
-        val tmp = File(target.parentFile, target.name + ".kalita-tmp")
-        try {
-            Files.copy(target.toPath(), tmp.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            val (added, addedColumns) = Jackcess.open(tmp, autoSync = false).use { db ->
-                val todo = missing(db)
-                todo.forEach { create(db, it) }
-                val columns = missingColumns(db)
-                columns.forEach { c ->
-                    val column = ColumnBuilder(c.name, c.type)
-                    if (c.size > 0) Jackcess.lengthInUnits(column, c.size)
-                    column.addToTable(db.getTable(c.table))
-                }
-                if (reference != null) syncMetadata(db, reference)
-                db.flush()
-                todo.map(TableDef::name) to columns.map { "${it.table}.${it.name}" }
+    fun upgrade(
+        workingFile: File,
+        reference: File? = null,
+    ): UpgradeResult {
+        val target =
+            try {
+                workingFile.toPath().toRealPath().toFile()
+            } catch (e: IOException) {
+                return UpgradeResult.Failed(e.message ?: e.javaClass.simpleName, e)
             }
-            if (added.isEmpty() && addedColumns.isEmpty() && reference == null) return UpgradeResult.NothingToDo
-            verify(tmp, added, addedColumns)?.let { return UpgradeResult.Failed("verification failed: $it") }
-            if (reference != null) verifyMetadata(tmp, reference)?.let { return UpgradeResult.Failed("verification failed: $it") }
-            val backup = File(target.parentFile, target.nameWithoutExtension + ".pre-xcash-upgrade-" + STAMP.format(LocalDateTime.now()) + ".mdb")
-            Files.copy(target.toPath(), backup.toPath(), StandardCopyOption.COPY_ATTRIBUTES)
-            FileChannel.open(tmp.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            return UpgradeResult.Upgraded(added, addedColumns, backup)
-        } catch (e: Exception) {
-            return UpgradeResult.Failed(e.message ?: e.javaClass.simpleName, e)
+        return try {
+            performUpgrade(target, reference)
+        } catch (e: IOException) {
+            UpgradeResult.Failed(e.message ?: e.javaClass.simpleName, e)
+        } catch (e: IllegalArgumentException) {
+            UpgradeResult.Failed(e.message ?: e.javaClass.simpleName, e)
+        } catch (e: IllegalStateException) {
+            UpgradeResult.Failed(e.message ?: e.javaClass.simpleName, e)
+        }
+    }
+
+    private fun performUpgrade(
+        target: File,
+        reference: File?,
+    ): UpgradeResult {
+        val tmp = File(target.parentFile, target.name + ".kalita-tmp")
+        return try {
+            Files.copy(target.toPath(), tmp.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            val (added, addedColumns) = applyChanges(tmp, reference)
+            val validationError =
+                if (added.isEmpty() && addedColumns.isEmpty() && reference == null) {
+                    null
+                } else {
+                    verify(tmp, added, addedColumns)
+                        ?: reference?.let { verifyMetadata(tmp, it) }
+                }
+            when {
+                added.isEmpty() && addedColumns.isEmpty() && reference == null -> UpgradeResult.NothingToDo
+                validationError != null -> UpgradeResult.Failed("verification failed: $validationError")
+                else -> commitUpgrade(target, tmp, added, addedColumns)
+            }
         } finally {
             tmp.delete()
         }
+    }
+
+    private fun applyChanges(
+        tmp: File,
+        reference: File?,
+    ): Pair<List<String>, List<String>> =
+        Jackcess.open(tmp, autoSync = false).use { db ->
+            val todo = findMissingTables(definitions, db)
+            todo.forEach { create(db, it) }
+            val columns = findMissingColumns(definitions, db)
+            columns.forEach { c ->
+                val column = ColumnBuilder(c.name, c.type)
+                if (c.size > 0) Jackcess.lengthInUnits(column, c.size)
+                column.addToTable(db.getTable(c.table))
+            }
+            if (reference != null) syncMetadata(db, reference)
+            db.flush()
+            todo.map(XCashTableDef::name) to columns.map { "${it.table}.${it.name}" }
+        }
+
+    private fun commitUpgrade(
+        target: File,
+        tmp: File,
+        added: List<String>,
+        addedColumns: List<String>,
+    ): UpgradeResult {
+        val backup =
+            File(
+                target.parentFile,
+                target.nameWithoutExtension + ".pre-xcash-upgrade-" + STAMP.format(LocalDateTime.now()) + ".mdb",
+            )
+        Files.copy(target.toPath(), backup.toPath(), StandardCopyOption.COPY_ATTRIBUTES)
+        FileChannel.open(tmp.toPath(), StandardOpenOption.WRITE).use { it.force(true) }
+        Files.move(
+            tmp.toPath(),
+            target.toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING,
+        )
+        return UpgradeResult.Upgraded(added, addedColumns, backup)
     }
 
     /**
@@ -107,10 +163,14 @@ object XCashCompat {
      * carries the previous generation of the set, and 2.1.1.54 then builds a blank «Доходы/Расходы» tab
      * (verified by swapping them one group at a time). They hold no user data.
      */
-    private val METADATA_TABLES = listOf("_Tables", "_Columns", "_Objects", "_Registers", "_RegistersColumns", "_RegistersTables")
+    private val METADATA_TABLES =
+        listOf("_Tables", "_Columns", "_Objects", "_Registers", "_RegistersColumns", "_RegistersTables")
 
     /** Replaces the rows of [METADATA_TABLES] with those of [reference], a pristine X-Cash 2.1.1.54 `Data.mdb`. */
-    private fun syncMetadata(db: Database, reference: File) {
+    private fun syncMetadata(
+        db: Database,
+        reference: File,
+    ) {
         Jackcess.open(reference, readOnly = true).use { ref ->
             db.isAllowAutoNumberInsert = true
             for (name in METADATA_TABLES) {
@@ -124,58 +184,180 @@ object XCashCompat {
         }
     }
 
-    private fun verifyMetadata(file: File, reference: File): String? =
+    private fun verifyMetadata(
+        file: File,
+        reference: File,
+    ): String? =
         Jackcess.open(file, readOnly = true).use { db ->
             Jackcess.open(reference, readOnly = true).use { ref ->
-                for (name in METADATA_TABLES) {
-                    val expected = ref.getTable(name).rowCount
-                    val actual = db.getTable(name).rowCount
-                    if (actual != expected) return "$name: expected $expected rows, found $actual"
-                    for (index in db.getTable(name).indexes) {
-                        val walked = Jackcess.cursor(index).count()
-                        if (walked != actual) return "$name: index ${index.name} lists $walked of $actual rows"
-                    }
-                }
-                null
+                METADATA_TABLES.firstNotNullOfOrNull { name -> verifyMetadataTable(db, ref, name) }
             }
         }
 
+    private fun verifyMetadataTable(
+        db: Database,
+        ref: Database,
+        name: String,
+    ): String? {
+        val expected = ref.getTable(name).rowCount
+        val actual = db.getTable(name).rowCount
+        return if (actual != expected) {
+            "$name: expected $expected rows, found $actual"
+        } else {
+            db.getTable(name).indexes.firstNotNullOfOrNull { index ->
+                val walked = Jackcess.cursor(index).count()
+                if (walked != actual) "$name: index ${index.name} lists $walked of $actual rows" else null
+            }
+        }
+    }
+
     private val STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
 
-    /** Raw catalog names, trimmed: old databases hold e.g. `_Conformity ` (trailing space) that the table lookup misses. */
-    private fun catalogNames(db: Database): Set<String> =
-        db.getSystemTable("MSysObjects").map { it["Name"].toString().trim().lowercase() }.toSet()
+    private fun create(
+        db: Database,
+        def: XCashTableDef,
+    ) = createCompatTable(db, def)
 
-    private fun missing(db: Database): List<TableDef> {
-        val have = catalogNames(db)
-        return definitions.tables.filter { it.name.trim().lowercase() !in have }
+    private fun verify(
+        file: File,
+        added: List<String>,
+        addedColumns: List<String>,
+    ): String? = verifyUpgradedCopy(definitions, file, added, addedColumns)
+}
+
+/**
+ * Raw catalog names, trimmed: old databases hold e.g. `_Conformity ` (trailing space)
+ * that the table lookup misses.
+ */
+private fun catalogNames(db: Database): Set<String> =
+    db.getSystemTable("MSysObjects").map { it["Name"].toString().trim().lowercase() }.toSet()
+
+private fun findMissingTables(
+    definitions: XCashCompatDefinitions,
+    db: Database,
+): List<XCashTableDef> {
+    val have = catalogNames(db)
+    return definitions.tables.filter { it.name.trim().lowercase() !in have }
+}
+
+private fun findMissingColumns(
+    definitions: XCashCompatDefinitions,
+    db: Database,
+): List<XCashColumnDef> =
+    definitions.columns.filter { c ->
+        val table = db.getTable(c.table)
+        table != null && table.columns.none { it.name.equals(c.name, ignoreCase = true) }
     }
 
-    private fun missingColumns(db: Database): List<ColumnDef> =
-        definitions.columns.filter { c ->
-            val table = db.getTable(c.table)
-            table != null && table.columns.none { it.name.equals(c.name, ignoreCase = true) }
-        }
+private fun createCompatTable(
+    db: Database,
+    def: XCashTableDef,
+) {
+    val builder = TableBuilder(def.name)
+    for ((name, type, size) in def.columns) {
+        val column = ColumnBuilder(name, type)
+        if (size > 0) Jackcess.lengthInUnits(column, size)
+        if (name in def.autoNumber) Jackcess.autoNumber(column)
+        builder.addColumn(column)
+    }
+    for ((name, primary, columns) in def.indexes) {
+        val index = indexOnColumns(IndexBuilder(name), true, columns)
+        builder.addIndex(if (primary) Jackcess.primaryKey(index) else index)
+    }
+    val table = builder.toTable(db)
+    for (row in def.rows) {
+        val values =
+            LinkedHashMap<String, Any?>(def.columns.size).apply {
+                def.columns.forEachIndexed { i, (name, type, _) ->
+                    put(
+                        name,
+                        if (name in def.autoNumber) Jackcess.AUTO_NUMBER else convertCompatValue(row[i], type),
+                    )
+                }
+            }
+        table.addRowFromMap(values)
+    }
+}
 
-    private fun create(db: Database, def: TableDef) {
-        val builder = TableBuilder(def.name)
-        for ((name, type, size) in def.columns) {
-            val column = ColumnBuilder(name, type)
-            if (size > 0) Jackcess.lengthInUnits(column, size)
-            if (name in def.autoNumber) Jackcess.autoNumber(column)
-            builder.addColumn(column)
-        }
-        for ((name, primary, columns) in def.indexes) {
-            val index = Jackcess.indexOn(IndexBuilder(name), true, *columns.toTypedArray())
-            builder.addIndex(if (primary) Jackcess.primaryKey(index) else index)
-        }
-        val table = builder.toTable(db)
-        for (row in def.rows) {
-            table.addRow(*def.columns.mapIndexed { i, (name, type, _) -> if (name in def.autoNumber) Jackcess.AUTO_NUMBER else convert(row[i], type) }.toTypedArray())
-        }
+private fun verifyUpgradedCopy(
+    definitions: XCashCompatDefinitions,
+    file: File,
+    added: List<String>,
+    addedColumns: List<String>,
+): String? =
+    Jackcess.open(file, readOnly = true).use { db ->
+        added.firstNotNullOfOrNull { verifyAddedTable(definitions, db, it) }
+            ?: addedColumns.firstNotNullOfOrNull { verifyAddedColumn(db, it) }
+            ?: (SchemaFingerprint.check(db) as? SchemaCheck.Mismatch)?.let { "schema changed: ${it.problems}" }
     }
 
-    private fun convert(raw: String?, type: DataType): Any? = when {
+private fun verifyAddedTable(
+    definitions: XCashCompatDefinitions,
+    db: Database,
+    name: String,
+): String? {
+    val table = db.getTable(name) ?: return "$name missing after upgrade"
+    val expected =
+        definitions.tables
+            .first { it.name == name }
+            .rows.size
+    return if (table.rowCount != expected) {
+        "$name: expected $expected rows, found ${table.rowCount}"
+    } else {
+        table.indexes.firstNotNullOfOrNull { index ->
+            val walked = Jackcess.cursor(index).count()
+            if (walked != table.rowCount) {
+                "$name: index ${index.name} lists $walked of ${table.rowCount} rows"
+            } else {
+                null
+            }
+        }
+    }
+}
+
+private fun verifyAddedColumn(
+    db: Database,
+    qualified: String,
+): String? {
+    val (table, column) = qualified.split('.', limit = 2)
+    return if (db.getTable(table).columns.none { it.name == column }) {
+        "$qualified missing after upgrade"
+    } else {
+        null
+    }
+}
+
+private class XCashTableDef(
+    val name: String,
+) {
+    val columns = mutableListOf<Triple<String, DataType, Int>>()
+    val autoNumber = mutableSetOf<String>()
+    val indexes = mutableListOf<Triple<String, Boolean, List<String>>>()
+    val rows = mutableListOf<List<String?>>()
+}
+
+private class XCashColumnDef(
+    val table: String,
+    val name: String,
+    val type: DataType,
+    val size: Int,
+)
+
+private class XCashCompatDefinitions(
+    val tables: List<XCashTableDef>,
+    val columns: List<XCashColumnDef>,
+)
+
+private const val COL_TYPE = 3
+private const val COL_SIZE = 4
+private const val COL_AUTO = 4
+private const val COL_INDEX_COLS = 3
+
+private fun convertCompatValue(
+    raw: String?,
+    type: DataType,
+): Any? =
+    when {
         raw == null -> null
         type == DataType.LONG -> raw.toInt()
         type == DataType.BOOLEAN -> raw.toBoolean()
@@ -184,70 +366,51 @@ object XCashCompat {
         else -> raw
     }
 
-    private fun verify(file: File, added: List<String>, addedColumns: List<String>): String? =
-        Jackcess.open(file, readOnly = true).use { db ->
-            for (name in added) {
-                val table = db.getTable(name) ?: return "$name missing after upgrade"
-                val expected = definitions.tables.first { it.name == name }.rows.size
-                if (table.rowCount != expected) return "$name: expected $expected rows, found ${table.rowCount}"
-                for (index in table.indexes) {
-                    val walked = Jackcess.cursor(index).count()
-                    if (walked != table.rowCount) return "$name: index ${index.name} lists $walked of ${table.rowCount} rows"
-                }
-            }
-            for (qualified in addedColumns) {
-                val (table, column) = qualified.split('.', limit = 2)
-                if (db.getTable(table).columns.none { it.name == column }) return "$qualified missing after upgrade"
-            }
-            // Every pre-existing application table must still be readable.
-            (SchemaFingerprint.check(db) as? SchemaCheck.Mismatch)?.let { return "schema changed: ${it.problems}" }
-            null
+private fun unescapeCompatField(s: String): String? {
+    if (s == "\\N") return null
+    val sb = StringBuilder()
+    var i = 0
+    while (i < s.length) {
+        val c = s[i]
+        if (c == '\\' && i + 1 < s.length) {
+            sb.append(
+                when (val n = s[++i]) {
+                    't' -> '\t'
+                    'n' -> '\n'
+                    'r' -> '\r'
+                    else -> n
+                },
+            )
+        } else {
+            sb.append(c)
         }
-
-    private fun unescape(s: String): String? {
-        if (s == "\\N") return null
-        val sb = StringBuilder()
-        var i = 0
-        while (i < s.length) {
-            val c = s[i]
-            if (c == '\\' && i + 1 < s.length) {
-                sb.append(
-                    when (val n = s[++i]) {
-                        't' -> '\t'
-                        'n' -> '\n'
-                        'r' -> '\r'
-                        else -> n
-                    },
-                )
-            } else {
-                sb.append(c)
-            }
-            i++
-        }
-        return sb.toString()
+        i++
     }
+    return sb.toString()
+}
 
-    private fun parse(): Definitions {
-        val stream = XCashCompat::class.java.getResourceAsStream("xcash-2.1-extra-tables.tsv")
+private fun parseCompatDefinitions(): XCashCompatDefinitions {
+    val stream =
+        XCashCompat::class.java.getResourceAsStream("xcash-2.1-extra-tables.tsv")
             ?: error("xcash-2.1-extra-tables.tsv is missing from the classpath")
-        val result = mutableListOf<TableDef>()
-        val extraColumns = mutableListOf<ColumnDef>()
-        stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
-            for (line in lines) {
-                if (line.isBlank() || line.startsWith("#")) continue
-                val f = line.split('\t')
-                when (f[0]) {
-                    "A" -> extraColumns.add(ColumnDef(f[1], f[2], DataType.valueOf(f[3]), f[4].toInt()))
-                    "T" -> result += TableDef(f[1])
-                    "C" -> result.last().run {
-                        columns += Triple(f[1], DataType.valueOf(f[2]), f[3].toInt())
-                        if (f[4] == "1") autoNumber += f[1]
+    val result = mutableListOf<XCashTableDef>()
+    val extraColumns = mutableListOf<XCashColumnDef>()
+    stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+        for (line in lines) {
+            if (line.isBlank() || line.startsWith("#")) continue
+            val f = line.split('\t')
+            when (f[0]) {
+                "A" -> extraColumns.add(XCashColumnDef(f[1], f[2], DataType.valueOf(f[COL_TYPE]), f[COL_SIZE].toInt()))
+                "T" -> result += XCashTableDef(f[1])
+                "C" ->
+                    result.last().run {
+                        columns += Triple(f[1], DataType.valueOf(f[2]), f[COL_TYPE].toInt())
+                        if (f[COL_AUTO] == "1") autoNumber += f[1]
                     }
-                    "I" -> result.last().indexes += Triple(f[1], f[2] == "pk", f[3].split(','))
-                    "R" -> result.last().rows += f.drop(1).map(::unescape)
-                }
+                "I" -> result.last().indexes += Triple(f[1], f[2] == "pk", f[COL_INDEX_COLS].split(','))
+                "R" -> result.last().rows += f.drop(1).map(::unescapeCompatField)
             }
         }
-        return Definitions(result, extraColumns)
     }
+    return XCashCompatDefinitions(result, extraColumns)
 }

@@ -13,7 +13,10 @@ import java.util.concurrent.ConcurrentHashMap
 /** How a database may be used, decided when it is opened (FR-4). */
 sealed interface OpenMode {
     data object ReadWrite : OpenMode
-    data class ReadOnly(val reason: String) : OpenMode
+
+    data class ReadOnly(
+        val reason: String,
+    ) : OpenMode
 }
 
 /**
@@ -30,7 +33,6 @@ class DatabaseLock private constructor(
     private val lock: FileLock?,
     private val lockPath: String?,
 ) : AutoCloseable {
-
     private var closed = false
 
     @Synchronized
@@ -51,28 +53,39 @@ class DatabaseLock private constructor(
         private val heldInThisProcess = ConcurrentHashMap.newKeySet<String>()
 
         fun acquire(database: File): DatabaseLock {
-            jetLockFile(database)?.let { return readOnly("the original X-Cash appears to have the database open (${it.name} exists)") }
-
-            val lockFile = File(database.absoluteFile.parentFile, database.nameWithoutExtension + ".kalita.lock")
-            val path = try {
-                lockFile.canonicalPath
-            } catch (e: IOException) {
-                return readOnly("cannot resolve lock file: ${e.message}")
+            val jetLock = jetLockFile(database)
+            if (jetLock != null) {
+                return readOnly("the original X-Cash appears to have the database open (${jetLock.name} exists)")
             }
-            if (!heldInThisProcess.add(path)) return readOnly("the database is already open in this Kalita")
+            val lockFile = File(database.absoluteFile.parentFile, database.nameWithoutExtension + ".kalita.lock")
+            return runCatching { lockFile.canonicalPath }.fold(
+                onSuccess = { path -> acquireCanonical(lockFile, path) },
+                onFailure = { e -> readOnly("cannot resolve lock file: ${e.message}") },
+            )
+        }
 
+        private fun acquireCanonical(
+            lockFile: File,
+            path: String,
+        ): DatabaseLock {
+            if (!heldInThisProcess.add(path)) {
+                return readOnly("the database is already open in this Kalita")
+            }
             var channel: FileChannel? = null
-            try {
+            return try {
                 channel = RandomAccessFile(lockFile, "rw").channel
                 val lock = channel.tryLock()
-                if (lock != null) return DatabaseLock(OpenMode.ReadWrite, channel, lock, path)
-                channel.close()
-                heldInThisProcess.remove(path)
-                return readOnly("another Kalita instance has the database open")
+                if (lock != null) {
+                    DatabaseLock(OpenMode.ReadWrite, channel, lock, path)
+                } else {
+                    channel.close()
+                    heldInThisProcess.remove(path)
+                    readOnly("another Kalita instance has the database open")
+                }
             } catch (e: IOException) {
                 runCatching { channel?.close() }
                 heldInThisProcess.remove(path)
-                return readOnly("cannot lock the database: ${e.message}")
+                readOnly("cannot lock the database: ${e.message}")
             }
         }
 

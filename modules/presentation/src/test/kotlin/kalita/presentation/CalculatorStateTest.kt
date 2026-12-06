@@ -22,37 +22,62 @@ class CalculatorStateTest {
 
     @Test
     fun `decimal point is only accepted once per number`() {
-        val s = CalculatorState().digit('1').decimalPoint().digit('5').decimalPoint().digit('5')
+        val s =
+            CalculatorState()
+                .digit('1')
+                .decimalPoint()
+                .digit('5')
+                .decimalPoint()
+                .digit('5')
         s.display shouldBe "1.55"
     }
 
     @Test
     fun `add then equals`() {
-        val s = CalculatorState().digit('5').operator(CalculatorOp.Add).digit('3').evaluate()
+        val s =
+            CalculatorState()
+                .digit('5')
+                .operator(CalculatorOp.Add)
+                .digit('3')
+                .evaluate()
         s.value shouldBe BigDecimal("8")
     }
 
     @Test
     fun `chained operators evaluate left to right`() {
         // 5 + 3 * 2 = (5+3) * 2 = 16, same left-to-right chaining as a basic calculator
-        val s = CalculatorState().digit('5').operator(CalculatorOp.Add)
-            .digit('3').operator(CalculatorOp.Multiply)
-            .digit('2').evaluate()
+        val s =
+            CalculatorState()
+                .digit('5')
+                .operator(CalculatorOp.Add)
+                .digit('3')
+                .operator(CalculatorOp.Multiply)
+                .digit('2')
+                .evaluate()
         s.value shouldBe BigDecimal("16")
     }
 
     @Test
     fun `pressing a second operator without a new digit just swaps the pending one`() {
         // 5 +, then * without typing anything new, then 3 = -> 5 * 3, not 5 + 5
-        val s = CalculatorState().digit('5').operator(CalculatorOp.Add)
-            .operator(CalculatorOp.Multiply)
-            .digit('3').evaluate()
+        val s =
+            CalculatorState()
+                .digit('5')
+                .operator(CalculatorOp.Add)
+                .operator(CalculatorOp.Multiply)
+                .digit('3')
+                .evaluate()
         s.value shouldBe BigDecimal("15")
     }
 
     @Test
     fun `divide by zero yields zero instead of throwing`() {
-        val s = CalculatorState().digit('5').operator(CalculatorOp.Divide).digit('0').evaluate()
+        val s =
+            CalculatorState()
+                .digit('5')
+                .operator(CalculatorOp.Divide)
+                .digit('0')
+                .evaluate()
         s.value shouldBe BigDecimal.ZERO
     }
 
@@ -80,7 +105,12 @@ class CalculatorStateTest {
 
     @Test
     fun `clear resets display and any pending operator`() {
-        val s = CalculatorState().digit('5').operator(CalculatorOp.Add).digit('3').clear()
+        val s =
+            CalculatorState()
+                .digit('5')
+                .operator(CalculatorOp.Add)
+                .digit('3')
+                .clear()
         s.display shouldBe "0"
         s.value shouldBe BigDecimal.ZERO
     }
@@ -102,15 +132,25 @@ class CalculatorStateTest {
 
     @Test
     fun `percent with no pending operator divides by 100`() {
-        CalculatorState().digit('5').digit('0').percent().value shouldBe BigDecimal("0.5")
+        CalculatorState()
+            .digit('5')
+            .digit('0')
+            .percent()
+            .value shouldBe BigDecimal("0.5")
     }
 
     @Test
     fun `percent of an accumulated value, e g 200 plus 10 percent`() {
         // 200 + 10% -> 10% of 200 = 20; "=" then adds it to the 200
-        val s = CalculatorState().digit('2').digit('0').digit('0')
-            .operator(CalculatorOp.Add)
-            .digit('1').digit('0').percent()
+        val s =
+            CalculatorState()
+                .digit('2')
+                .digit('0')
+                .digit('0')
+                .operator(CalculatorOp.Add)
+                .digit('1')
+                .digit('0')
+                .percent()
         s.value shouldBe BigDecimal("20")
         s.evaluate().value shouldBe BigDecimal("220")
     }

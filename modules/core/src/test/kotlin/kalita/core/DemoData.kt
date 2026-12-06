@@ -49,67 +49,74 @@ object DemoData {
         currency: Long,
         type: Long,
         item: Long,
-        from: Long? = null,
-        to: Long? = null,
-        people: Long? = null,
-        comment: String? = null,
-        deleted: Boolean = false,
-    ) = Operation(nextId++, date, BigDecimal(amount), currency, item, type, comment, people, from, to, deleted)
+    ) = Operation(nextId++, date, BigDecimal(amount), currency, item, type)
 
-    val operations = listOf(
-        op(jan26, "100", USD, TRANSFER, ROOT_TRANSFER, from = MAIN, to = HUSBAND),
-        op(jan26, "100", USD, EXPENSE, EXCHANGE_OUT, from = HUSBAND, people = EXCHANGERS),
-        op(jan26, "2860", RUB, INCOME, EXCHANGE_IN, to = HUSBAND, people = EXCHANGERS),
-        op(jan26, "2860", RUB, TRANSFER, ROOT_TRANSFER, from = HUSBAND, to = MAIN),
-        op(jan6, "200", RUB, TRANSFER, ROOT_TRANSFER, from = HUSBAND, to = CHILD, comment = "На мелкие расходы"),
-        op(jan1, "1000", USD, INCOME, OPENING_BALANCE, to = MAIN),
-        op(jan1, "5000", RUB, INCOME, OPENING_BALANCE, to = MAIN),
-        op(jan1, "1000", RUB, INCOME, OPENING_BALANCE, to = HUSBAND),
-        op(jan1, "2000", RUB, INCOME, OPENING_BALANCE, to = WIFE),
-        op(jan1, "50000", RUB, INCOME, OPENING_BALANCE, to = BANK),
-    )
+    val operations =
+        listOf(
+            op(jan26, "100", USD, TRANSFER, ROOT_TRANSFER).copy(accountFrom = MAIN, accountTo = HUSBAND),
+            op(jan26, "100", USD, EXPENSE, EXCHANGE_OUT).copy(accountFrom = HUSBAND, counterpartyId = EXCHANGERS),
+            op(jan26, "2860", RUB, INCOME, EXCHANGE_IN).copy(accountTo = HUSBAND, counterpartyId = EXCHANGERS),
+            op(jan26, "2860", RUB, TRANSFER, ROOT_TRANSFER).copy(accountFrom = HUSBAND, accountTo = MAIN),
+            op(jan6, "200", RUB, TRANSFER, ROOT_TRANSFER)
+                .copy(accountFrom = HUSBAND, accountTo = CHILD, comment = "На мелкие расходы"),
+            op(jan1, "1000", USD, INCOME, OPENING_BALANCE).copy(accountTo = MAIN),
+            op(jan1, "5000", RUB, INCOME, OPENING_BALANCE).copy(accountTo = MAIN),
+            op(jan1, "1000", RUB, INCOME, OPENING_BALANCE).copy(accountTo = HUSBAND),
+            op(jan1, "2000", RUB, INCOME, OPENING_BALANCE).copy(accountTo = WIFE),
+            op(jan1, "50000", RUB, INCOME, OPENING_BALANCE).copy(accountTo = BANK),
+        )
 
     /** A soft-deleted expense that must not show in any number. */
-    val deletedOperation = op(jan6, "999", RUB, EXPENSE, ROOT_EXPENSE, from = WIFE, deleted = true)
+    val deletedOperation =
+        op(jan6, "999", RUB, EXPENSE, ROOT_EXPENSE).copy(accountFrom = WIFE, deleted = true)
 
-    val dataset = Dataset(
-        operations = operations + deletedOperation,
-        operationTypes = listOf(
-            OperationType(INCOME, "Приход", ROOT_INCOME, 1),
-            OperationType(EXPENSE, "Расход", ROOT_EXPENSE, -1),
-            OperationType(TRANSFER, "Перемещение", ROOT_TRANSFER, 0),
-        ),
-        budgetItems = listOf(
-            BudgetItem(ROOT_INCOME, null, "Приход", 1),
-            BudgetItem(ROOT_TRANSFER, null, "Перемещение", 2),
-            BudgetItem(ROOT_EXPENSE, null, "Расход", 3),
-            BudgetItem(OPENING_BALANCE, ROOT_INCOME, "Ввод остатков", 1),
-            BudgetItem(EXCHANGE_IN, ROOT_INCOME, "Обмен валюты", 2),
-            BudgetItem(EXCHANGE_OUT, ROOT_EXPENSE, "Обмен валюты", 1),
-        ),
-        accounts = listOf(
-            Account(MAIN, "Основной"),
-            Account(HUSBAND, "Муж"),
-            Account(WIFE, "Жена"),
-            Account(CHILD, "Ребенок"),
-            Account(BANK, "Счет в банке"),
-        ),
-        counterparties = listOf(Counterparty(EXCHANGERS, "Обменники")),
-        currencies = listOf(
-            Currency(USD, "Доллар", "R01235"),
-            Currency(EUR, "Евро", "R01239"),
-            Currency(RUB, "Рубль", null),
-            Currency(UAH, "Украинская гривна", "R01720"),
-        ),
-        rates = listOf(
-            Rate(201, USD, jan1, 28.7825),
-            Rate(202, USD, jan26, 27.9805),
-            Rate(203, USD, LocalDate.of(2006, 3, 1), 26.9351),
-            Rate(204, EUR, jan1, 34.1850),
-            Rate(205, EUR, jan26, 33.9050),
-            Rate(206, UAH, jan1, 5.6979),
-            // A deleted rate is ignored even though it is the latest.
-            Rate(207, USD, LocalDate.of(2006, 4, 1), 99.0, deleted = true),
-        ),
-    )
+    val dataset =
+        Dataset(
+            operations = operations + deletedOperation,
+            dictionaries =
+                Dictionaries(
+                    operationTypes =
+                        listOf(
+                            OperationType(INCOME, "Приход", ROOT_INCOME, 1),
+                            OperationType(EXPENSE, "Расход", ROOT_EXPENSE, -1),
+                            OperationType(TRANSFER, "Перемещение", ROOT_TRANSFER, 0),
+                        ),
+                    budgetItems =
+                        listOf(
+                            BudgetItem(ROOT_INCOME, null, "Приход", 1),
+                            BudgetItem(ROOT_TRANSFER, null, "Перемещение", 2),
+                            BudgetItem(ROOT_EXPENSE, null, "Расход", 3),
+                            BudgetItem(OPENING_BALANCE, ROOT_INCOME, "Ввод остатков", 1),
+                            BudgetItem(EXCHANGE_IN, ROOT_INCOME, "Обмен валюты", 2),
+                            BudgetItem(EXCHANGE_OUT, ROOT_EXPENSE, "Обмен валюты", 1),
+                        ),
+                    accounts =
+                        listOf(
+                            Account(MAIN, "Основной"),
+                            Account(HUSBAND, "Муж"),
+                            Account(WIFE, "Жена"),
+                            Account(CHILD, "Ребенок"),
+                            Account(BANK, "Счет в банке"),
+                        ),
+                    counterparties = listOf(Counterparty(EXCHANGERS, "Обменники")),
+                    currencies =
+                        listOf(
+                            Currency(USD, "Доллар", "R01235"),
+                            Currency(EUR, "Евро", "R01239"),
+                            Currency(RUB, "Рубль", null),
+                            Currency(UAH, "Украинская гривна", "R01720"),
+                        ),
+                ),
+            rates =
+                listOf(
+                    Rate(201, USD, jan1, 28.7825),
+                    Rate(202, USD, jan26, 27.9805),
+                    Rate(203, USD, LocalDate.of(2006, 3, 1), 26.9351),
+                    Rate(204, EUR, jan1, 34.1850),
+                    Rate(205, EUR, jan26, 33.9050),
+                    Rate(206, UAH, jan1, 5.6979),
+                    // A deleted rate is ignored even though it is the latest.
+                    Rate(207, USD, LocalDate.of(2006, 4, 1), 99.0, deleted = true),
+                ),
+        )
 }

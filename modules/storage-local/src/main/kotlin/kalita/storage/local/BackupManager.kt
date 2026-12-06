@@ -14,12 +14,18 @@ import java.time.format.DateTimeFormatter
  * [backup] never deletes anything: callers [prune] only once the write the backup guards has
  * succeeded, so failed writes can't push good backups out.
  */
-class BackupManager(private val directory: File, private val keep: Int = 10) {
+class BackupManager(
+    private val directory: File,
+    private val keep: Int = 10,
+) {
     init {
         require(keep >= 1) { "keep must be positive" }
     }
 
-    fun backup(database: File, now: LocalDateTime = LocalDateTime.now()): File {
+    fun backup(
+        database: File,
+        now: LocalDateTime = LocalDateTime.now(),
+    ): File {
         directory.mkdirs()
         val stamp = now.format(FORMAT)
         var target = File(directory, "${database.nameWithoutExtension}-$stamp.mdb")
@@ -31,12 +37,22 @@ class BackupManager(private val directory: File, private val keep: Int = 10) {
 
     /** Oldest first: by timestamp, then by the "-N" suffix given to copies made within the same second. */
     fun list(databaseName: String): List<File> =
-        directory.listFiles { f -> f.name.startsWith("$databaseName-") && f.extension == "mdb" }
+        directory
+            .listFiles { f -> f.name.startsWith("$databaseName-") && f.extension == "mdb" }
             .orEmpty()
-            .sortedWith(compareBy({ it.nameWithoutExtension.removeSuffix(sameSecondSuffix(it)) }, { sameSecondSuffix(it).drop(1).toIntOrNull() ?: 0 }))
+            .sortedWith(
+                compareBy({ it.nameWithoutExtension.removeSuffix(sameSecondSuffix(it)) }, {
+                    sameSecondSuffix(it).drop(1).toIntOrNull()
+                        ?: 0
+                }),
+            )
 
     private fun sameSecondSuffix(f: File): String =
-        SAME_SECOND.find(f.nameWithoutExtension)?.groupValues?.get(1).orEmpty()
+        SAME_SECOND
+            .find(f.nameWithoutExtension)
+            ?.groupValues
+            ?.get(1)
+            .orEmpty()
 
     fun prune(databaseName: String) {
         list(databaseName).dropLast(keep).forEach { it.delete() }

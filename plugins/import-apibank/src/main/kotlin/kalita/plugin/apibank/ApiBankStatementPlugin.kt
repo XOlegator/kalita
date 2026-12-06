@@ -28,24 +28,36 @@ import java.security.MessageDigest
  * Which Kalita account/currency the statement belongs to is not this plugin's decision: it has
  * no settings of its own, the host's mapping dialog covers every importer the same way.
  */
-class ApiBankStatementPlugin : Plugin, StatementImporter {
-    override val descriptor = PluginDescriptor(
-        id = ID,
-        displayName = "Импорт выписки API Bank (.xls)",
-        version = PluginVersion(1, 0, 0),
-        requiredApiVersion = PluginVersion(1, 1, 0),
-    )
+class ApiBankStatementPlugin :
+    Plugin,
+    StatementImporter {
+    override val descriptor =
+        PluginDescriptor(
+            id = ID,
+            displayName = "Импорт выписки API Bank (.xls)",
+            version = PluginVersion(1, 0, 0),
+            requiredApiVersion = PluginVersion(1, 1, 0),
+        )
 
     override val supportedExtensions: Set<String> = setOf("xls")
 
-    override suspend fun import(fileBytes: ByteArray, fileName: String): List<BankTransaction> =
-        toTransactions(ApiBankStatementParser.parse(readXlsFirstSheet(fileBytes)))
+    override suspend fun import(
+        fileBytes: ByteArray,
+        fileName: String,
+    ): List<BankTransaction> = toTransactions(ApiBankStatementParser.parse(readXlsFirstSheet(fileBytes)))
 
     fun toTransactions(statement: Statement): List<BankTransaction> {
         val seen = HashMap<String, Int>()
         return statement.lines.map { line ->
-            val base = "${statement.accountNumber}|${line.valueDate}|${line.amount.toPlainString()}|${line.currency}|${line.description}"
-            val ordinal = seen.merge(base, 1, Int::plus)!!
+            val base =
+                listOf(
+                    statement.accountNumber,
+                    line.valueDate,
+                    line.amount.toPlainString(),
+                    line.currency,
+                    line.description,
+                ).joinToString("|")
+            val ordinal = seen.merge(base, 1, Int::plus) ?: 1
             BankTransaction(
                 source = ID,
                 externalId = sha256("$base|$ordinal"),
@@ -55,17 +67,35 @@ class ApiBankStatementPlugin : Plugin, StatementImporter {
                 amount = line.amount,
                 currency = line.currency,
                 description = line.description,
-                merchant = line.description.substringBefore(',').trim().takeIf { it.isNotEmpty() },
+                merchant =
+                    line.description
+                        .substringBefore(',')
+                        .trim()
+                        .takeIf { it.isNotEmpty() },
                 mcc = null,
-                status = if (line.status.equals("Executed", ignoreCase = true)) BankTransaction.Status.Posted else BankTransaction.Status.Pending,
+                status =
+                    if (line.status.equals(
+                            "Executed",
+                            ignoreCase = true,
+                        )
+                    ) {
+                        BankTransaction.Status.Posted
+                    } else {
+                        BankTransaction.Status.Pending
+                    },
             )
         }
     }
 
     private fun sha256(text: String): String =
-        MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
+        MessageDigest
+            .getInstance("SHA-256")
+            .digest(text.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+            .take(EXTERNAL_ID_HEX_LEN)
 
     companion object {
         const val ID = "import-apibank"
+        private const val EXTERNAL_ID_HEX_LEN = 32
     }
 }

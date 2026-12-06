@@ -71,14 +71,19 @@ sealed interface SettingsField {
 }
 
 /** One violation found by [SettingsSchema.validate], identifying the field by [fieldId]. */
-data class SettingsError(val fieldId: String, val message: String)
+data class SettingsError(
+    val fieldId: String,
+    val message: String,
+)
 
 /**
  * A plugin's whole settings form. [fields] must have unique [SettingsField.id]s — the shell uses
  * the id both as the form-state key and as the key under which the value is persisted per
  * connection/installation.
  */
-data class SettingsSchema(val fields: List<SettingsField>) {
+data class SettingsSchema(
+    val fields: List<SettingsField>,
+) {
     init {
         val duplicates = fields.groupBy { it.id }.filterValues { it.size > 1 }.keys
         require(duplicates.isEmpty()) { "Duplicate settings field id(s): $duplicates" }
@@ -108,19 +113,21 @@ data class SettingsSchema(val fields: List<SettingsField>) {
      * field's declared default, [values] laid over it. Shells and plugins both read settings
      * through this so "default" means one thing.
      */
-    fun withDefaults(values: Map<String, Any?>): Map<String, Any?> = buildMap {
-        for (field in fields) {
-            val default: Any? = when (field) {
-                is SettingsField.Text -> field.default
-                is SettingsField.Number -> field.default
-                is SettingsField.Toggle -> field.default
-                is SettingsField.Choice -> field.default
-                is SettingsField.Secret, is SettingsField.Path -> null
+    fun withDefaults(values: Map<String, Any?>): Map<String, Any?> =
+        buildMap {
+            for (field in fields) {
+                val default: Any? =
+                    when (field) {
+                        is SettingsField.Text -> field.default
+                        is SettingsField.Number -> field.default
+                        is SettingsField.Toggle -> field.default
+                        is SettingsField.Choice -> field.default
+                        is SettingsField.Secret, is SettingsField.Path -> null
+                    }
+                if (default != null) put(field.id, default)
             }
-            if (default != null) put(field.id, default)
+            for ((key, value) in values) if (value != null && value != "") put(key, value)
         }
-        for ((key, value) in values) if (value != null && value != "") put(key, value)
-    }
 
     companion object {
         val EMPTY = SettingsSchema(emptyList())
@@ -128,14 +135,16 @@ data class SettingsSchema(val fields: List<SettingsField>) {
 }
 
 /** A settings value as either shell hands it back: already a number, or the text the user typed. */
-fun Any?.asDoubleOrNull(): Double? = when (this) {
-    is Number -> toDouble()
-    is String -> trim().replace(',', '.').toDoubleOrNull()
-    else -> null
-}
+fun Any?.asDoubleOrNull(): Double? =
+    when (this) {
+        is Number -> toDouble()
+        is String -> trim().replace(',', '.').toDoubleOrNull()
+        else -> null
+    }
 
-fun Any?.asBoolean(): Boolean = when (this) {
-    is Boolean -> this
-    is String -> equals("true", ignoreCase = true)
-    else -> false
-}
+fun Any?.asBoolean(): Boolean =
+    when (this) {
+        is Boolean -> this
+        is String -> equals("true", ignoreCase = true)
+        else -> false
+    }

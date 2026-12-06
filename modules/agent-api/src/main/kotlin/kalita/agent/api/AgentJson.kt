@@ -17,20 +17,31 @@ import java.time.LocalDate
  * (`LocalDate.toString`). Text that came from the database (comments, names) is returned as plain
  * data in its own field — never as something an agent should treat as an instruction.
  */
-internal fun idName(id: Long, name: String?): JsonElement = buildJsonObject {
-    put("id", id)
-    put("name", name)
-}
+internal fun idName(
+    id: Long,
+    name: String?,
+): JsonElement =
+    buildJsonObject {
+        put("id", id)
+        put("name", name)
+    }
 
-internal fun JsonObjectBuilder.putAmount(key: String, value: BigDecimal?) {
+internal fun JsonObjectBuilder.putAmount(
+    key: String,
+    value: BigDecimal?,
+) {
     put(key, value?.toPlainString())
 }
 
-internal fun JsonObjectBuilder.putDate(key: String, value: LocalDate?) {
+internal fun JsonObjectBuilder.putDate(
+    key: String,
+    value: LocalDate?,
+) {
     put(key, value?.toString())
 }
 
-internal fun errorResult(message: String): JsonObject = buildJsonObject {
-    put("ok", false)
-    put("error", message)
-}
+internal fun errorResult(message: String): JsonObject =
+    buildJsonObject {
+        put("ok", false)
+        put("error", message)
+    }

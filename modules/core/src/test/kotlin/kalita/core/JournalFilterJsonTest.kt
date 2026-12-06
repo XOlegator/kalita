@@ -12,25 +12,26 @@ import java.math.BigDecimal
 import java.time.LocalDate
 
 class JournalFilterJsonTest {
-    private val everything = JournalFilter(
-        listOf(
-            DateCondition(
-                listOf(
-                    DateInterval.CURRENT_MONTH,
-                    DateInterval.day(LocalDate.of(2006, 1, 26)),
-                    DateInterval(null, DateBound.Relative(DateAnchor.Today)),
-                    DateInterval(DateBound.Fixed(LocalDate.of(2006, 1, 1)), null),
+    private val everything =
+        JournalFilter(
+            listOf(
+                DateCondition(
+                    listOf(
+                        DateInterval.CURRENT_MONTH,
+                        DateInterval.day(LocalDate.of(2006, 1, 26)),
+                        DateInterval(null, DateBound.Relative(DateAnchor.Today)),
+                        DateInterval(DateBound.Fixed(LocalDate.of(2006, 1, 1)), null),
+                    ),
+                    includeEmpty = true,
                 ),
-                includeEmpty = true,
+                RefCondition(RefField.BudgetItem, setOf(41, 3, 999_999_999_999), withDescendants = true),
+                RefCondition(RefField.Account, setOf(22), inverted = true),
+                RefCondition(RefField.Counterparty, emptySet(), includeEmpty = true, inverted = true),
+                AmountCondition(BigDecimal("0.01"), BigDecimal("922337203685477.5807")),
+                AmountCondition(null, BigDecimal("100")),
+                TextCondition(TextField.Comment, """Мелкие "расходы"""" + "\n"),
             ),
-            RefCondition(RefField.BudgetItem, setOf(41, 3, 999_999_999_999), withDescendants = true),
-            RefCondition(RefField.Account, setOf(22), inverted = true),
-            RefCondition(RefField.Counterparty, emptySet(), includeEmpty = true, inverted = true),
-            AmountCondition(BigDecimal("0.01"), BigDecimal("922337203685477.5807")),
-            AmountCondition(null, BigDecimal("100")),
-            TextCondition(TextField.Comment, "Мелкие \"расходы\"\n"),
-        ),
-    )
+        )
 
     @Test
     fun `every condition kind survives a round trip`() {
@@ -42,7 +43,9 @@ class JournalFilterJsonTest {
     fun `the stored form is stable and compact`() {
         JournalFilterJson.encodeToString(JournalFilter.CURRENT_MONTH) shouldBe
             """{"version":1,"conditions":[{"kind":"date","intervals":[{"from":{"relative":"MonthStart"},"to":{"relative":"MonthEnd"}}]}]}"""
-        JournalFilterJson.encodeToString(JournalFilter(listOf(RefCondition(RefField.Currency, setOf(3, 1), includeEmpty = true)))) shouldBe
+        JournalFilterJson.encodeToString(
+            JournalFilter(listOf(RefCondition(RefField.Currency, setOf(3, 1), includeEmpty = true))),
+        ) shouldBe
             """{"version":1,"conditions":[{"kind":"ref","field":"Currency","ids":[1,3],"includeEmpty":true}]}"""
     }
 

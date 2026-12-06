@@ -56,7 +56,10 @@ class DictionaryPresenter {
      * Count non-deleted operations referencing the given dictionary item (FR-13).
      * Returns the count for a warning dialog before deletion.
      */
-    fun operationReferenceCount(kind: DictKind, id: Long): Int {
+    fun operationReferenceCount(
+        kind: DictKind,
+        id: Long,
+    ): Int {
         val ops = dataset.operations.filter { !it.deleted }
         return when (kind) {
             DictKind.Account -> ops.count { it.accountFrom == id || it.accountTo == id }
@@ -72,25 +75,34 @@ class DictionaryPresenter {
 
     private fun recompute() {
         val show = _state.value.showDeleted
-        val query = _state.value.searchQuery.trim().lowercase()
-        _state.value = _state.value.copy(
-            accounts = dataset.accounts
-                .filter { show || !it.deleted }
-                .filter { query.isEmpty() || it.name?.lowercase()?.contains(query) == true },
-            counterparties = dataset.counterparties
-                .filter { show || !it.deleted }
-                .filter { query.isEmpty() || it.name?.lowercase()?.contains(query) == true },
-            currencies = dataset.currencies
-                .filter { show || !it.deleted }
-                .filter { query.isEmpty() || it.name?.lowercase()?.contains(query) == true },
-            operationTypes = dataset.operationTypes
-                .filter { show || !it.deleted }
-                .filter { query.isEmpty() || it.name?.lowercase()?.contains(query) == true },
-            budgetTree = BudgetTree(
-                dataset.budgetItems
-                    .filter { show || !it.deleted }
-                    .filter { query.isEmpty() || it.name?.lowercase()?.contains(query) == true },
-            ),
-        )
+        val query =
+            _state.value.searchQuery
+                .trim()
+                .lowercase()
+        _state.value =
+            _state.value.copy(
+                accounts =
+                    dataset.accounts
+                        .filter { show || !it.deleted }
+                        .filter { query.isEmpty() || it.name?.lowercase()?.contains(query) == true },
+                counterparties =
+                    dataset.counterparties
+                        .filter { show || !it.deleted }
+                        .filter { query.isEmpty() || it.name?.lowercase()?.contains(query) == true },
+                currencies =
+                    dataset.currencies
+                        .filter { show || !it.deleted }
+                        .filter { query.isEmpty() || it.name?.lowercase()?.contains(query) == true },
+                operationTypes =
+                    dataset.operationTypes
+                        .filter { show || !it.deleted }
+                        .filter { query.isEmpty() || it.name?.lowercase()?.contains(query) == true },
+                budgetTree =
+                    BudgetTree(
+                        dataset.budgetItems
+                            .filter { show || !it.deleted }
+                            .filter { query.isEmpty() || it.name?.lowercase()?.contains(query) == true },
+                    ),
+            )
     }
 }

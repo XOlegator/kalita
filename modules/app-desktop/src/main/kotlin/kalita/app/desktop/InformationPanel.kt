@@ -26,7 +26,9 @@ import kalita.presentation.Strings
  * labels so selecting rows with long comments or category paths never pushes the enclosing dock
  * wider or narrower against the user's chosen layout.
  */
-class InformationPanel(parent: QWidget? = null) : QWidget(parent) {
+class InformationPanel(
+    parent: QWidget? = null,
+) : QWidget(parent) {
     internal val valueLabels: Map<JournalColumn, QLabel> =
         JournalColumn.entries.associateWith {
             QLabel().apply {
@@ -54,7 +56,7 @@ class InformationPanel(parent: QWidget? = null) : QWidget(parent) {
         showOperation(null, Dataset.EMPTY)
     }
 
-    override fun resizeEvent(event: QResizeEvent) {
+    override fun resizeEvent(event: QResizeEvent?) {
         super.resizeEvent(event)
         scrollArea.setGeometry(0, 0, width(), height())
     }
@@ -63,7 +65,10 @@ class InformationPanel(parent: QWidget? = null) : QWidget(parent) {
 
     override fun minimumSizeHint(): QSize = MINIMUM_SIZE_HINT
 
-    fun showOperation(row: JournalRow?, dataset: Dataset) {
+    fun showOperation(
+        row: JournalRow?,
+        dataset: Dataset,
+    ) {
         for (column in JournalColumn.entries) {
             val text = row?.let { JournalRowFormatter.cellText(dataset, it, column) }.orEmpty()
             valueLabels.getValue(column).setText(text.ifEmpty { "—" })

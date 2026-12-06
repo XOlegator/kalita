@@ -30,25 +30,58 @@ class CurrencyCatalogTest {
     @Test
     fun `the base currency is the unquoted one the journal uses most when several have no rates`() {
         val day = LocalDate.of(2026, 11, 7)
-        fun op(id: Long, currency: Long, deleted: Boolean = false) = Operation(id, day, BigDecimal.ONE, currency, null, null, deleted = deleted)
-        val currencies = listOf(Currency(12, "Рубль", null), Currency(10, "Доллар", "R01235"), Currency(18, "Белорусский рубль", "BYR"), Currency(20, "RSD", null))
+
+        fun op(
+            id: Long,
+            currency: Long,
+            deleted: Boolean = false,
+        ) = Operation(id, day, BigDecimal.ONE, currency, null, null, deleted = deleted)
+        val currencies =
+            listOf(
+                Currency(12, "Рубль", null),
+                Currency(10, "Доллар", "R01235"),
+                Currency(18, "Белорусский рубль", "BYR"),
+                Currency(20, "RSD", null),
+            )
         val rates = listOf(Rate(1, 10, day, 80.0))
 
         // Three currencies without rates; the rouble carries the journal.
-        Dataset(operations = listOf(op(1, 12), op(2, 12), op(3, 20), op(4, 10)), currencies = currencies, rates = rates).detectBaseCurrency() shouldBe 12L
+        Dataset(
+            operations = listOf(op(1, 12), op(2, 12), op(3, 20), op(4, 10)),
+            dictionaries = Dictionaries(currencies = currencies),
+            rates = rates,
+        ).detectBaseCurrency() shouldBe
+            12L
         // Deleted operations do not count, and a tie singles nobody out.
-        Dataset(operations = listOf(op(1, 12), op(2, 12, deleted = true), op(3, 20)), currencies = currencies, rates = rates).detectBaseCurrency() shouldBe null
+        Dataset(
+            operations = listOf(op(1, 12), op(2, 12, deleted = true), op(3, 20)),
+            dictionaries = Dictionaries(currencies = currencies),
+            rates = rates,
+        ).detectBaseCurrency() shouldBe
+            null
         // Nothing in the journal yet.
-        Dataset(currencies = currencies, rates = rates).detectBaseCurrency() shouldBe null
+        Dataset(dictionaries = Dictionaries(currencies = currencies), rates = rates).detectBaseCurrency() shouldBe null
         // Only one of them is used at all.
-        Dataset(operations = listOf(op(1, 20)), currencies = currencies, rates = rates).detectBaseCurrency() shouldBe 20L
+        Dataset(
+            operations = listOf(op(1, 20)),
+            dictionaries = Dictionaries(currencies = currencies),
+            rates = rates,
+        ).detectBaseCurrency() shouldBe
+            20L
     }
 
     @Test
     fun `a base currency chosen by the user comes before every rule, while it is still a live currency`() {
         val day = LocalDate.of(2026, 11, 7)
-        val currencies = listOf(Currency(12, "Рубль", null), Currency(10, "Доллар", "R01235"), Currency(20, "RSD", null), Currency(30, "Старая", null, deleted = true))
-        val dataset = Dataset(currencies = currencies, rates = listOf(Rate(1, 10, day, 80.0)))
+        val currencies =
+            listOf(
+                Currency(12, "Рубль", null),
+                Currency(10, "Доллар", "R01235"),
+                Currency(20, "RSD", null),
+                Currency(30, "Старая", null, deleted = true),
+            )
+        val dataset =
+            Dataset(dictionaries = Dictionaries(currencies = currencies), rates = listOf(Rate(1, 10, day, 80.0)))
 
         dataset.detectBaseCurrency() shouldBe null
         dataset.withBaseCurrency(20).detectBaseCurrency() shouldBe 20L

@@ -28,12 +28,10 @@ import kalita.core.DuplicateReport
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
 import kalita.core.OperationDraft
-import kalita.core.OperationKind
 import kalita.presentation.DuplicateTexts
 import kalita.presentation.Formatter
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
-import java.math.BigDecimal
 import java.time.LocalDate
 
 /**
@@ -48,7 +46,6 @@ class OperationFormDialog(
     title: String,
     private val editId: Long? = null,
 ) : QDialog(parent) {
-
     private val typeCombo = QComboBox()
     private val amountField = QLineEdit()
     private val currencyCombo = QComboBox()
@@ -60,21 +57,29 @@ class OperationFormDialog(
     private val commentField = QTextEdit()
     private val errorLabel = QLabel()
 
-    private val types = controller.dictionary.state.value.operationTypes.filter { !it.deleted }
-    private val currencies = controller.dictionary.state.value.currencies.filter { !it.deleted }
-    private val counterparties = controller.dictionary.state.value.counterparties.filter { !it.deleted }
-    private val accounts = controller.dictionary.state.value.accounts.filter { !it.deleted }
+    private val types =
+        controller.dictionary.state.value.operationTypes
+            .filter { !it.deleted }
+    private val currencies =
+        controller.dictionary.state.value.currencies
+            .filter { !it.deleted }
+    private val counterparties =
+        controller.dictionary.state.value.counterparties
+            .filter { !it.deleted }
+    private val accounts =
+        controller.dictionary.state.value.accounts
+            .filter { !it.deleted }
 
     private var saved = false
 
     init {
         setWindowTitle(title)
-        resize(700, 500)
+        resize(FORM_WIDTH, FORM_HEIGHT)
         val outerLayout = QVBoxLayout(this)
 
         // Budget item (left, dev_plan.md §6.4) + the rest of the fields (right)
         val mainLayout = QHBoxLayout()
-        budgetItemPicker.setMinimumWidth(220)
+        budgetItemPicker.setMinimumWidth(PICKER_MIN_WIDTH)
         mainLayout.addWidget(budgetItemPicker)
 
         val fieldsWidget = QWidget()
@@ -83,7 +88,7 @@ class OperationFormDialog(
         // Operation type
         typeCombo.addItem("—")
         for (t in types) typeCombo.addItem(t.name ?: "id:${t.id}")
-        typeCombo.currentIndexChanged.connect(this::onTypeChanged)
+        typeCombo.currentIndexChanged.connect(QMetaObject.Slot1<Int> { updateAccountFieldsEnabled() })
         layout.addRow(Strings.OPERATION_TYPE, typeCombo)
 
         // Amount, with the quick calculator popup next to it (dev_plan.md §6.4)
@@ -123,7 +128,7 @@ class OperationFormDialog(
         layout.addRow(Strings.ACCOUNT_TO, accountToCombo)
 
         // Comment
-        commentField.setMaximumHeight(80)
+        commentField.setMaximumHeight(COMMENT_MAX_HEIGHT)
         layout.addRow(Strings.COMMENT, commentField)
 
         mainLayout.addWidget(fieldsWidget, 1)
@@ -137,11 +142,11 @@ class OperationFormDialog(
         // Buttons: Save, Save and Close, Check duplicates, Cancel
         val buttonLayout = QHBoxLayout()
         val saveBtn = QPushButton(Strings.SAVE)
-        saveBtn.clicked.connect(this::onSave)
+        saveBtn.clicked.connect(QMetaObject.Slot1<Boolean> { onSave() })
         buttonLayout.addWidget(saveBtn)
 
         val saveCloseBtn = QPushButton(Strings.SAVE_AND_CLOSE)
-        saveCloseBtn.clicked.connect(this::onSaveAndClose)
+        saveCloseBtn.clicked.connect(QMetaObject.Slot1<Boolean> { onSaveAndClose() })
         buttonLayout.addWidget(saveCloseBtn)
 
         val checkBtn = QPushButton(Strings.DUPLICATES_CHECK_BUTTON)
@@ -156,42 +161,28 @@ class OperationFormDialog(
         loadDraftToForm()
     }
 
+    private fun selectId(
+        combo: io.qt.widgets.QComboBox,
+        ids: List<Long>,
+        targetId: Long?,
+        offset: Int = 1,
+    ) {
+        val idx = targetId?.let { id -> ids.indexOfFirst { it == id } }
+        if (idx != null && idx >= 0) combo.setCurrentIndex(idx + offset)
+    }
+
     private fun loadDraftToForm() {
         val draft = controller.operationForm.state.value.draft
-
-        // Type
-        val typeIdx = draft.typeId?.let { id -> types.indexOfFirst { it.id == id } }
-        if (typeIdx != null && typeIdx >= 0) typeCombo.setCurrentIndex(typeIdx + 1)
-
-        // Amount
+        selectId(typeCombo, types.map { it.id }, draft.typeId)
         draft.amount?.let { amountField.setText(Formatter.amount(it)) }
-
-        // Currency
-        val currIdx = draft.currencyId?.let { id -> currencies.indexOfFirst { it.id == id } }
-        if (currIdx != null && currIdx >= 0) currencyCombo.setCurrentIndex(currIdx)
-
-        // Date
+        selectId(currencyCombo, currencies.map { it.id }, draft.currencyId, offset = 0)
         val d = draft.date ?: LocalDate.now()
         dateEdit.setDate(QDate(d.year, d.monthValue, d.dayOfMonth))
-
-        // Counterparty
-        val cpIdx = draft.counterpartyId?.let { id -> counterparties.indexOfFirst { it.id == id } }
-        if (cpIdx != null && cpIdx >= 0) counterpartyCombo.setCurrentIndex(cpIdx + 1)
-
-        // Account From
-        val afIdx = draft.accountFrom?.let { id -> accounts.indexOfFirst { it.id == id } }
-        if (afIdx != null && afIdx >= 0) accountFromCombo.setCurrentIndex(afIdx + 1)
-
-        // Account To
-        val atIdx = draft.accountTo?.let { id -> accounts.indexOfFirst { it.id == id } }
-        if (atIdx != null && atIdx >= 0) accountToCombo.setCurrentIndex(atIdx + 1)
-
-        // Budget item
+        selectId(counterpartyCombo, counterparties.map { it.id }, draft.counterpartyId)
+        selectId(accountFromCombo, accounts.map { it.id }, draft.accountFrom)
+        selectId(accountToCombo, accounts.map { it.id }, draft.accountTo)
         budgetItemPicker.selectedId = draft.budgetItemId
-
-        // Comment
-        if (draft.comment != null) commentField.setPlainText(draft.comment)
-
+        draft.comment?.let(commentField::setPlainText)
         updateAccountFieldsEnabled()
     }
 
@@ -199,7 +190,12 @@ class OperationFormDialog(
         val typeIdx = typeCombo.currentIndex() - 1
         val typeId = types.getOrNull(typeIdx)?.id
 
-        val amountText = amountField.text().replace(" ", "").replace(",", ".").trim()
+        val amountText =
+            amountField
+                .text()
+                .replace(" ", "")
+                .replace(",", ".")
+                .trim()
         val amount = amountText.toBigDecimalOrNull()
 
         val currIdx = currencyCombo.currentIndex()
@@ -222,84 +218,58 @@ class OperationFormDialog(
         val comment = commentField.toPlainText().takeIf { it.isNotBlank() }
 
         return OperationDraft(
-            date = date, amount = amount, currencyId = currencyId,
-            budgetItemId = budgetItemId, typeId = typeId, comment = comment,
-            counterpartyId = counterpartyId, accountFrom = accountFrom, accountTo = accountTo,
+            date = date,
+            amount = amount,
+            currencyId = currencyId,
+            budgetItemId = budgetItemId,
+            typeId = typeId,
+            comment = comment,
+            counterpartyId = counterpartyId,
+            accountFrom = accountFrom,
+            accountTo = accountTo,
         )
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onTypeChanged(index: Int) {
-        updateAccountFieldsEnabled()
     }
 
     private fun updateAccountFieldsEnabled() {
         val type = types.getOrNull(typeCombo.currentIndex() - 1)
-        val rules = kalita.core.OperationRules(
-            (controller.state.value as? AppState.Ready)?.dataset ?: kalita.core.Dataset.EMPTY,
-        ).accountRules(type?.kind)
+        val rules =
+            kalita.core
+                .OperationRules(
+                    (controller.state.value as? AppState.Ready)?.dataset ?: kalita.core.Dataset.EMPTY,
+                ).accountRules(type?.kind)
         accountFromCombo.setEnabled(rules.fromEnabled)
         accountToCombo.setEnabled(rules.toEnabled)
         budgetItemPicker.setTypeRoot(type?.budgetRootId, controller.operationForm.transferBudgetItemId(type?.id))
     }
 
     private fun onOpenCalculator(anchor: QToolButton) {
-        val initial = amountField.text().replace(" ", "").replace(",", ".").toBigDecimalOrNull()
+        val initial =
+            amountField
+                .text()
+                .replace(" ", "")
+                .replace(",", ".")
+                .toBigDecimalOrNull()
         val popup = CalculatorPopup(this, initial) { result -> amountField.setText(Formatter.amount(result)) }
         popup.move(anchor.mapToGlobal(QPoint(0, anchor.height())))
         popup.show()
     }
 
-    /** The duplicate check for the current form draft; `null` when the database is closed. */
-    private fun duplicateReport(): Pair<Dataset, DuplicateReport?>? {
-        val dataset = (controller.state.value as? AppState.Ready)?.dataset ?: return null
-        val draft = controller.operationForm.state.value.draft
-        val report = try {
-            DuplicateControl.check(
-                dataset,
-                listOf(DuplicateCandidate(Strings.OPERATION_TITLE, draft)),
-                if (editId != null) DuplicateSource.EDIT else DuplicateSource.MANUAL,
-                editingId = editId,
-                options = controller.duplicateOptions(),
-            )
-        } catch (_: Exception) {
-            null
-        }
-        return dataset to report
-    }
-
-    /** Resolves the duplicates of [draft] when the check mode asks for it; `null` when the person cancelled. */
-    private fun resolveDuplicates(dataset: Dataset, draft: OperationDraft): DuplicatePlan? {
-        if (controller.duplicateOptions().mode != DuplicateCheckMode.ON_SAVE) return DuplicatePlan(inserts = setOf(0))
-        val report = try {
-            DuplicateControl.check(
-                dataset,
-                listOf(DuplicateCandidate(Strings.OPERATION_TITLE, draft)),
-                if (editId != null) DuplicateSource.EDIT else DuplicateSource.MANUAL,
-                editingId = editId,
-                options = controller.duplicateOptions(),
-            )
-        } catch (_: Exception) {
-            null
-        } ?: return DuplicatePlan(inserts = setOf(0))
-        if (report.clean) return DuplicatePlan(inserts = setOf(0))
-        val session = DuplicateSession(listOf(DuplicateCandidate(Strings.OPERATION_TITLE, draft)), report, if (editId != null) DuplicateSource.EDIT else DuplicateSource.MANUAL)
-        return when (DuplicateConflictDialog(this, dataset, session).run()) {
-            DuplicateConflictDialog.Result.Applied, DuplicateConflictDialog.Result.Later -> session.plan()
-            DuplicateConflictDialog.Result.Cancelled -> null
-        }
-    }
-
     /** «Проверить дубли» — the on-demand preview, without deciding or saving. */
-    @Suppress("UNUSED_PARAMETER")
-    private fun onCheckDuplicates(checked: Boolean = false) {
-        val (dataset, report) = duplicateReport() ?: return
-        val text = report?.let { DuplicateTexts.report(dataset, listOf(DuplicateCandidate(Strings.OPERATION_TITLE, controller.operationForm.state.value.draft)), it) }.orEmpty()
+    private fun onCheckDuplicates() {
+        val (dataset, report) = checkDraftDuplicates(controller, editId) ?: return
+        val text =
+            report
+                ?.let {
+                    DuplicateTexts.report(
+                        dataset,
+                        listOf(DuplicateCandidate(Strings.OPERATION_TITLE, controller.operationForm.state.value.draft)),
+                        it,
+                    )
+                }.orEmpty()
         QMessageBox.information(this, Strings.DUPLICATES_TITLE, text.ifEmpty { Strings.DUPLICATES_NONE })
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    private fun onSave(checked: Boolean = false) {
+    private fun onSave() {
         val enteredDraft = buildDraft()
         controller.operationForm.updateField { enteredDraft }
         val formState = controller.operationForm.state.value
@@ -308,12 +278,14 @@ class OperationFormDialog(
             errorLabel.setText(formState.errors.joinToString("\n") { Strings.validationError(it) })
             return
         }
-        val plan = resolveDuplicates((controller.state.value as? AppState.Ready)?.dataset ?: Dataset.EMPTY, draft) ?: return
-        val result = if (editId != null) {
-            controller.updateOperation(editId, draft, plan)
-        } else {
-            controller.addOperation(draft, plan)
-        }
+        val dataset = (controller.state.value as? AppState.Ready)?.dataset ?: Dataset.EMPTY
+        val plan = resolveOperationDuplicates(this, controller, editId, dataset, draft) ?: return
+        val result =
+            if (editId != null) {
+                controller.updateOperation(editId, draft, plan)
+            } else {
+                controller.addOperation(draft, plan)
+            }
         when (result) {
             is SubmitResult.Applied -> {
                 saved = true
@@ -329,8 +301,7 @@ class OperationFormDialog(
         }
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    private fun onSaveAndClose(checked: Boolean = false) {
+    private fun onSaveAndClose() {
         val enteredDraft = buildDraft()
         controller.operationForm.updateField { enteredDraft }
         val formState = controller.operationForm.state.value
@@ -339,12 +310,14 @@ class OperationFormDialog(
             errorLabel.setText(formState.errors.joinToString("\n") { Strings.validationError(it) })
             return
         }
-        val plan = resolveDuplicates((controller.state.value as? AppState.Ready)?.dataset ?: Dataset.EMPTY, draft) ?: return
-        val result = if (editId != null) {
-            controller.updateOperation(editId, draft, plan)
-        } else {
-            controller.addOperation(draft, plan)
-        }
+        val dataset = (controller.state.value as? AppState.Ready)?.dataset ?: Dataset.EMPTY
+        val plan = resolveOperationDuplicates(this, controller, editId, dataset, draft) ?: return
+        val result =
+            if (editId != null) {
+                controller.updateOperation(editId, draft, plan)
+            } else {
+                controller.addOperation(draft, plan)
+            }
         when (result) {
             is SubmitResult.Applied -> {
                 saved = true
@@ -358,5 +331,75 @@ class OperationFormDialog(
     override fun exec(): Int {
         super.exec()
         return if (saved) 1 else 0
+    }
+
+    private companion object {
+        const val FORM_WIDTH = 700
+        const val FORM_HEIGHT = 500
+        const val PICKER_MIN_WIDTH = 220
+        const val COMMENT_MAX_HEIGHT = 80
+    }
+}
+
+private fun checkDraftDuplicates(
+    controller: AppController,
+    editId: Long?,
+): Pair<Dataset, DuplicateReport?>? {
+    val dataset = (controller.state.value as? AppState.Ready)?.dataset ?: return null
+    val draft = controller.operationForm.state.value.draft
+    val report =
+        try {
+            DuplicateControl.check(
+                dataset,
+                listOf(DuplicateCandidate(Strings.OPERATION_TITLE, draft)),
+                editingId = editId,
+                options = controller.duplicateOptions(),
+            )
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
+    return dataset to report
+}
+
+private fun resolveOperationDuplicates(
+    parent: QWidget,
+    controller: AppController,
+    editId: Long?,
+    dataset: Dataset,
+    draft: OperationDraft,
+): DuplicatePlan? {
+    val defaultPlan = DuplicatePlan(inserts = setOf(0))
+    val report =
+        if (controller.duplicateOptions().mode == DuplicateCheckMode.ON_SAVE) {
+            try {
+                DuplicateControl.check(
+                    dataset,
+                    listOf(DuplicateCandidate(Strings.OPERATION_TITLE, draft)),
+                    editingId = editId,
+                    options = controller.duplicateOptions(),
+                )
+            } catch (_: IllegalArgumentException) {
+                null
+            } catch (_: IllegalStateException) {
+                null
+            }
+        } else {
+            null
+        }
+    return if (report == null || report.clean) {
+        defaultPlan
+    } else {
+        val session =
+            DuplicateSession(
+                listOf(DuplicateCandidate(Strings.OPERATION_TITLE, draft)),
+                report,
+                if (editId != null) DuplicateSource.EDIT else DuplicateSource.MANUAL,
+            )
+        when (DuplicateConflictDialog(parent, dataset, session).run()) {
+            DuplicateConflictDialog.Result.Applied, DuplicateConflictDialog.Result.Later -> session.plan()
+            DuplicateConflictDialog.Result.Cancelled -> null
+        }
     }
 }

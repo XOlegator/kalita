@@ -42,7 +42,10 @@ enum class Aggregate { Sum, Min, Max, Average, Count }
  * (dev_plan.md §5.2). [Aggregate.Count] counts non-empty cells; the others are `null` for an empty
  * column, as an empty footer cell.
  */
-fun aggregate(values: List<BigDecimal?>, function: Aggregate): BigDecimal? {
+fun aggregate(
+    values: List<BigDecimal?>,
+    function: Aggregate,
+): BigDecimal? {
     val present = values.filterNotNull()
     val sum by lazy { present.fold(BigDecimal.ZERO, BigDecimal::add) }
     return when {

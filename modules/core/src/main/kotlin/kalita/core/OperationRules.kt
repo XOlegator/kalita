@@ -12,51 +12,94 @@ import java.time.LocalDate
  * Pure domain logic, shared by both shells: validates a user-entered draft and computes sensible
  * defaults for a new operation (today, last used account, default/base currency).
  */
-class OperationRules(private val dataset: Dataset) {
+class OperationRules(
+    private val dataset: Dataset,
+) {
     private val tree = BudgetTree(dataset.budgetItems)
 
     /** Validate a draft; returns the list of problems (empty = valid). */
-    fun validate(draft: OperationDraft): List<ValidationError> = buildList {
-        if (draft.date == null) add(ValidationError.MissingDate)
-        if (draft.amount == null) add(ValidationError.MissingAmount)
-        else if (draft.amount <= BigDecimal.ZERO) add(ValidationError.NonPositiveAmount)
-        if (draft.currencyId == null) add(ValidationError.MissingCurrency)
-        if (draft.typeId == null) add(ValidationError.MissingOperationType)
-        if (draft.budgetItemId == null) add(ValidationError.MissingBudgetItem)
+    fun validate(draft: OperationDraft): List<ValidationError> =
+        buildList {
+            validateRequiredFields(draft, this)
+            validateAccountAndSubtree(draft, this)
+        }
 
+    private fun validateRequiredFields(
+        draft: OperationDraft,
+        errors: MutableList<ValidationError>,
+    ) {
+        if (draft.date == null) errors += ValidationError.MissingDate
+        if (draft.amount == null) {
+            errors += ValidationError.MissingAmount
+        } else if (draft.amount <= BigDecimal.ZERO) {
+            errors += ValidationError.NonPositiveAmount
+        }
+        if (draft.currencyId == null) errors += ValidationError.MissingCurrency
+        if (draft.typeId == null) errors += ValidationError.MissingOperationType
+        if (draft.budgetItemId == null) errors += ValidationError.MissingBudgetItem
+    }
+
+    private fun validateAccountAndSubtree(
+        draft: OperationDraft,
+        errors: MutableList<ValidationError>,
+    ) {
         val kind = draft.typeId?.let { dataset.operationType(it) }?.kind
         val rules = accountRules(kind)
-        if (rules.fromRequired && draft.accountFrom == null) add(ValidationError.MissingAccountFrom)
-        if (rules.toRequired && draft.accountTo == null) add(ValidationError.MissingAccountTo)
+        if (rules.fromRequired && draft.accountFrom == null) errors += ValidationError.MissingAccountFrom
+        if (rules.toRequired && draft.accountTo == null) errors += ValidationError.MissingAccountTo
 
         if (draft.budgetItemId != null && draft.typeId != null) {
             val root = dataset.operationType(draft.typeId)?.budgetRootId
             if (root != null && draft.budgetItemId !in tree.withDescendants(listOf(root))) {
-                add(ValidationError.BudgetItemOutsideTypeSubtree)
+                errors += ValidationError.BudgetItemOutsideTypeSubtree
             }
         }
     }
 
     /** Which account fields are enabled and required for the given operation kind (§5.1 table). */
-    fun accountRules(kind: OperationKind?): AccountRules = when (kind) {
-        OperationKind.Income -> AccountRules(fromEnabled = false, fromRequired = false, toEnabled = true, toRequired = true)
-        OperationKind.Expense -> AccountRules(fromEnabled = true, fromRequired = true, toEnabled = false, toRequired = false)
-        OperationKind.Transfer -> AccountRules(fromEnabled = true, fromRequired = true, toEnabled = true, toRequired = true)
-        null -> AccountRules(fromEnabled = true, fromRequired = false, toEnabled = true, toRequired = false)
-    }
+    fun accountRules(kind: OperationKind?): AccountRules =
+        when (kind) {
+            OperationKind.Income ->
+                AccountRules(
+                    fromEnabled = false,
+                    fromRequired = false,
+                    toEnabled = true,
+                    toRequired = true,
+                )
+            OperationKind.Expense ->
+                AccountRules(
+                    fromEnabled = true,
+                    fromRequired = true,
+                    toEnabled = false,
+                    toRequired = false,
+                )
+            OperationKind.Transfer ->
+                AccountRules(
+                    fromEnabled = true,
+                    fromRequired = true,
+                    toEnabled = true,
+                    toRequired = true,
+                )
+            null -> AccountRules(fromEnabled = true, fromRequired = false, toEnabled = true, toRequired = false)
+        }
 
     /**
      * Sensible defaults for a new operation of the given [kind] (§5.1: today's date, last used
      * account, base/default currency). [kind] is `null` when the user hasn't picked a type yet.
      */
-    fun defaults(kind: OperationKind?, today: LocalDate = LocalDate.now()): OperationDefaults {
+    fun defaults(
+        kind: OperationKind?,
+        today: LocalDate = LocalDate.now(),
+    ): OperationDefaults {
         val baseCurrency = dataset.detectBaseCurrency()
-        val recent = dataset.operations
-            .filter { !it.deleted }
-            .sortedByDescending { it.date ?: LocalDate.MIN }
-        val recentOfKind = kind?.let { k ->
-            recent.firstOrNull { dataset.operationType(it.typeId)?.kind == k }
-        }
+        val recent =
+            dataset.operations
+                .filter { !it.deleted }
+                .sortedByDescending { it.date ?: LocalDate.MIN }
+        val recentOfKind =
+            kind?.let { k ->
+                recent.firstOrNull { dataset.operationType(it.typeId)?.kind == k }
+            }
         return OperationDefaults(
             date = today,
             currencyId = baseCurrency ?: dataset.currencies.firstOrNull { !it.deleted }?.id,

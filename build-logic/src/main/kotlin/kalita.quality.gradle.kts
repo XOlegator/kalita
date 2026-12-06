@@ -8,6 +8,14 @@
 
 plugins {
     jacoco
+    id("dev.detekt")
+    id("org.jlleitschuh.gradle.ktlint")
+}
+
+detekt {
+    buildUponDefaultConfig.set(true)
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    parallel.set(true)
 }
 
 /**
@@ -66,4 +74,16 @@ plugins.withId("java") {
         }
     }
     tasks.named("check") { dependsOn("jacocoTestCoverageVerification") }
+}
+
+// Type-resolved Detekt tasks (`detektMain`/`detektTest` on JVM, `detektDebug*` on Android) must
+// run as part of `check`, because the bare `detekt` task skips type-resolution rules.
+plugins.withId("org.jetbrains.kotlin.jvm") {
+    tasks.named("check") { dependsOn("detektMain", "detektTest") }
+}
+
+plugins.withId("com.android.application") {
+    tasks.named("check") {
+        dependsOn("detektDebug", "detektDebugUnitTest", "detektDebugAndroidTest", "lintDebug")
+    }
 }

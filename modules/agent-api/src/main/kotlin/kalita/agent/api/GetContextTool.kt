@@ -19,7 +19,9 @@ import java.time.LocalDate
  * history-tracking machinery (most-recently-used accounts/currencies per operation kind) than
  * exists yet; [kalita.core.OperationRules.defaults] only covers the desktop form's own needs.
  */
-class GetContextTool(private val dataset: Dataset) {
+class GetContextTool(
+    private val dataset: Dataset,
+) {
     fun execute(today: LocalDate = LocalDate.now()): JsonObject {
         val baseCurrencyId = dataset.detectBaseCurrency()
         val baseCurrency = dataset.currency(baseCurrencyId)
@@ -28,7 +30,10 @@ class GetContextTool(private val dataset: Dataset) {
             put("baseCurrency", baseCurrency?.let { idName(it.id, it.name) } ?: JsonNull)
             put("accounts", JsonArray(dataset.accounts.filter { !it.deleted }.map { idName(it.id, it.name) }))
             put("currencies", JsonArray(dataset.currencies.filter { !it.deleted }.map { idName(it.id, it.name) }))
-            put("counterparties", JsonArray(dataset.counterparties.filter { !it.deleted }.map { idName(it.id, it.name) }))
+            put(
+                "counterparties",
+                JsonArray(dataset.counterparties.filter { !it.deleted }.map { idName(it.id, it.name) }),
+            )
             put(
                 "budgetItems",
                 JsonArray(

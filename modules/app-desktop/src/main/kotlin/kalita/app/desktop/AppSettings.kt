@@ -3,13 +3,19 @@
 
 package kalita.app.desktop
 
-import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
 
-/** A filter saved under a name from the «Фильтр» panel (dev_plan.md §6.3, FR-28) — settings only, never in `Data.mdb`. */
-data class SavedFilter(val name: String, val filterJson: String, val favorite: Boolean = false)
+/**
+ * A filter saved under a name from the «Фильтр» panel (dev_plan.md §6.3, FR-28) — settings only,
+ * never in `Data.mdb`.
+ */
+data class SavedFilter(
+    val name: String,
+    val filterJson: String,
+    val favorite: Boolean = false,
+)
 
 /**
  * A named journal layout (dev_plan.md §6.2 "«Вид»", FR-43): column order/width/visibility (as a
@@ -29,7 +35,9 @@ data class SavedView(
  * [configDir] (`~/.config/kalita` on Linux, `%APPDATA%/kalita` on Windows). Qt-specific state
  * (window geometry, dock layout) is handled separately by [QSettings][io.qt.core.QSettings].
  */
-class AppSettings(val configDir: Path) {
+class AppSettings(
+    val configDir: Path,
+) {
     private val file: Path = configDir.resolve("settings.properties")
     private val props = Properties()
 
@@ -42,8 +50,11 @@ class AppSettings(val configDir: Path) {
     var lastDatabasePath: String?
         get() = props.getProperty("lastDatabasePath")
         set(value) {
-            if (value != null) props.setProperty("lastDatabasePath", value)
-            else props.remove("lastDatabasePath")
+            if (value != null) {
+                props.setProperty("lastDatabasePath", value)
+            } else {
+                props.remove("lastDatabasePath")
+            }
             save()
         }
 
@@ -92,7 +103,10 @@ class AppSettings(val configDir: Path) {
             save()
         }
 
-    private fun setOrRemove(key: String, value: String?) {
+    private fun setOrRemove(
+        key: String,
+        value: String?,
+    ) {
         if (value != null) props.setProperty(key, value) else props.remove(key)
         save()
     }
@@ -138,7 +152,10 @@ class AppSettings(val configDir: Path) {
         savedFilters = savedFilters.filter { it.name != name }
     }
 
-    fun setSavedFilterFavorite(name: String, favorite: Boolean) {
+    fun setSavedFilterFavorite(
+        name: String,
+        favorite: Boolean,
+    ) {
         savedFilters = savedFilters.map { if (it.name == name) it.copy(favorite = favorite) else it }
     }
 
@@ -148,7 +165,12 @@ class AppSettings(val configDir: Path) {
             return (0 until count).mapNotNull { i ->
                 val name = props.getProperty("view.$i.name") ?: return@mapNotNull null
                 val headerStateHex = props.getProperty("view.$i.header") ?: return@mapNotNull null
-                val pinned = props.getProperty("view.$i.pinned")?.split(',')?.filter { it.isNotEmpty() } ?: emptyList()
+                val pinned =
+                    props
+                        .getProperty("view.$i.pinned")
+                        ?.split(',')
+                        ?.filter { it.isNotEmpty() }
+                        .orEmpty()
                 val sortEncoded = props.getProperty("view.$i.sort") ?: ""
                 val reductionCurrencyId = props.getProperty("view.$i.reductionCurrencyId")?.toLongOrNull()
                 val filterJson = props.getProperty("view.$i.filter") ?: return@mapNotNull null
@@ -171,7 +193,11 @@ class AppSettings(val configDir: Path) {
                 props.setProperty("view.$i.header", v.headerStateHex)
                 props.setProperty("view.$i.pinned", v.pinnedColumns.joinToString(","))
                 props.setProperty("view.$i.sort", v.sortEncoded)
-                if (v.reductionCurrencyId != null) props.setProperty("view.$i.reductionCurrencyId", v.reductionCurrencyId.toString())
+                if (v.reductionCurrencyId !=
+                    null
+                ) {
+                    props.setProperty("view.$i.reductionCurrencyId", v.reductionCurrencyId.toString())
+                }
                 props.setProperty("view.$i.filter", v.filterJson)
             }
             save()
@@ -196,12 +222,16 @@ class AppSettings(val configDir: Path) {
 
         fun default(): AppSettings {
             val os = System.getProperty("os.name", "")
-            val dir = when {
-                os.startsWith("Windows", ignoreCase = true) ->
-                    Path.of(System.getenv("APPDATA") ?: System.getProperty("user.home"), "kalita")
-                else ->
-                    Path.of(System.getenv("XDG_CONFIG_HOME") ?: "${System.getProperty("user.home")}/.config", "kalita")
-            }
+            val dir =
+                when {
+                    os.startsWith("Windows", ignoreCase = true) ->
+                        Path.of(System.getenv("APPDATA") ?: System.getProperty("user.home"), "kalita")
+                    else ->
+                        Path.of(
+                            System.getenv("XDG_CONFIG_HOME") ?: "${System.getProperty("user.home")}/.config",
+                            "kalita",
+                        )
+                }
             return AppSettings(dir)
         }
     }

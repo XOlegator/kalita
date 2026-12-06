@@ -42,23 +42,29 @@ class AppControllerAgentChannelTest {
         val db = fixture()
         AgentSession.open(db).use { agent ->
             db.resolveSibling("Data.kalita.lock").exists() shouldBe false
-            agent.submit("Direct write", "agent:mcp") {
-                it.insert(Table.Accounts, TempKey("cash"), mapOf("Name" to "Cash", "del" to false))
-            }.result.shouldBeInstanceOf<SubmitResult.Applied>()
+            agent
+                .submit("Direct write", "agent:mcp") {
+                    it.insert(Table.Accounts, TempKey("cash"), mapOf("Name" to "Cash", "del" to false))
+                }.result
+                .shouldBeInstanceOf<SubmitResult.Applied>()
 
             try {
                 ctrl.openDatabase(db).shouldBeInstanceOf<OpenResult.Success>().readOnly shouldBe false
-                agent.submit("Forwarded write", "agent:mcp") {
-                    it.insert(Table.Accounts, TempKey("card"), mapOf("Name" to "Card", "del" to false))
-                }.result.shouldBeInstanceOf<SubmitResult.Applied>()
+                agent
+                    .submit("Forwarded write", "agent:mcp") {
+                        it.insert(Table.Accounts, TempKey("card"), mapOf("Name" to "Card", "del" to false))
+                    }.result
+                    .shouldBeInstanceOf<SubmitResult.Applied>()
                 (ctrl.state.value as AppState.Ready).dataset.accounts.any { it.name == "Card" } shouldBe true
             } finally {
                 ctrl.closeDatabase()
             }
 
-            agent.submit("Direct write after desktop closes", "agent:mcp") {
-                it.insert(Table.Accounts, TempKey("savings"), mapOf("Name" to "Savings", "del" to false))
-            }.result.shouldBeInstanceOf<SubmitResult.Applied>()
+            agent
+                .submit("Direct write after desktop closes", "agent:mcp") {
+                    it.insert(Table.Accounts, TempKey("savings"), mapOf("Name" to "Savings", "del" to false))
+                }.result
+                .shouldBeInstanceOf<SubmitResult.Applied>()
         }
     }
 
@@ -68,7 +74,20 @@ class AppControllerAgentChannelTest {
         val db = fixture()
         ctrl.openDatabase(db)
 
-        val result = AgentChannelClient.trySubmit(db, cs(Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Вклад", "del" to false))))
+        val result =
+            AgentChannelClient.trySubmit(
+                db,
+                cs(
+                    Op.Insert(
+                        Table.Accounts,
+                        TempKey("a"),
+                        mapOf(
+                            "Name" to "Вклад",
+                            "del" to false,
+                        ),
+                    ),
+                ),
+            )
         result.shouldBeInstanceOf<SubmitResult.Applied>()
 
         val dataset = (ctrl.state.value as AppState.Ready).dataset
@@ -81,7 +100,19 @@ class AppControllerAgentChannelTest {
         ctrl.openDatabase(fixture())
         ctrl.consumeRemoteChange() shouldBe false // nothing yet
 
-        val result = ctrl.applyRemoteChangeSet(cs(Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Вклад", "del" to false))))
+        val result =
+            ctrl.applyRemoteChangeSet(
+                cs(
+                    Op.Insert(
+                        Table.Accounts,
+                        TempKey("a"),
+                        mapOf(
+                            "Name" to "Вклад",
+                            "del" to false,
+                        ),
+                    ),
+                ),
+            )
         result.shouldBeInstanceOf<SubmitResult.Applied>()
 
         ctrl.consumeRemoteChange() shouldBe true
@@ -109,7 +140,20 @@ class AppControllerAgentChannelTest {
         (openResult as OpenResult.Success).readOnly shouldBe true
 
         // Only ctrl1's channel exists; a client talking to it still reaches ctrl1, not ctrl2.
-        val result = AgentChannelClient.trySubmit(db, cs(Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Вклад", "del" to false))))
+        val result =
+            AgentChannelClient.trySubmit(
+                db,
+                cs(
+                    Op.Insert(
+                        Table.Accounts,
+                        TempKey("a"),
+                        mapOf(
+                            "Name" to "Вклад",
+                            "del" to false,
+                        ),
+                    ),
+                ),
+            )
         result.shouldBeInstanceOf<SubmitResult.Applied>()
         (ctrl1.state.value as AppState.Ready).dataset.accounts.any { it.name == "Вклад" } shouldBe true
         (ctrl2.state.value as AppState.Ready).dataset.accounts.any { it.name == "Вклад" } shouldBe false

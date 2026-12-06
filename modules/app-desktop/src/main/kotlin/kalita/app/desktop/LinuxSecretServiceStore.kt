@@ -21,12 +21,16 @@ internal object LinuxSecretServiceStore : SecretStore {
     private const val SERVICE = "kalita"
     private const val LABEL = "Kalita"
 
-    override fun get(key: String): String? = withCollection { collection ->
-        val path = findItem(collection, key) ?: return@withCollection null
-        collection.getSecret(path)?.let { String(it) }
-    }
+    override fun get(key: String): String? =
+        withCollection { collection ->
+            val path = findItem(collection, key) ?: return@withCollection null
+            collection.getSecret(path)?.let { String(it) }
+        }
 
-    override fun put(key: String, value: String) {
+    override fun put(
+        key: String,
+        value: String,
+    ) {
         withCollection { collection ->
             val existing = findItem(collection, key)
             if (existing != null) {
@@ -48,7 +52,10 @@ internal object LinuxSecretServiceStore : SecretStore {
      * annotation, but a real KWallet-backed default collection was observed (live, on this
      * project's own desktop) to return a genuine `null` rather than an empty list when nothing
      * matches — handled explicitly here rather than trusting the signature's apparent non-null. */
-    private fun findItem(collection: SimpleCollection, key: String): String? {
+    private fun findItem(
+        collection: SimpleCollection,
+        key: String,
+    ): String? {
         val items: List<String>? = collection.getItems(attributes(key))
         return items?.firstOrNull()
     }
@@ -68,7 +75,17 @@ internal object LinuxSecretServiceStore : SecretStore {
     private fun <T> withCollection(block: (SimpleCollection) -> T): T? =
         try {
             SimpleCollection().use(block)
-        } catch (e: Throwable) {
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: org.freedesktop.dbus.exceptions.DBusException) {
+            null
+        } catch (_: org.freedesktop.dbus.exceptions.DBusExecutionException) {
+            null
+        } catch (_: ExceptionInInitializerError) {
+            null
+        } catch (_: NoClassDefFoundError) {
+            null
+        } catch (_: UnsatisfiedLinkError) {
             null
         }
 }

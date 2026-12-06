@@ -6,7 +6,6 @@ package kalita.app.desktop
 import io.qt.core.QDate
 import io.qt.core.QMetaObject
 import io.qt.core.Qt
-import io.qt.gui.QPixmap
 import io.qt.widgets.QAbstractItemView
 import io.qt.widgets.QCheckBox
 import io.qt.widgets.QComboBox
@@ -19,7 +18,6 @@ import io.qt.widgets.QLabel
 import io.qt.widgets.QLineEdit
 import io.qt.widgets.QMessageBox
 import io.qt.widgets.QPushButton
-import io.qt.widgets.QScrollArea
 import io.qt.widgets.QTableWidget
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
@@ -34,12 +32,10 @@ import kalita.core.DuplicatePlan
 import kalita.core.DuplicateReport
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
-import kalita.core.OperationKind
 import kalita.presentation.DuplicateTexts
 import kalita.presentation.Formatter
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
-import java.math.BigDecimal
 import java.time.LocalDate
 
 /**
@@ -83,8 +79,8 @@ class ReceiptReviewDialog(
     private var rebuilding = false
 
     init {
-        setWindowTitle(Strings.RECEIPT_TITLE + (proposal.merchant?.let { " — $it" } ?: ""))
-        resize(900, 560)
+        setWindowTitle(Strings.RECEIPT_TITLE + (proposal.merchant?.let { " — $it" }.orEmpty()))
+        resize(RECEIPT_DIALOG_WIDTH, RECEIPT_DIALOG_HEIGHT)
         val outer = QVBoxLayout(this)
 
         proposal.note?.takeIf { it.isNotBlank() }?.let { note ->
@@ -102,40 +98,91 @@ class ReceiptReviewDialog(
         val d = model.date ?: LocalDate.now()
         dateEdit.setDate(QDate(d.year, d.monthValue, d.dayOfMonth))
         model.date = d
-        dateEdit.dateChanged.connect(QMetaObject.Slot1<QDate> { model.date = LocalDate.of(it.year(), it.month(), it.day()); refresh() })
+        dateEdit.dateChanged.connect(
+            QMetaObject.Slot1<QDate> {
+                model.date =
+                    LocalDate.of(it.year(), it.month(), it.day())
+                ; refresh()
+            },
+        )
         form.addRow(Strings.RECEIPT_DATE, dateEdit)
 
         accountCombo.addItem("—")
         for (a in accounts) accountCombo.addItem(a.name ?: "id:${a.id}")
-        accounts.indexOfFirst { it.id == model.accountFromId }.takeIf { it >= 0 }?.let { accountCombo.setCurrentIndex(it + 1) }
-        accountCombo.currentIndexChanged.connect(QMetaObject.Slot1<Int> { model.accountFromId = accounts.getOrNull(it - 1)?.id; refresh() })
+        accounts.indexOfFirst { it.id == model.accountFromId }.takeIf { it >= 0 }?.let {
+            accountCombo.setCurrentIndex(
+                it + 1,
+            )
+        }
+        accountCombo.currentIndexChanged.connect(
+            QMetaObject.Slot1<Int> {
+                model.accountFromId =
+                    accounts.getOrNull(it - 1)?.id
+                ; refresh()
+            },
+        )
         form.addRow(Strings.RECEIPT_ACCOUNT, accountCombo)
 
         for (c in currencies) currencyCombo.addItem(c.name ?: "id:${c.id}")
-        currencies.indexOfFirst { it.id == model.currencyId }.takeIf { it >= 0 }?.let { currencyCombo.setCurrentIndex(it) }
+        currencies.indexOfFirst { it.id == model.currencyId }.takeIf { it >= 0 }?.let {
+            currencyCombo.setCurrentIndex(
+                it,
+            )
+        }
         model.currencyId = currencies.getOrNull(currencyCombo.currentIndex())?.id
-        currencyCombo.currentIndexChanged.connect(QMetaObject.Slot1<Int> { model.currencyId = currencies.getOrNull(it)?.id; refresh() })
+        currencyCombo.currentIndexChanged.connect(
+            QMetaObject.Slot1<Int> {
+                model.currencyId =
+                    currencies.getOrNull(it)?.id
+                ; refresh()
+            },
+        )
         form.addRow(Strings.RECEIPT_CURRENCY, currencyCombo)
         outer.addLayout(form)
 
-        table.setHorizontalHeaderLabels(listOf(Strings.RECEIPT_COL_TEXT, Strings.RECEIPT_COL_AMOUNT, Strings.RECEIPT_COL_ITEM, Strings.RECEIPT_COL_AGENT))
+        table.setHorizontalHeaderLabels(
+            listOf(
+                Strings.RECEIPT_COL_TEXT,
+                Strings.RECEIPT_COL_AMOUNT,
+                Strings.RECEIPT_COL_ITEM,
+                Strings.RECEIPT_COL_AGENT,
+            ),
+        )
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        table.horizontalHeader().setStretchLastSection(true)
-        table.setColumnWidth(0, 300)
-        table.setColumnWidth(1, 100)
-        table.setColumnWidth(2, 280)
+        table.horizontalHeader()?.setStretchLastSection(true)
+        table.setColumnWidth(0, COL_TEXT_WIDTH)
+        table.setColumnWidth(1, COL_AMOUNT_WIDTH)
+        table.setColumnWidth(2, COL_ITEM_WIDTH)
         outer.addWidget(table, 1)
 
         val lineButtons = QHBoxLayout()
         val addLine = QPushButton(Strings.RECEIPT_ADD_LINE)
-        addLine.clicked.connect(QMetaObject.Slot1<Boolean> { model.addRow(); rebuildTable() })
+        addLine.clicked.connect(
+            QMetaObject.Slot1<Boolean> {
+                model.addRow()
+                rebuildTable()
+            },
+        )
         lineButtons.addWidget(addLine)
         val removeLine = QPushButton(Strings.RECEIPT_REMOVE_LINE)
-        removeLine.clicked.connect(QMetaObject.Slot1<Boolean> { removeSelectedRow() })
+        removeLine.clicked.connect(
+            QMetaObject.Slot1<Boolean> {
+                val index = table.currentRow()
+                if (index in model.rows.indices) {
+                    model.rows.removeAt(index)
+                    rebuildTable()
+                }
+            },
+        )
         lineButtons.addWidget(removeLine)
         mergeCheck.setChecked(model.mergeByItem)
-        mergeCheck.toggled.connect(QMetaObject.Slot1<Boolean> { model.mergeByItem = it; refresh() })
+        mergeCheck.toggled.connect(
+            QMetaObject.Slot1<Boolean> {
+                model.mergeByItem = it
+                refresh()
+            },
+        )
         lineButtons.addWidget(mergeCheck, 1)
         outer.addLayout(lineButtons)
 
@@ -151,7 +198,7 @@ class ReceiptReviewDialog(
         val buttons = QHBoxLayout()
         if (receiptImageAvailable(proposal.imagePath)) {
             val image = QPushButton(Strings.RECEIPT_SHOW_IMAGE)
-            image.clicked.connect(QMetaObject.Slot1<Boolean> { showImage() })
+            image.clicked.connect(QMetaObject.Slot1<Boolean> { showReceiptImageDialog(this, proposal.imagePath) })
             buttons.addWidget(image)
         }
         val check = QPushButton(Strings.DUPLICATES_CHECK_BUTTON)
@@ -182,64 +229,50 @@ class ReceiptReviewDialog(
 
             val amount = QLineEdit(row.amount?.let { Formatter.amount(it) }.orEmpty())
             amount.setAlignment(Qt.AlignmentFlag.AlignRight)
-            amount.textChanged.connect(QMetaObject.Slot1<String> { row.amount = parseAmount(it); refresh() })
+            amount.textChanged.connect(
+                QMetaObject.Slot1<String> {
+                    row.amount = parseReceiptAmount(it)
+                    refresh()
+                },
+            )
             table.setCellWidget(i, 1, amount)
 
             val itemButton = QPushButton(budgetPath(dataset, row.budgetItemId) ?: Strings.RECEIPT_NO_ITEM)
-            itemButton.clicked.connect(QMetaObject.Slot1<Boolean> {
-                val dialog = QDialog(this)
-                dialog.setWindowTitle(Strings.RECEIPT_COL_ITEM)
-                dialog.resize(400, 500)
-                val layout = QVBoxLayout(dialog)
-                val picker = BudgetItemPicker(controller)
-                picker.setTypeRoot(dataset.operationTypes.firstOrNull { !it.deleted && it.kind == OperationKind.Expense }?.budgetRootId)
-                picker.selectedId = row.budgetItemId
-                layout.addWidget(picker, 1)
-                val buttons = QHBoxLayout()
-                val cancel = QPushButton(Strings.CANCEL)
-                cancel.clicked.connect(QMetaObject.Slot1<Boolean> { dialog.reject() })
-                buttons.addWidget(cancel)
-                val select = QPushButton("OK")
-                select.clicked.connect(QMetaObject.Slot1<Boolean> { dialog.accept() })
-                buttons.addWidget(select)
-                layout.addLayout(buttons)
-                if (dialog.exec() == QDialog.DialogCode.Accepted.value()) {
-                    row.budgetItemId = picker.selectedId
-                    itemButton.setText(budgetPath(dataset, row.budgetItemId) ?: Strings.RECEIPT_NO_ITEM)
-                    refresh()
-                }
-            })
+            itemButton.clicked.connect(
+                QMetaObject.Slot0 {
+                    if (pickReceiptBudgetItem(this, controller, dataset, row)) {
+                        itemButton.setText(budgetPath(dataset, row.budgetItemId) ?: Strings.RECEIPT_NO_ITEM)
+                        refresh()
+                    }
+                },
+            )
             table.setCellWidget(i, 2, itemButton)
-
-            val origin = row.originIndex?.let { proposal.lines.getOrNull(it) }
-            val agent = QLabel(if (origin == null) Strings.RECEIPT_AGENT_ADDED else budgetPath(dataset, origin.budgetItemId) ?: "—")
-            table.setCellWidget(i, 3, agent)
+            table.setCellWidget(
+                i,
+                COL_AGENT,
+                QLabel(agentOriginText(dataset, row.originIndex?.let(proposal.lines::getOrNull))),
+            )
         }
         rebuilding = false
         refresh()
     }
 
-    private fun parseAmount(s: String): BigDecimal? = s.replace(" ", "").replace(",", ".").trim().toBigDecimalOrNull()
-
-    private fun removeSelectedRow() {
-        val index = table.currentRow()
-        if (index < 0 || index >= model.rows.size) return
-        model.rows.removeAt(index)
-        rebuildTable()
-    }
-
-    /** Recomputes the sum line, highlights the rows the person changed, enables/disables «Сохранить» and refreshes the duplicates preview. */
+    /**
+     * Recomputes the sum line, highlights the rows the person changed, enables/disables
+     * «Сохранить» and refreshes the duplicates preview.
+     */
     private fun refresh() {
         if (rebuilding) return
         val total = model.linesTotal()
         val diff = model.difference()
         val sumText = "Итого по строкам: <b>${Formatter.amount(total)}</b>"
         val receiptText = proposal.total?.let { " &nbsp;·&nbsp; По чеку: <b>${Formatter.amount(it)}</b>" }.orEmpty()
-        val diffText = when {
-            diff == null -> ""
-            diff.signum() == 0 -> " &nbsp;<span style=\"color:#2e7d32;\">✓ сходится</span>"
-            else -> " &nbsp;<span style=\"color:#b00020;\">расхождение ${Formatter.amount(diff)}</span>"
-        }
+        val diffText =
+            when {
+                diff == null -> ""
+                diff.signum() == 0 -> " &nbsp;<span style=\"color:#2e7d32;\">✓ сходится</span>"
+                else -> " &nbsp;<span style=\"color:#b00020;\">расхождение ${Formatter.amount(diff)}</span>"
+            }
         totalLabel.setText(sumText + receiptText + diffText)
         model.rows.forEachIndexed { i, row ->
             val agentLabel = table.cellWidget(i, 3) as? QLabel
@@ -248,37 +281,50 @@ class ReceiptReviewDialog(
         val problems = model.problems()
         problemsLabel.setText(problems.joinToString("\n"))
         saveButton.setEnabled(problems.isEmpty())
-        duplicatesLabel.setText(currentReportText())
+        duplicatesLabel.setText(
+            currentReport()?.let { DuplicateTexts.report(dataset, model.duplicateCandidates(), it) }.orEmpty(),
+        )
     }
 
-    /** The live, non-blocking preview of what the duplicate control would ask about. */
-    private fun currentReport(): DuplicateReport? = try {
-        DuplicateControl.check(dataset, model.duplicateCandidates(), DuplicateSource.RECEIPT, options = controller.duplicateOptions(), sumTotal = true)
-    } catch (_: Exception) {
-        null
-    }
-
-    private fun currentReportText(): String {
-        val report = currentReport() ?: return ""
-        return DuplicateTexts.report(dataset, model.duplicateCandidates(), report)
-    }
+    private fun currentReport(): DuplicateReport? =
+        try {
+            DuplicateControl.check(
+                dataset,
+                model.duplicateCandidates(),
+                options = controller.duplicateOptions(),
+                sumTotal = true,
+            )
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: IllegalStateException) {
+            null
+        }
 
     private fun onSave() {
-        if (controller.duplicateOptions().mode == DuplicateCheckMode.ON_SAVE) {
-            val report = currentReport()
-            if (report != null && !report.clean) {
-                saveWithPlan(resolveAndMaybeSave(report) ?: return)
-                return
+        val report =
+            if (controller.duplicateOptions().mode == DuplicateCheckMode.ON_SAVE) {
+                currentReport()?.takeIf { !it.clean }
+            } else {
+                null
             }
-        }
-        saveWithPlan(DuplicatePlan(inserts = model.drafts().indices.toSet()))
+        val plan =
+            if (report != null) {
+                resolveAndMaybeSave(report) ?: return
+            } else {
+                DuplicatePlan(inserts = model.drafts().indices.toSet())
+            }
+        saveWithPlan(plan)
     }
 
     /** «Проверить дубли»: the check on demand, whatever the mode; a resolved check leads straight into saving. */
     private fun onCheckDuplicates() {
         val report = currentReport()
         if (report == null || report.clean) {
-            QMessageBox.information(this, Strings.DUPLICATES_TITLE, Strings.DUPLICATES_NONE + if (report?.truncated == true) "\n" + Strings.DUPLICATES_TRUNCATED else "")
+            QMessageBox.information(
+                this,
+                Strings.DUPLICATES_TITLE,
+                Strings.DUPLICATES_NONE + if (report?.truncated == true) "\n" + Strings.DUPLICATES_TRUNCATED else "",
+            )
             return
         }
         saveWithPlan(resolveAndMaybeSave(report) ?: return)
@@ -308,12 +354,23 @@ class ReceiptReviewDialog(
                 accept()
             }
             is SubmitResult.Failed -> problemsLabel.setText(result.reason)
-            is SubmitResult.Conflicts -> problemsLabel.setText("База изменилась, повторите: ${result.conflicts.size} конфликт(ов)")
+            is SubmitResult.Conflicts ->
+                problemsLabel.setText(
+                    "База изменилась, повторите: ${result.conflicts.size} конфликт(ов)",
+                )
         }
     }
 
     private fun onReject() {
-        val reason = QInputDialog.getText(this, Strings.RECEIPT_REJECT_REASON_TITLE, Strings.RECEIPT_REJECT_REASON, QLineEdit.EchoMode.Normal, "") ?: return
+        val reason =
+            QInputDialog.getText(
+                this,
+                Strings.RECEIPT_REJECT_REASON_TITLE,
+                Strings.RECEIPT_REJECT_REASON,
+                QLineEdit.EchoMode.Normal,
+                "",
+            )
+                ?: return
         if (!saveReviewDraft()) return
         controller.rejectReceipt(proposal.copy(reviewDraft = model.reviewDraft()), reason)
         outcome = Outcome.Rejected
@@ -325,27 +382,31 @@ class ReceiptReviewDialog(
     }
 
     /** Keeps the unfinished edits (and the duplicates warning, if there is one) next to the proposal. */
-    private fun saveReviewDraft(): Boolean = try {
-        model.duplicateWarning = currentReportText().ifEmpty { null }
-        controller.saveReceiptReviewDraft(model)
-        true
-    } catch (e: Exception) {
-        problemsLabel.setText("Не удалось сохранить черновик: ${e.message ?: e}")
-        false
-    }
+    private fun saveReviewDraft(): Boolean =
+        try {
+            model.duplicateWarning =
+                currentReport()
+                    ?.let { DuplicateTexts.report(dataset, model.duplicateCandidates(), it) }
+                    ?.ifEmpty { null }
+            controller.saveReceiptReviewDraft(model)
+            true
+        } catch (e: java.io.IOException) {
+            problemsLabel.setText("Не удалось сохранить черновик: ${e.message ?: e}")
+            false
+        } catch (e: IllegalStateException) {
+            problemsLabel.setText("Не удалось сохранить черновик: ${e.message ?: e}")
+            false
+        } catch (e: IllegalArgumentException) {
+            problemsLabel.setText("Не удалось сохранить черновик: ${e.message ?: e}")
+            false
+        }
 
-    private fun showImage() {
-        val pixmap = QPixmap(proposal.imagePath)
-        if (pixmap.isNull) return
-        val viewer = QDialog(this)
-        viewer.setWindowTitle(Strings.RECEIPT_SHOW_IMAGE.removeSuffix("…"))
-        viewer.resize(700, 800)
-        val layout = QVBoxLayout(viewer)
-        val label = QLabel()
-        label.setPixmap(pixmap)
-        val scroll = QScrollArea()
-        scroll.setWidget(label)
-        layout.addWidget(scroll)
-        viewer.exec()
+    private companion object {
+        const val RECEIPT_DIALOG_WIDTH = 900
+        const val RECEIPT_DIALOG_HEIGHT = 560
+        const val COL_TEXT_WIDTH = 300
+        const val COL_AMOUNT_WIDTH = 100
+        const val COL_ITEM_WIDTH = 280
+        const val COL_AGENT = 3
     }
 }

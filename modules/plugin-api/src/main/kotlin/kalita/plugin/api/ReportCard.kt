@@ -35,12 +35,19 @@ sealed interface ReportCard {
         val xLabels: List<String> = emptyList(),
     ) : ReportCard
 
-    data class Text(override val title: String, val body: String) : ReportCard
+    data class Text(
+        override val title: String,
+        val body: String,
+    ) : ReportCard
 
     /**
      * A button the user can press; [actionId] is opaque to the shell and re-submitted to the
      * plugin verbatim (e.g. via [InsightProvider.runAction]) so the plugin decides what it means
      * ("Создать бюджет по предложению", "Показать операции" — §12.9).
      */
-    data class Action(override val title: String, val actionId: String, val label: String) : ReportCard
+    data class Action(
+        override val title: String,
+        val actionId: String,
+        val label: String,
+    ) : ReportCard
 }

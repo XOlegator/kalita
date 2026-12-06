@@ -17,14 +17,29 @@ import kalita.plugin.host.PluginHostServices
  * own HTTP client (no second network stack next to `sync`'s OkHttp just for plugins), and a log
  * line on stderr — the same place the rest of the desktop app's diagnostics go.
  */
-internal fun desktopPluginServices(secretStore: SecretStore, database: () -> DatabaseContext?): PluginHostServices =
+internal fun desktopPluginServices(
+    secretStore: SecretStore,
+    database: () -> DatabaseContext?,
+): PluginHostServices =
     PluginHostServices(
         httpClient = JdkPluginHttpClient(),
-        secretStore = object : PluginSecretStore {
-            override fun get(key: String): String? = secretStore.get(key)
-            override fun put(key: String, value: String) = secretStore.put(key, value)
-            override fun remove(key: String) = secretStore.remove(key)
-        },
-        logger = PluginLogger { level: PluginLogLevel, message: String -> System.err.println("kalita plugin ${level.name.lowercase()}: $message") },
+        secretStore =
+            object : PluginSecretStore {
+                override fun get(key: String): String? = secretStore.get(key)
+
+                override fun put(
+                    key: String,
+                    value: String,
+                ) = secretStore.put(key, value)
+
+                override fun remove(key: String) = secretStore.remove(key)
+            },
+        logger =
+            PluginLogger {
+                level: PluginLogLevel,
+                message: String,
+                ->
+                System.err.println("kalita plugin ${level.name.lowercase()}: $message")
+            },
         database = database,
     )

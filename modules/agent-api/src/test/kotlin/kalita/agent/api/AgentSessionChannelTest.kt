@@ -23,7 +23,9 @@ import java.nio.file.Path
  */
 class AgentSessionChannelTest {
     @Test
-    fun `an existing agent forwards writes while the desktop is open and writes locally after it closes`(@TempDir dir: Path) {
+    fun `an existing agent forwards writes while the desktop is open and writes locally after it closes`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         buildDemoFixture(file)
         val dataDirectory = defaultDataDirectory(file)
@@ -33,37 +35,44 @@ class AgentSessionChannelTest {
                 desktopSession.status shouldBe SyncStatus.Local
                 val channel = AgentChannelServer.start(file) { changeSet -> desktopSession.submit(changeSet) }
                 checkNotNull(channel).use {
-                    val outcome = agentSession.submit("Агент (test): добавлен счёт", "agent:test") { builder ->
-                        builder.insert(Table.Accounts, builder.nextTempKey(), mapOf("Name" to "Вклад"))
-                    }
+                    val outcome =
+                        agentSession.submit("Агент (test): добавлен счёт", "agent:test") { builder ->
+                            builder.insert(Table.Accounts, builder.nextTempKey(), mapOf("Name" to "Вклад"))
+                        }
                     outcome.result.shouldBeInstanceOf<SubmitResult.Applied>()
-                    desktopSession.snapshot.rows(Table.Accounts).map { it["Name"] } shouldBe listOf("Карта", "Наличные", "Вклад")
+                    desktopSession.snapshot.rows(Table.Accounts).map { row -> row["Name"] } shouldBe
+                        listOf("Карта", "Наличные", "Вклад")
                 }
             }
 
             agentSession.refresh()
-            val outcome = agentSession.submit("Агент (test): добавлен счёт", "agent:test") { builder ->
-                builder.insert(Table.Accounts, builder.nextTempKey(), mapOf("Name" to "Сбережения"))
-            }
+            val outcome =
+                agentSession.submit("Агент (test): добавлен счёт", "agent:test") { builder ->
+                    builder.insert(Table.Accounts, builder.nextTempKey(), mapOf("Name" to "Сбережения"))
+                }
             outcome.result.shouldBeInstanceOf<SubmitResult.Applied>()
         }
     }
 
     @Test
-    fun `a standalone agent releases its write lock after submit`(@TempDir dir: Path) {
+    fun `a standalone agent releases its write lock after submit`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("a.mdb").toFile()
         buildDemoFixture(file)
 
         AgentSession.open(file).use { agentSession ->
             agentSession.readOnly shouldBe false
-            val outcome = agentSession.submit("Агент (test): добавлен счёт", "agent:test") { builder ->
-                builder.insert(Table.Accounts, builder.nextTempKey(), mapOf("Name" to "Вклад"))
-            }
+            val outcome =
+                agentSession.submit("Агент (test): добавлен счёт", "agent:test") { builder ->
+                    builder.insert(Table.Accounts, builder.nextTempKey(), mapOf("Name" to "Вклад"))
+                }
             outcome.result.shouldBeInstanceOf<SubmitResult.Applied>()
 
             LocalStorageProvider.open(DbLocation.Local(file, agentSession.dataDirectory)).use { desktopSession ->
                 desktopSession.status shouldBe SyncStatus.Local
-                desktopSession.snapshot.rows(Table.Accounts).map { it["Name"] } shouldBe listOf("Карта", "Наличные", "Вклад")
+                desktopSession.snapshot.rows(Table.Accounts).map { it["Name"] } shouldBe
+                    listOf("Карта", "Наличные", "Вклад")
             }
         }
     }

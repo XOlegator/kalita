@@ -7,21 +7,17 @@ import java.io.File
 import java.net.URLClassLoader
 import java.util.ServiceLoader
 
-/** The result of trying to load one [Plugin] service entry (dev_plan.md §9.11). */
-sealed interface PluginLoadOutcome {
-    data class Loaded(val plugin: Plugin) : PluginLoadOutcome
-
-    /** Found and instantiated, but its [PluginDescriptor.requiredApiVersion] rejects this host — shown to the user, not silently dropped (§9.11). */
-    data class Incompatible(val descriptor: PluginDescriptor, val reason: String) : PluginLoadOutcome
-}
-
-private fun classify(plugin: Plugin, hostApiVersion: PluginVersion): PluginLoadOutcome =
+private fun classify(
+    plugin: Plugin,
+    hostApiVersion: PluginVersion,
+): PluginLoadOutcome =
     if (isCompatible(plugin.descriptor.requiredApiVersion, hostApiVersion)) {
         PluginLoadOutcome.Loaded(plugin)
     } else {
         PluginLoadOutcome.Incompatible(
             plugin.descriptor,
-            "'${plugin.descriptor.id}' requires plugin-api ${plugin.descriptor.requiredApiVersion}.x, this host implements $hostApiVersion",
+            "'${plugin.descriptor.id}' requires plugin-api " +
+                "${plugin.descriptor.requiredApiVersion}.x, this host implements $hostApiVersion",
         )
     }
 
@@ -36,8 +32,10 @@ private fun classify(plugin: Plugin, hostApiVersion: PluginVersion): PluginLoadO
  * chain of a classloader, so calling this directly on a jar's own [URLClassLoader] would also
  * re-report every built-in plugin visible through its parent, once per jar.
  */
-fun discoverPlugins(classLoader: ClassLoader, hostApiVersion: PluginVersion = PLUGIN_API_VERSION): List<PluginLoadOutcome> =
-    ServiceLoader.load(Plugin::class.java, classLoader).map { classify(it, hostApiVersion) }
+fun discoverPlugins(
+    classLoader: ClassLoader,
+    hostApiVersion: PluginVersion = PLUGIN_API_VERSION,
+): List<PluginLoadOutcome> = ServiceLoader.load(Plugin::class.java, classLoader).map { classify(it, hostApiVersion) }
 
 /**
  * Loads every `*.jar` directly under [directory] — the computer's `plugins/` folder
@@ -57,14 +55,21 @@ fun discoverPlugins(classLoader: ClassLoader, hostApiVersion: PluginVersion = PL
  * that warning belongs at the install step in the UI, not here (§9.11) — this function only
  * loads what is already in [directory].
  */
-fun loadExternalPlugins(directory: File, parent: ClassLoader, hostApiVersion: PluginVersion = PLUGIN_API_VERSION): List<PluginLoadOutcome> {
+fun loadExternalPlugins(
+    directory: File,
+    parent: ClassLoader,
+    hostApiVersion: PluginVersion = PLUGIN_API_VERSION,
+): List<PluginLoadOutcome> {
     if (!directory.isDirectory) return emptyList()
-    val jars = directory.listFiles { file -> file.isFile && file.extension.equals("jar", ignoreCase = true) }
-        .orEmpty()
-        .sortedBy { it.name }
+    val jars =
+        directory
+            .listFiles { file -> file.isFile && file.extension.equals("jar", ignoreCase = true) }
+            .orEmpty()
+            .sortedBy { it.name }
     return jars.flatMap { jar ->
         val classLoader = URLClassLoader(arrayOf(jar.toURI().toURL()), parent)
-        ServiceLoader.load(Plugin::class.java, classLoader)
+        ServiceLoader
+            .load(Plugin::class.java, classLoader)
             .filter { it.javaClass.classLoader === classLoader }
             .map { classify(it, hostApiVersion) }
     }

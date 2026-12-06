@@ -23,6 +23,11 @@ plugins {
 
 kotlin {
     jvmToolchain(25)
+    compilerOptions {
+        allWarningsAsErrors.set(true)
+        extraWarnings.set(true)
+        progressiveMode.set(true)
+    }
 }
 
 java {

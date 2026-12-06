@@ -21,29 +21,60 @@ class DomainMappingTest {
 
     @Test
     fun `snapshot rows become domain entities`() {
-        val snapshot = DbSnapshot(
-            mapOf(
-                Table.Operations to listOf(
-                    mapOf(
-                        "id" to 1L, "del" to false, "Date" to jan26, "Summa" to BigDecimal("100.0000"),
-                        "Currency_ID" to 2L, "GroupBudget_ID" to 3L, "TypeOper_ID" to 4L, "Comment" to "c",
-                        "People_ID" to 5L, "AccountFrom" to 6L, "AccountTo" to null,
-                    ),
+        val snapshot =
+            DbSnapshot(
+                mapOf(
+                    Table.Operations to
+                        listOf(
+                            mapOf(
+                                "id" to 1L,
+                                "del" to false,
+                                "Date" to jan26,
+                                "Summa" to BigDecimal("100.0000"),
+                                "Currency_ID" to 2L,
+                                "GroupBudget_ID" to 3L,
+                                "TypeOper_ID" to 4L,
+                                "Comment" to "c",
+                                "People_ID" to 5L,
+                                "AccountFrom" to 6L,
+                                "AccountTo" to null,
+                            ),
+                        ),
+                    Table.OperationTypes to
+                        listOf(
+                            mapOf(
+                                "id" to 4L,
+                                "del" to false,
+                                "Name" to "Расход",
+                                "GroupBudget_ID" to 7L,
+                                "PlusMinus" to -1L,
+                            ),
+                        ),
+                    Table.BudgetItems to
+                        listOf(mapOf("id" to 3L, "del" to true, "Parent_ID" to null, "Name" to "Расход", "Ord" to 3L)),
+                    Table.Accounts to listOf(mapOf("id" to 6L, "del" to false, "Name" to "Муж")),
+                    Table.People to listOf(mapOf("id" to 5L, "del" to null, "Name" to "Обменники")),
+                    Table.Currencies to
+                        listOf(mapOf("id" to 2L, "del" to false, "Name" to "Доллар", "CB_ID" to "R01235")),
+                    Table.Rates to
+                        listOf(
+                            mapOf(
+                                "id" to 9L,
+                                "del" to false,
+                                "Currency_ID" to 2L,
+                                "Date" to jan26,
+                                "Course" to 27.9805,
+                            ),
+                        ),
                 ),
-                Table.OperationTypes to listOf(mapOf("id" to 4L, "del" to false, "Name" to "Расход", "GroupBudget_ID" to 7L, "PlusMinus" to -1L)),
-                Table.BudgetItems to listOf(mapOf("id" to 3L, "del" to true, "Parent_ID" to null, "Name" to "Расход", "Ord" to 3L)),
-                Table.Accounts to listOf(mapOf("id" to 6L, "del" to false, "Name" to "Муж")),
-                Table.People to listOf(mapOf("id" to 5L, "del" to null, "Name" to "Обменники")),
-                Table.Currencies to listOf(mapOf("id" to 2L, "del" to false, "Name" to "Доллар", "CB_ID" to "R01235")),
-                Table.Rates to listOf(mapOf("id" to 9L, "del" to false, "Currency_ID" to 2L, "Date" to jan26, "Course" to 27.9805)),
-            ),
-        )
+            )
 
         val data = snapshot.toDataset()
 
-        data.operations shouldBe listOf(
-            Operation(1, LocalDate.of(2006, 1, 26), BigDecimal("100.0000"), 2, 3, 4, "c", 5, 6, null, false),
-        )
+        data.operations shouldBe
+            listOf(
+                Operation(1, LocalDate.of(2006, 1, 26), BigDecimal("100.0000"), 2, 3, 4, "c", 5, 6, null, false),
+            )
         data.operationTypes shouldBe listOf(OperationType(4, "Расход", 7, -1))
         data.budgetItems shouldBe listOf(BudgetItem(3, null, "Расход", 3, deleted = true))
         data.accounts shouldBe listOf(Account(6, "Муж"))
@@ -54,16 +85,18 @@ class DomainMappingTest {
 
     @Test
     fun `missing columns, nulls and other numeric types are read leniently`() {
-        val snapshot = DbSnapshot(
-            mapOf(
-                Table.Operations to listOf(
-                    mapOf("id" to 1), // every other column absent
-                    mapOf("id" to 2L, "Summa" to 12.5, "Currency_ID" to 3),
-                    mapOf("id" to 3L, "Summa" to 7),
+        val snapshot =
+            DbSnapshot(
+                mapOf(
+                    Table.Operations to
+                        listOf(
+                            mapOf("id" to 1), // every other column absent
+                            mapOf("id" to 2L, "Summa" to 12.5, "Currency_ID" to 3),
+                            mapOf("id" to 3L, "Summa" to 7),
+                        ),
+                    Table.Rates to listOf(mapOf("id" to 1L, "Course" to 2)),
                 ),
-                Table.Rates to listOf(mapOf("id" to 1L, "Course" to 2)),
-            ),
-        )
+            )
 
         val data = snapshot.toDataset()
 

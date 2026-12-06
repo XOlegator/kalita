@@ -18,26 +18,42 @@ import java.util.UUID
 
 class MdbSnapshotReaderTest {
     @Test
-    fun `empty schema fixture gives empty tables for every application table`(@TempDir dir: Path) {
+    fun `empty schema fixture gives empty tables for every application table`(
+        @TempDir dir: Path,
+    ) {
         val snapshot = MdbSnapshotReader.read(createXCashSchemaFixture(dir.resolve("Data.mdb").toFile()))
         Table.entries.forEach { snapshot.rows(it) shouldBe emptyList() }
     }
 
     @Test
-    fun `written rows are read back with canonical types and soft-deleted rows included`(@TempDir dir: Path) {
+    fun `written rows are read back with canonical types and soft-deleted rows included`(
+        @TempDir dir: Path,
+    ) {
         val file = createXCashSchemaFixture(dir.resolve("Data.mdb").toFile())
         val date = LocalDateTime.of(2026, 10, 12, 9, 30, 15)
-        val cs = ChangeSet(
-            UUID.randomUUID(), "test", null, Instant.EPOCH, "seed",
-            listOf(
-                Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Cash", "del" to false)),
-                Op.Insert(Table.Accounts, TempKey("b"), mapOf("Name" to "Old", "del" to true)),
-                Op.Insert(
-                    Table.Operations, TempKey("o"),
-                    mapOf("Date" to date, "Summa" to BigDecimal("350.50"), "AccountFrom" to TempKey("a"), "Comment" to "bread", "del" to false),
+        val cs =
+            ChangeSet(
+                UUID.randomUUID(),
+                "test",
+                null,
+                Instant.EPOCH,
+                "seed",
+                listOf(
+                    Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Cash", "del" to false)),
+                    Op.Insert(Table.Accounts, TempKey("b"), mapOf("Name" to "Old", "del" to true)),
+                    Op.Insert(
+                        Table.Operations,
+                        TempKey("o"),
+                        mapOf(
+                            "Date" to date,
+                            "Summa" to BigDecimal("350.50"),
+                            "AccountFrom" to TempKey("a"),
+                            "Comment" to "bread",
+                            "del" to false,
+                        ),
+                    ),
                 ),
-            ),
-        )
+            )
         val result = AtomicCommit.commit(file, listOf(cs)) as CommitResult.Committed
 
         val snapshot = MdbSnapshotReader.read(file)

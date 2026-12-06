@@ -65,7 +65,8 @@ class NextcloudClientTest {
     @Test
     fun `put with a stale If-Match is rejected and leaves the file untouched`() {
         val etag = server.seedFile("Documents/private/Data.mdb", "v1".toByteArray())
-        server.seedFile("Documents/private/Data.mdb", "v2 - someone else wrote first".toByteArray()) // moves the ETag on
+        // move the ETag on before testing stale If-Match
+        server.seedFile("Documents/private/Data.mdb", "v2 - someone else wrote first".toByteArray())
 
         val result = client.put("Documents/private/Data.mdb", "v3 - should not land".toByteArray(), etag)
 

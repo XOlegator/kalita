@@ -75,7 +75,8 @@ class OperationFormPresenterTest {
                 accountFrom = DemoPresentationData.MAIN,
             ),
         )
-        presenter.state.value.errors.shouldBeEmpty()
+        presenter.state.value.errors
+            .shouldBeEmpty()
     }
 
     @Test

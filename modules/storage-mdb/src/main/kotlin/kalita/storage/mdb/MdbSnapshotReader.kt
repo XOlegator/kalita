@@ -5,15 +5,13 @@ package kalita.storage.mdb
 
 import kalita.storage.api.DbSnapshot
 import kalita.storage.api.Row
-import kalita.storage.api.Table
 import java.io.File
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /** Reads the application tables of a `Data.mdb` into a [DbSnapshot]; never writes. */
 object MdbSnapshotReader {
-    fun read(file: File): DbSnapshot =
-        Jackcess.open(file, readOnly = true).use { read(it) }
+    fun read(file: File): DbSnapshot = Jackcess.open(file, readOnly = true).use { read(it) }
 
     internal fun read(db: Database): DbSnapshot {
         val check = SchemaFingerprint.check(db)
@@ -26,15 +24,18 @@ object MdbSnapshotReader {
         )
     }
 
-    private fun readRow(raw: Map<String, Any?>, columns: List<String>): Row =
-        columns.associateWithTo(LinkedHashMap()) { normalize(raw[it]) }
+    private fun readRow(
+        raw: Map<String, Any?>,
+        columns: List<String>,
+    ): Row = columns.associateWithTo(LinkedHashMap()) { normalize(raw[it]) }
 
     // Same canonical types as MdbEngine writes: Long ids/references, seconds-precision dates.
-    private fun normalize(value: Any?): Any? = when (value) {
-        is Int -> value.toLong()
-        is Short -> value.toLong()
-        is Byte -> value.toLong()
-        is LocalDateTime -> value.truncatedTo(ChronoUnit.SECONDS)
-        else -> value
-    }
+    private fun normalize(value: Any?): Any? =
+        when (value) {
+            is Int -> value.toLong()
+            is Short -> value.toLong()
+            is Byte -> value.toLong()
+            is LocalDateTime -> value.truncatedTo(ChronoUnit.SECONDS)
+            else -> value
+        }
 }

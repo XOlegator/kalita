@@ -26,7 +26,8 @@ import java.util.ServiceLoader
  * records rather than the shared-string table LibreOffice writes — covered by [Biff8Test].
  */
 class ApiBankStatementPluginTest {
-    private fun fixture(name: String): ByteArray = checkNotNull(javaClass.getResourceAsStream("/$name")) { name }.readBytes()
+    private fun fixture(name: String): ByteArray =
+        checkNotNull(javaClass.getResourceAsStream("/$name")) { name }.readBytes()
 
     @Test
     fun `is registered as a built-in plugin and claims xls`() {
@@ -45,35 +46,43 @@ class ApiBankStatementPluginTest {
         statement.from shouldBe LocalDate.of(2026, 11, 1)
         statement.to shouldBe LocalDate.of(2026, 11, 10)
         statement.lines shouldHaveSize 6
-        statement.lines[0] shouldBe StatementLine(
-            LocalDate.of(2026, 11, 9), null, "MAXI 123, BEOGRAD", "Executed", BigDecimal("-1650.00"), "RSD", BigDecimal("-1650.00"),
-        )
+        statement.lines[0] shouldBe
+            StatementLine(
+                LocalDate.of(2026, 11, 9),
+                null,
+                "MAXI 123, BEOGRAD",
+                "Executed",
+                BigDecimal("-1650.00"),
+                "RSD",
+                BigDecimal("-1650.00"),
+            )
         statement.lines[3].amount shouldBe BigDecimal("12345.67")
         statement.lines[4].status shouldBe "Reserved"
         statement.lines[5].amount shouldBe BigDecimal("-0.11")
     }
 
     @Test
-    fun `turns lines into bank transactions with stable, distinct ids`() = runTest {
-        val plugin = ApiBankStatementPlugin()
+    fun `turns lines into bank transactions with stable, distinct ids`() =
+        runTest {
+            val plugin = ApiBankStatementPlugin()
 
-        val first = plugin.import(fixture("statement-text.xls"), "statement.xls")
-        val again = plugin.import(fixture("statement-text.xls"), "statement.xls")
+            val first = plugin.import(fixture("statement-text.xls"), "statement.xls")
+            val again = plugin.import(fixture("statement-text.xls"), "statement.xls")
 
-        first shouldHaveSize 6
-        first.map { it.externalId } shouldBe again.map { it.externalId }
-        first.map { it.externalId }.toSet() shouldHaveSize 6
-        // Two identical purchases on one day stay two transactions (FR-B6 needs the ordinal).
-        first[0].externalId shouldNotBe first[1].externalId
-        first[0].bankAccount shouldBe "IVAN TESTOV"
-        first[0].currency shouldBe "RSD"
-        first[0].source shouldBe "import-apibank"
-        first[0].merchant shouldBe "MAXI 123"
-        first[0].amount shouldBe BigDecimal("-1650.00")
-        first[0].status shouldBe BankTransaction.Status.Posted
-        first[4].status shouldBe BankTransaction.Status.Pending
-        first[5].merchant shouldBe "Konverzijska naknada: SHEIN.COM"
-    }
+            first shouldHaveSize 6
+            first.map { it.externalId } shouldBe again.map { it.externalId }
+            first.map { it.externalId }.toSet() shouldHaveSize 6
+            // Two identical purchases on one day stay two transactions (FR-B6 needs the ordinal).
+            first[0].externalId shouldNotBe first[1].externalId
+            first[0].bankAccount shouldBe "IVAN TESTOV"
+            first[0].currency shouldBe "RSD"
+            first[0].source shouldBe "import-apibank"
+            first[0].merchant shouldBe "MAXI 123"
+            first[0].amount shouldBe BigDecimal("-1650.00")
+            first[0].status shouldBe BankTransaction.Status.Posted
+            first[4].status shouldBe BankTransaction.Status.Pending
+            first[5].merchant shouldBe "Konverzijska naknada: SHEIN.COM"
+        }
 
     @Test
     fun `amount and date cells are accepted as text or as numbers`() {
@@ -86,16 +95,28 @@ class ApiBankStatementPluginTest {
         ApiBankStatementParser.parseDate("yesterday") shouldBe null
     }
 
-    /** Opt-in check against real exports kept outside the repository (personal data): `-Dkalita.apibank.sample=/a.xls;/b.xls`. */
+    /**
+     * Opt-in check against real exports kept outside the repository (personal data):
+     * `-Dkalita.apibank.sample=/a.xls;/b.xls`.
+     */
     @Test
-    fun `optional real exports parse`() = runTest {
-        val paths = System.getProperty("kalita.apibank.sample")?.split(';')?.filter { it.isNotBlank() } ?: return@runTest
-        for (path in paths) {
-            val statement = ApiBankStatementParser.parse(readXlsFirstSheet(File(path).readBytes()))
-            val transactions = ApiBankStatementPlugin().toTransactions(statement)
-            println("real export ${File(path).name}: account=${statement.accountNumber} ${statement.from}..${statement.to}, ${transactions.size} transactions, currencies ${transactions.map { it.currency }.toSet()}, posted=${transactions.count { it.status == BankTransaction.Status.Posted }}, sum=${transactions.sumOf { it.amount }}")
-            transactions.map { it.externalId }.toSet() shouldHaveSize transactions.size
-            statement.lines.size shouldBe transactions.size
+    fun `optional real exports parse`() =
+        runTest {
+            val paths =
+                System.getProperty("kalita.apibank.sample")?.split(';')?.filter { it.isNotBlank() } ?: return@runTest
+            for (path in paths) {
+                val statement = ApiBankStatementParser.parse(readXlsFirstSheet(File(path).readBytes()))
+                val transactions = ApiBankStatementPlugin().toTransactions(statement)
+                val currencies = transactions.map { it.currency }.toSet()
+                val posted = transactions.count { it.status == BankTransaction.Status.Posted }
+                val sum = transactions.sumOf { it.amount }
+                println(
+                    "real export ${File(path).name}: account=${statement.accountNumber} " +
+                        "${statement.from}..${statement.to}, ${transactions.size} transactions, " +
+                        "currencies $currencies, posted=$posted, sum=$sum",
+                )
+                transactions.map { it.externalId }.toSet() shouldHaveSize transactions.size
+                statement.lines.size shouldBe transactions.size
+            }
         }
-    }
 }

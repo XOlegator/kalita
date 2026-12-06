@@ -30,13 +30,24 @@ class DemoJournalRoundTripTest {
     private val ops = ArrayList<Op>()
     private var seq = 0
 
-    private fun insert(table: Table, values: Map<String, Any?>): TempKey =
-        TempKey("${table.name}-${seq++}").also { ops += Op.Insert(table, it, values + ("del" to (values["del"] ?: false))) }
+    private fun insert(
+        table: Table,
+        values: Map<String, Any?>,
+    ): TempKey =
+        TempKey("${table.name}-${seq++}").also {
+            ops +=
+                Op.Insert(table, it, values + ("del" to (values["del"] ?: false)))
+        }
 
-    private fun day(d: Int, m: Int = 1) = LocalDateTime.of(2006, m, d, 0, 0)
+    private fun day(
+        d: Int,
+        m: Int = 1,
+    ) = LocalDateTime.of(2006, m, d, 0, 0)
 
     @Test
-    fun `demo journal written to Jet gives the reference totals`(@TempDir dir: Path) {
+    fun `demo journal written to Jet gives the reference totals`(
+        @TempDir dir: Path,
+    ) {
         val usd = insert(Table.Currencies, mapOf("Name" to "Доллар", "CB_ID" to "R01235"))
         val rub = insert(Table.Currencies, mapOf("Name" to "Рубль"))
         insert(Table.Rates, mapOf("Currency_ID" to usd, "Date" to day(1), "Course" to 28.7825))
@@ -47,16 +58,35 @@ class DemoJournalRoundTripTest {
         val transfer = insert(Table.OperationTypes, mapOf("Name" to "Перемещение", "PlusMinus" to 0L))
         val item = insert(Table.BudgetItems, mapOf("Name" to "Статья", "Ord" to 1L))
         val (main, husband, wife, child, bank) =
-            listOf("Основной", "Муж", "Жена", "Ребенок", "Счет в банке").map { insert(Table.Accounts, mapOf("Name" to it)) }
+            listOf(
+                "Основной",
+                "Муж",
+                "Жена",
+                "Ребенок",
+                "Счет в банке",
+            ).map { insert(Table.Accounts, mapOf("Name" to it)) }
 
-        fun op(date: LocalDateTime, sum: String, cur: TempKey, type: TempKey, from: TempKey? = null, to: TempKey? = null, del: Boolean = false) =
-            insert(
-                Table.Operations,
-                mapOf(
-                    "Date" to date, "Summa" to BigDecimal(sum), "Currency_ID" to cur, "TypeOper_ID" to type,
-                    "GroupBudget_ID" to item, "AccountFrom" to from, "AccountTo" to to, "del" to del,
-                ),
-            )
+        fun op(
+            date: LocalDateTime,
+            sum: String,
+            cur: TempKey,
+            type: TempKey,
+            from: TempKey? = null,
+            to: TempKey? = null,
+            del: Boolean = false,
+        ) = insert(
+            Table.Operations,
+            mapOf(
+                "Date" to date,
+                "Summa" to BigDecimal(sum),
+                "Currency_ID" to cur,
+                "TypeOper_ID" to type,
+                "GroupBudget_ID" to item,
+                "AccountFrom" to from,
+                "AccountTo" to to,
+                "del" to del,
+            ),
+        )
         op(day(26), "100", usd, transfer, from = main, to = husband)
         op(day(26), "100", usd, expense, from = husband)
         op(day(26), "2860", rub, income, to = husband)
@@ -70,7 +100,11 @@ class DemoJournalRoundTripTest {
         op(day(6), "999", rub, expense, from = wife, del = true)
 
         val file = createXCashSchemaFixture(dir.resolve("Data.mdb").toFile())
-        val committed = AtomicCommit.commit(file, listOf(ChangeSet(UUID.randomUUID(), "test", null, Instant.EPOCH, "demo", ops)))
+        val committed =
+            AtomicCommit.commit(
+                file,
+                listOf(ChangeSet(UUID.randomUUID(), "test", null, Instant.EPOCH, "demo", ops)),
+            )
         val ids = (committed as CommitResult.Committed).tempKeys
 
         val data = MdbSnapshotReader.read(file).toDataset()

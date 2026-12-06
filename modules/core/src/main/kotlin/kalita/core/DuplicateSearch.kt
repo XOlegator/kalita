@@ -11,7 +11,10 @@ import java.util.Locale
 import kotlin.math.abs
 
 /** A potential duplicate; account differences are reported separately for each actual operation. */
-data class DuplicateMatch(val operations: List<DuplicateOperation>, val amountDifference: BigDecimal = BigDecimal.ZERO)
+data class DuplicateMatch(
+    val operations: List<DuplicateOperation>,
+    val amountDifference: BigDecimal = BigDecimal.ZERO,
+)
 
 data class DuplicateOperation(
     val operation: Operation,
@@ -20,7 +23,10 @@ data class DuplicateOperation(
 )
 
 /** [truncated] is true when more matches were found than [DuplicateLimits] lets the answer hold. */
-data class DuplicateSearchResult(val matches: List<DuplicateMatch>, val truncated: Boolean) {
+data class DuplicateSearchResult(
+    val matches: List<DuplicateMatch>,
+    val truncated: Boolean,
+) {
     companion object {
         val EMPTY = DuplicateSearchResult(emptyList(), false)
     }
@@ -58,15 +64,24 @@ private data class DocumentKey(
     val source: String,
 )
 
+/** Options controlling duplicate search matching and result limits. */
+data class DuplicateSearchOptions(
+    val editingId: Long? = null,
+    val daysWindow: Int = 3,
+    val amountTolerance: BigDecimal = BigDecimal.ZERO,
+    val kindOf: ((Long?) -> OperationKind?)? = null,
+    val limits: DuplicateLimits = DuplicateLimits(),
+)
+
 /**
- * Stateless duplicate search: journal rows that look like the same purchase as [draft].
+ * Stateless duplicate search: journal rows that look like the same purchase as `draft`.
  *
- * A row qualifies when it is live, is not [editingId], has the draft's currency and operation
+ * A row qualifies when it is live, is not `editingId`, has the draft's currency and operation
  * type (or another type of the same kind — expense with expense, income with income — when
- * [kindOf] is given), is dated at most [daysWindow] before or after the draft, and has a positive
+ * `kindOf` is given), is dated at most `daysWindow` before or after the draft, and has a positive
  * amount. Missing required draft fields or a non-positive draft amount cannot match.
  *
- * [amountTolerance] widens every comparison: an amount within that many currency units of the
+ * `amountTolerance` widens every comparison: an amount within that many currency units of the
  * target counts (a shop forgiving small change, kopecks lost in conversion), at most
  * [MAX_AMOUNT_TOLERANCE]. Zero compares exactly.
  *
@@ -80,14 +95,14 @@ private data class DocumentKey(
  * are documents too. A document is compared whole and only whole: its lines are never recombined.
  * Any handful of a day's rows adds up to something, and a new receipt's line matching a few lines
  * of somebody else's receipt was the commonest false alarm. A document the draft's own row
- * ([editingId]) belongs to is left alone: an edit is not a duplicate of the rest of its receipt.
+ * (`editingId`) belongs to is left alone: an edit is not a duplicate of the rest of its receipt.
  *
  * [DuplicateLimits] bound the answer and [DuplicateSearchResult.truncated] reports the matches
  * that did not fit. Matches come back best first: smallest amount difference, then fewest rows,
  * then nearest day, then by ID. Each row is identified by its ID; callers must supply unique IDs.
  */
 object DuplicateSearch {
-    /** The largest [amountTolerance] a caller may ask for, in currency units. */
+    /** The largest `amountTolerance` a caller may ask for, in currency units. */
     val MAX_AMOUNT_TOLERANCE: BigDecimal = BigDecimal(100)
 
     /** The finest amount difference that counts: Jet's Currency keeps four decimals. */
@@ -99,92 +114,180 @@ object DuplicateSearch {
     fun find(
         draft: OperationDraft,
         operations: Iterable<Operation>,
-        editingId: Long? = null,
-        daysWindow: Int = 3,
-        amountTolerance: BigDecimal = BigDecimal.ZERO,
-        kindOf: ((Long?) -> OperationKind?)? = null,
-        limits: DuplicateLimits = DuplicateLimits(),
+        options: DuplicateSearchOptions = DuplicateSearchOptions(),
     ): DuplicateSearchResult {
-        require(daysWindow >= 0) { "daysWindow must be non-negative" }
-        require(amountTolerance.signum() >= 0 && amountTolerance <= MAX_AMOUNT_TOLERANCE) {
-            "amountTolerance must be between 0 and $MAX_AMOUNT_TOLERANCE"
+        require(options.daysWindow >= 0) { "daysWindow must be non-negative" }
+        require(
+            options.amountTolerance.signum() >= 0 && options.amountTolerance <= MAX_AMOUNT_TOLERANCE,
+        ) { "amountTolerance must be between 0 and $MAX_AMOUNT_TOLERANCE" }
+
+        val query = buildQuery(draft, options)
+        return if (query == null) {
+            DuplicateSearchResult.EMPTY
+        } else {
+            searchMatches(query, operations)
         }
-        val date = draft.date ?: return DuplicateSearchResult.EMPTY
-        val amount = draft.amount?.takeIf { it.signum() > 0 } ?: return DuplicateSearchResult.EMPTY
-        val type = draft.typeId ?: return DuplicateSearchResult.EMPTY
-        val currency = draft.currencyId ?: return DuplicateSearchResult.EMPTY
-        val amountUnits = units(amount) ?: return DuplicateSearchResult.EMPTY
-        val tolerance = units(amountTolerance)!!
-        val lower = amountUnits - tolerance
-        val upper = amountUnits + tolerance
-        val kind = kindOf?.invoke(type)
-        val first = date.minusDays(daysWindow.toLong())
-        val last = date.plusDays(daysWindow.toLong())
+    }
 
-        fun sameType(other: Long?) = other == type || kind != null && kindOf?.invoke(other) == kind
-
-        fun match(rows: List<Row>) = rows.sortedBy { it.op.id }.let { sorted ->
-            DuplicateMatch(
-                sorted.map { DuplicateOperation(it.op, it.op.accountFrom != draft.accountFrom, it.op.accountTo != draft.accountTo) },
-                sorted.fold(BigDecimal.ZERO) { sum, row -> sum + row.op.amount!! }.subtract(amount).stripTrailingZeros(),
+    private fun buildQuery(
+        draft: OperationDraft,
+        options: DuplicateSearchOptions,
+    ): SearchQuery? {
+        val date = draft.date
+        val amount = draft.amount?.takeIf { it.signum() > 0 }
+        val typeId = draft.typeId
+        val currencyId = draft.currencyId
+        val amountUnits = amount?.let(::units)
+        val tolerance = units(options.amountTolerance)
+        val valid =
+            date != null &&
+                amount != null &&
+                typeId != null &&
+                currencyId != null &&
+                amountUnits != null &&
+                tolerance != null
+        return if (!valid) {
+            null
+        } else {
+            SearchQuery(
+                draft = draft,
+                amount = amount,
+                currencyId = currencyId,
+                typeId = typeId,
+                dateWindow = DateWindow(date, options.daysWindow, amountUnits - tolerance, amountUnits + tolerance),
+                options = options,
             )
         }
+    }
 
+    private fun searchMatches(
+        query: SearchQuery,
+        operations: Iterable<Operation>,
+    ): DuplicateSearchResult {
         val matches = ArrayList<DuplicateMatch>()
         val documents = HashMap<DocumentKey, ArrayList<Row>>()
         for (op in operations) {
-            val opDate = op.date ?: continue
-            val opAmount = op.amount ?: continue
-            if (op.deleted || op.currencyId != currency || opAmount.signum() <= 0 ||
-                opDate < first || opDate > last || !sameType(op.typeId)
-            ) continue
-            val opUnits = units(opAmount) ?: continue
-            val row = Row(op, opUnits)
-            if (op.id != editingId && opUnits in lower..upper) matches += match(listOf(row))
+            val row = toMatchingRow(op, query) ?: continue
+            if (op.id != query.options.editingId && row.units in query.dateWindow.amountRange) {
+                matches += toMatch(listOf(row), query)
+            }
             // Every row stays with its document, whatever its amount: left out, a receipt's other
-            // lines would look like a receipt of their own (20 + 30 of 20 + 30 + 150). The edited row
-            // stays too, so that its own document is seen whole and left alone.
-            documents.getOrPut(DocumentKey(opDate, op.accountFrom, op.accountTo, op.typeId, sourceOf(op.comment))) { ArrayList() }.add(row)
+            // lines would look like a receipt of their own (20 + 30 of 20 + 30 + 150).
+            val docKey = DocumentKey(row.date, op.accountFrom, op.accountTo, op.typeId, sourceOf(op.comment))
+            documents.getOrPut(docKey) { ArrayList() }.add(row)
         }
+        val truncated = collectDocumentMatches(documents, query, matches)
+        sortMatches(matches, query.dateWindow.date)
+        return DuplicateSearchResult(matches, truncated)
+    }
 
+    private fun toMatchingRow(
+        op: Operation,
+        query: SearchQuery,
+    ): Row? {
+        val opDate = op.date
+        val opAmount = op.amount
+        val withinCriteria =
+            !op.deleted &&
+                opDate != null &&
+                opAmount != null &&
+                op.currencyId == query.currencyId &&
+                opAmount.signum() > 0 &&
+                opDate >= query.dateWindow.firstDate &&
+                opDate <= query.dateWindow.lastDate &&
+                query.sameType(op.typeId)
+        val opUnits = if (withinCriteria) units(opAmount) else null
+        return if (opDate != null && opAmount != null && opUnits != null) {
+            Row(op, opDate, opAmount, opUnits)
+        } else {
+            null
+        }
+    }
+
+    private fun collectDocumentMatches(
+        documents: Map<DocumentKey, ArrayList<Row>>,
+        query: SearchQuery,
+        matches: MutableList<DuplicateMatch>,
+    ): Boolean {
+        val groups =
+            documents.values
+                .asSequence()
+                .filter { it.size >= 2 }
+                .flatMap { documentGroups(it).asSequence() }
+                .filter { group ->
+                    group.size >= 2 &&
+                        group.none { it.op.id == query.options.editingId } &&
+                        group.sumOf { it.units } in query.dateWindow.amountRange
+                }
         var truncated = false
-        documentLoop@ for (rows in documents.values) {
-            if (rows.size < 2) continue
-            rows.sortBy { it.op.id }
-            // Two receipts of one shop on one day share a source; the lines of each were entered
-            // together, so they have neighbouring IDs. Lines entered at different times (drafts
-            // confirmed one by one, in any order) do not — those are only ever the whole group.
-            val runs = ArrayList<List<Row>>()
-            var run = ArrayList<Row>()
-            for (row in rows) {
-                if (run.isNotEmpty() && row.op.id != run.last().op.id + 1) {
-                    runs += run
-                    run = ArrayList()
-                }
-                run += row
+        for (group in groups) {
+            if (matches.size >= query.options.limits.maxMatches) {
+                truncated = true
+                break
             }
-            runs += run
-            val groups = if (runs.size > 1) listOf(rows) + runs else listOf(rows)
-            for (group in groups) {
-                if (group.size < 2) continue
-                // The draft is a row of this document itself (an edit, the period check): not its own duplicate.
-                if (group.any { it.op.id == editingId }) continue
-                if (group.fold(0L) { sum, row -> sum + row.units } !in lower..upper) continue
-                if (matches.size >= limits.maxMatches) {
-                    truncated = true
-                    break@documentLoop
-                }
-                matches += match(group)
+            matches += toMatch(group, query)
+        }
+        return truncated
+    }
+
+    private fun documentGroups(rows: MutableList<Row>): List<List<Row>> {
+        rows.sortBy { it.op.id }
+        // Two receipts of one shop on one day share a source; the lines of each were entered
+        // together, so they have neighbouring IDs.
+        val runs = splitRuns(rows)
+        return if (runs.size > 1) listOf(rows) + runs else listOf(rows)
+    }
+
+    private fun splitRuns(rows: List<Row>): List<List<Row>> {
+        val runs = ArrayList<List<Row>>()
+        var start = 0
+        for (i in 1 until rows.size) {
+            if (rows[i].op.id != rows[i - 1].op.id + 1) {
+                runs += rows.subList(start, i)
+                start = i
             }
         }
+        runs += rows.subList(start, rows.size)
+        return runs
+    }
+
+    private fun toMatch(
+        rows: List<Row>,
+        query: SearchQuery,
+    ): DuplicateMatch {
+        val sorted = rows.sortedBy { it.op.id }
+        val total = sorted.fold(BigDecimal.ZERO) { sum, row -> sum + row.amount }
+        return DuplicateMatch(
+            sorted.map {
+                DuplicateOperation(
+                    it.op,
+                    it.op.accountFrom != query.draft.accountFrom,
+                    it.op.accountTo != query.draft.accountTo,
+                )
+            },
+            total.subtract(query.amount).stripTrailingZeros(),
+        )
+    }
+
+    private fun sortMatches(
+        matches: MutableList<DuplicateMatch>,
+        date: LocalDate,
+    ) {
         // Best first. Every row of a match shares one date, so its first row's distance is the match's.
         matches.sortWith(
             compareBy<DuplicateMatch> { it.amountDifference.abs() }
                 .thenBy { it.operations.size }
-                .thenBy { abs(ChronoUnit.DAYS.between(date, it.operations.first().operation.date)) }
-                .thenBy { it.operations.joinToString("-") { dup -> dup.operation.id.toString() } },
+                .thenBy {
+                    abs(
+                        ChronoUnit.DAYS.between(
+                            date,
+                            it.operations
+                                .first()
+                                .operation.date,
+                        ),
+                    )
+                }.thenBy { it.operations.joinToString("-") { dup -> dup.operation.id.toString() } },
         )
-        return DuplicateSearchResult(matches, truncated)
     }
 
     /**
@@ -200,11 +303,41 @@ object DuplicateSearch {
         return (if (colon < 0) text else text.substring(0, colon)).trim().lowercase(Locale.ROOT).ifEmpty { NO_SOURCE }
     }
 
-    private class Row(val op: Operation, val units: Long)
-
-    private fun units(value: BigDecimal): Long? = try {
-        value.setScale(SCALE, RoundingMode.HALF_UP).movePointRight(SCALE).longValueExact()
-    } catch (_: ArithmeticException) {
-        null
+    private class DateWindow(
+        val date: LocalDate,
+        daysWindow: Int,
+        lowerUnits: Long,
+        upperUnits: Long,
+    ) {
+        val firstDate: LocalDate = date.minusDays(daysWindow.toLong())
+        val lastDate: LocalDate = date.plusDays(daysWindow.toLong())
+        val amountRange: LongRange = lowerUnits..upperUnits
     }
+
+    private class SearchQuery(
+        val draft: OperationDraft,
+        val amount: BigDecimal,
+        val currencyId: Long,
+        private val typeId: Long,
+        val dateWindow: DateWindow,
+        val options: DuplicateSearchOptions,
+    ) {
+        private val kind: OperationKind? = options.kindOf?.invoke(typeId)
+
+        fun sameType(other: Long?): Boolean = other == typeId || kind != null && options.kindOf?.invoke(other) == kind
+    }
+
+    private class Row(
+        val op: Operation,
+        val date: LocalDate,
+        val amount: BigDecimal,
+        val units: Long,
+    )
+
+    private fun units(value: BigDecimal): Long? =
+        try {
+            value.setScale(SCALE, RoundingMode.HALF_UP).movePointRight(SCALE).longValueExact()
+        } catch (_: ArithmeticException) {
+            null
+        }
 }

@@ -23,14 +23,20 @@ object DesktopSecretStore : SecretStore {
     private val delegate: SecretStore = secretStoreFor(System.getProperty("os.name", ""))
 
     override fun get(key: String): String? = delegate.get(key)
-    override fun put(key: String, value: String) = delegate.put(key, value)
+
+    override fun put(
+        key: String,
+        value: String,
+    ) = delegate.put(key, value)
+
     override fun remove(key: String) = delegate.remove(key)
 }
 
 /** Pulled out of [DesktopSecretStore]'s init so the OS→implementation mapping is testable without
  * depending on the JVM actually running under each OS. */
-internal fun secretStoreFor(osName: String): SecretStore = when {
-    osName.startsWith("Windows", ignoreCase = true) -> WindowsCredentialManagerStore
-    osName.contains("Linux", ignoreCase = true) -> LinuxSecretServiceStore
-    else -> NoopSecretStore
-}
+internal fun secretStoreFor(osName: String): SecretStore =
+    when {
+        osName.startsWith("Windows", ignoreCase = true) -> WindowsCredentialManagerStore
+        osName.contains("Linux", ignoreCase = true) -> LinuxSecretServiceStore
+        else -> NoopSecretStore
+    }

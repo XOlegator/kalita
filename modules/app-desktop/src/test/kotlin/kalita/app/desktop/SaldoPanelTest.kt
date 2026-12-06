@@ -33,7 +33,9 @@ class SaldoPanelTest {
     }
 
     @Test
-    fun `balances and totals round up to whole numbers without fractional parts`(@TempDir dir: Path) {
+    fun `balances and totals round up to whole numbers without fractional parts`(
+        @TempDir dir: Path,
+    ) {
         val file = createDemoFixture(dir.resolve("Data.mdb").toFile(), operationCount = 0)
         val settings = AppSettings(dir.resolve("config"))
         val ctrl = AppController(settings)
@@ -47,8 +49,22 @@ class SaldoPanelTest {
             val cat = ds.budgetItems.first().id
             val income = ds.operationTypes.first { it.kind == OperationKind.Income }.id
             val expense = ds.operationTypes.first { it.kind == OperationKind.Expense }.id
-            ctrl.addOperation(OperationDraft(LocalDate.of(2026, 1, 5), BigDecimal("100.01"), cur, cat, income, null, null, null, acc))
-            ctrl.addOperation(OperationDraft(LocalDate.of(2026, 1, 6), BigDecimal("250.25"), cur, cat, expense, null, null, acc, null))
+            ctrl.addOperation(
+                OperationDraft(LocalDate.of(2026, 1, 5), BigDecimal("100.01"), cur, cat, income, null, null, null, acc),
+            )
+            ctrl.addOperation(
+                OperationDraft(
+                    LocalDate.of(2026, 1, 6),
+                    BigDecimal("250.25"),
+                    cur,
+                    cat,
+                    expense,
+                    null,
+                    null,
+                    acc,
+                    null,
+                ),
+            )
 
             val panel = SaldoPanel(ctrl)
             panel.refreshData()

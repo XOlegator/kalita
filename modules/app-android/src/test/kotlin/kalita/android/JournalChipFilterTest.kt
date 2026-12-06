@@ -30,27 +30,32 @@ class JournalChipFilterTest {
 
     @Test
     fun `each non-empty id set becomes its own RefCondition, empty sets contribute nothing`() {
-        val selection = JournalChipSelection(
-            period = PeriodChip.All,
-            typeIds = setOf(1L, 2L),
-            accountIds = emptySet(),
-            budgetItemIds = setOf(3L),
-            counterpartyIds = setOf(4L, 5L),
-        )
+        val selection =
+            JournalChipSelection(
+                period = PeriodChip.All,
+                typeIds = setOf(1L, 2L),
+                accountIds = emptySet(),
+                budgetItemIds = setOf(3L),
+                counterpartyIds = setOf(4L, 5L),
+            )
 
-        selection.toFilter() shouldBe JournalFilter(
-            listOf(
-                RefCondition(RefField.OperationType, setOf(1L, 2L)),
-                RefCondition(RefField.BudgetItem, setOf(3L)),
-                RefCondition(RefField.Counterparty, setOf(4L, 5L)),
-            ),
-        )
+        selection.toFilter() shouldBe
+            JournalFilter(
+                listOf(
+                    RefCondition(RefField.OperationType, setOf(1L, 2L)),
+                    RefCondition(RefField.BudgetItem, setOf(3L)),
+                    RefCondition(RefField.Counterparty, setOf(4L, 5L)),
+                ),
+            )
     }
 
     @Test
     fun `multiple budget items filter only explicitly selected ids without descendants`() {
-        val condition = JournalChipSelection(period = PeriodChip.All, budgetItemIds = setOf(1L, 2L))
-            .toFilter().conditions.single() as RefCondition
+        val condition =
+            JournalChipSelection(period = PeriodChip.All, budgetItemIds = setOf(1L, 2L))
+                .toFilter()
+                .conditions
+                .single() as RefCondition
 
         condition shouldBe RefCondition(RefField.BudgetItem, setOf(1L, 2L))
         condition.withDescendants shouldBe false

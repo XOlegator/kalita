@@ -44,6 +44,7 @@ abstract class PatchJackcessForAndroidTask : DefaultTask() {
     @TaskAction
     fun patch() {
         val remapper = SimpleRemapper(
+            Opcodes.ASM9,
             mapOf(
                 "java/lang/System\$Logger" to "kalita/androidshim/Logger",
                 "java/lang/System\$Logger\$Level" to "kalita/androidshim/Level",

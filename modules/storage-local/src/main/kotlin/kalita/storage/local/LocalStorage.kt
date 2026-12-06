@@ -12,6 +12,7 @@ import kalita.storage.api.SubmitResult
 import kalita.storage.api.SyncStatus
 import kalita.storage.mdb.CommitResult
 import kalita.storage.mdb.MdbSnapshotReader
+import java.io.IOException
 
 /** [StorageProvider] for a `Data.mdb` on a local disk (dev_plan.md §9.5 "local mode"). */
 object LocalStorageProvider : StorageProvider {
@@ -24,26 +25,35 @@ object LocalStorageProvider : StorageProvider {
     fun openForAgent(location: DbLocation.Local): StorageSession =
         openSession(LocalDatabase.openForAgent(location.file, location.dataDirectory))
 
-    private fun openSession(db: LocalDatabase): StorageSession {
-        return try {
+    private fun openSession(db: LocalDatabase): StorageSession =
+        try {
             LocalStorageSession(db, MdbSnapshotReader.read(db.file))
-        } catch (e: Exception) {
+        } catch (e: IOException) {
+            db.close()
+            throw e
+        } catch (e: IllegalArgumentException) {
+            db.close()
+            throw e
+        } catch (e: IllegalStateException) {
             db.close()
             throw e
         }
-    }
 }
 
-internal class LocalStorageSession(private val db: LocalDatabase, initial: DbSnapshot) : StorageSession {
+internal class LocalStorageSession(
+    private val db: LocalDatabase,
+    initial: DbSnapshot,
+) : StorageSession {
     @Volatile
     override var snapshot: DbSnapshot = initial
         private set
 
     override val status: SyncStatus
-        get() = when (val mode = db.mode) {
-            is OpenMode.ReadOnly -> SyncStatus.ReadOnly(mode.reason)
-            else -> SyncStatus.Local
-        }
+        get() =
+            when (val mode = db.mode) {
+                is OpenMode.ReadOnly -> SyncStatus.ReadOnly(mode.reason)
+                else -> SyncStatus.Local
+            }
 
     @Synchronized
     override fun submit(change: ChangeSet): SubmitResult =

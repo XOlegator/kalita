@@ -9,8 +9,13 @@ import kalita.storage.mdb.MdbVerifier
 import kalita.storage.mdb.RowDiff
 import kalita.storage.mdb.SnapshotDiff
 import java.io.File
+import java.io.IOException
 import java.io.PrintStream
 import kotlin.system.exitProcess
+
+private const val EXIT_OK = 0
+private const val EXIT_USAGE = 2
+private const val DIFF_ARG_COUNT = 3
 
 private const val USAGE = """usage:
   dump <Data.mdb>            print every application table
@@ -18,25 +23,67 @@ private const val USAGE = """usage:
   diff <old.mdb> <new.mdb>   row-level difference (exit 1 if they differ)"""
 
 /** Developer utility: dump/verify/diff (dev_plan.md §9.2, stage 1). Never writes to the files it is given. */
-fun run(args: List<String>, out: PrintStream, err: PrintStream): Int {
-    fun file(path: String): File? = File(path).takeIf { it.isFile } ?: run { err.println("no such file: $path"); null }
-    return try {
-        when {
-            args.size == 2 && args[0] == "dump" -> file(args[1])?.let { dump(it, out); 0 } ?: 2
-            args.size == 2 && args[0] == "verify" -> file(args[1])?.let { verify(it, out) } ?: 2
-            args.size == 3 && args[0] == "diff" -> {
-                val a = file(args[1]); val b = file(args[2])
-                if (a != null && b != null) diff(a, b, out) else 2
-            }
-            else -> { err.println(USAGE); 2 }
-        }
-    } catch (e: Exception) {
+fun run(
+    args: List<String>,
+    out: PrintStream,
+    err: PrintStream,
+): Int =
+    try {
+        dispatch(args, out, err)
+    } catch (e: IOException) {
         err.println("error: ${e.message ?: e.javaClass.simpleName}")
-        2
+        EXIT_USAGE
+    } catch (e: IllegalArgumentException) {
+        err.println("error: ${e.message ?: e.javaClass.simpleName}")
+        EXIT_USAGE
+    } catch (e: IllegalStateException) {
+        err.println("error: ${e.message ?: e.javaClass.simpleName}")
+        EXIT_USAGE
     }
+
+private fun existingFile(
+    path: String,
+    err: PrintStream,
+): File? =
+    File(path).takeIf { it.isFile } ?: run {
+        err.println("no such file: $path")
+        null
+    }
+
+private fun dispatch(
+    args: List<String>,
+    out: PrintStream,
+    err: PrintStream,
+): Int =
+    when (args.firstOrNull()) {
+        "dump" if args.size == 2 ->
+            existingFile(args[1], err)?.let {
+                dump(it, out)
+                EXIT_OK
+            } ?: EXIT_USAGE
+        "verify" if args.size == 2 -> existingFile(args[1], err)?.let { verify(it, out) } ?: EXIT_USAGE
+        "diff" if args.size == DIFF_ARG_COUNT -> runDiff(args[1], args[2], out, err)
+        else -> {
+            err.println(USAGE)
+            EXIT_USAGE
+        }
+    }
+
+private fun runDiff(
+    oldPath: String,
+    newPath: String,
+    out: PrintStream,
+    err: PrintStream,
+): Int {
+    val a = existingFile(oldPath, err)
+    val b = existingFile(newPath, err)
+    return if (a != null && b != null) diff(a, b, out) else EXIT_USAGE
 }
 
-private fun dump(file: File, out: PrintStream) {
+private fun dump(
+    file: File,
+    out: PrintStream,
+) {
     val snapshot = MdbSnapshotReader.read(file)
     for (table in Table.entries) {
         val rows = snapshot.rows(table)
@@ -45,7 +92,10 @@ private fun dump(file: File, out: PrintStream) {
     }
 }
 
-private fun verify(file: File, out: PrintStream): Int {
+private fun verify(
+    file: File,
+    out: PrintStream,
+): Int {
     val report = MdbVerifier.verify(file)
     report.errors.forEach { out.println("ERROR $it") }
     report.warnings.forEach { out.println("WARN  $it") }
@@ -53,14 +103,22 @@ private fun verify(file: File, out: PrintStream): Int {
     return if (report.ok) 0 else 1
 }
 
-private fun diff(a: File, b: File, out: PrintStream): Int {
+private fun diff(
+    a: File,
+    b: File,
+    out: PrintStream,
+): Int {
     val diffs = SnapshotDiff.diff(MdbSnapshotReader.read(a), MdbSnapshotReader.read(b))
     for (d in diffs) {
         val head = "${d.table.tableName}#${d.id}"
         when (d) {
             is RowDiff.Added -> out.println("+ $head ${d.row}")
             is RowDiff.Removed -> out.println("- $head ${d.row}")
-            is RowDiff.Changed -> out.println("~ $head " + d.changes.entries.joinToString(", ") { "${it.key}: ${it.value.first} -> ${it.value.second}" })
+            is RowDiff.Changed ->
+                out.println(
+                    "~ $head " +
+                        d.changes.entries.joinToString(", ") { "${it.key}: ${it.value.first} -> ${it.value.second}" },
+                )
         }
     }
     out.println(if (diffs.isEmpty()) "identical" else "${diffs.size} differences")

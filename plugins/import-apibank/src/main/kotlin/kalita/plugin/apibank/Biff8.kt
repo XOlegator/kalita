@@ -3,6 +3,7 @@
 
 package kalita.plugin.apibank
 
+import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -10,7 +11,9 @@ import java.nio.ByteOrder
  * Just enough of the OLE2 Compound File Binary format ([MS-CFB]) to pull one named stream out of
  * a legacy `.xls`: header, DIFAT → FAT, directory, and the mini-stream for small streams.
  */
-internal class CompoundFile(bytes: ByteArray) {
+internal class CompoundFile(
+    bytes: ByteArray,
+) {
     private val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
     private val sectorSize: Int
     private val miniSectorSize: Int
@@ -20,22 +23,39 @@ internal class CompoundFile(bytes: ByteArray) {
     private val miniStream: ByteArray
     private val miniCutoff: Int
 
-    internal class Entry(val name: String, val type: Int, val start: Int, val size: Long)
+    internal class Entry(
+        val name: String,
+        val type: Int,
+        val start: Int,
+        val size: Long,
+    )
 
     init {
-        require(bytes.size >= 512 && buf.getLong(0) == SIGNATURE) { "not an OLE2 compound file" }
-        sectorSize = 1 shl buf.getShort(30).toInt()
-        miniSectorSize = 1 shl buf.getShort(32).toInt()
-        val fatSectorCount = buf.getInt(44)
-        val directoryStart = buf.getInt(48)
-        val miniStreamCutoff = buf.getInt(56)
-        val miniFatStart = buf.getInt(60)
-        val difatStart = buf.getInt(68)
-        val difatCount = buf.getInt(72)
+        require(bytes.size >= HEADER_SIZE && buf.getLong(0) == SIGNATURE) { "not an OLE2 compound file" }
+        sectorSize = 1 shl buf.getShort(OFFSET_SECTOR_SHIFT).toInt()
+        miniSectorSize = 1 shl buf.getShort(OFFSET_MINI_SECTOR_SHIFT).toInt()
+        val fatSectorCount = buf.getInt(OFFSET_FAT_COUNT)
+        val directoryStart = buf.getInt(OFFSET_DIR_START)
+        miniCutoff = buf.getInt(OFFSET_MINI_CUTOFF)
+        val miniFatStart = buf.getInt(OFFSET_MINIFAT_START)
+        val difatStart = buf.getInt(OFFSET_DIFAT_START)
+        val difatCount = buf.getInt(OFFSET_DIFAT_COUNT)
 
+        fat = readFat(fatSectorCount, difatStart, difatCount)
+        directory = parseDirectory(readChain(directoryStart))
+        val root = directory.firstOrNull { it.type == DIR_TYPE_ROOT }
+        miniStream = if (root != null && root.start >= 0) readChain(root.start) else ByteArray(0)
+        miniFat = readMiniFat(miniFatStart)
+    }
+
+    private fun readFat(
+        fatSectorCount: Int,
+        difatStart: Int,
+        difatCount: Int,
+    ): IntArray {
         val fatSectors = ArrayList<Int>()
-        for (i in 0 until 109) {
-            val s = buf.getInt(76 + 4 * i)
+        for (i in 0 until HEADER_DIFAT_COUNT) {
+            val s = buf.getInt(OFFSET_HEADER_DIFAT + INT_BYTES * i)
             if (s < 0) break // 0xFFFFFFFA..0xFFFFFFFF (FREESECT/ENDOFCHAIN/FATSECT/DIFSECT) are negative as Int
             fatSectors += s
         }
@@ -43,42 +63,49 @@ internal class CompoundFile(bytes: ByteArray) {
         var guard = 0
         while (difat >= 0 && guard++ < difatCount + 1) {
             val base = sectorOffset(difat)
-            for (i in 0 until sectorSize / 4 - 1) {
-                val s = buf.getInt(base + 4 * i)
+            val slots = sectorSize / INT_BYTES - 1
+            for (i in 0 until slots) {
+                val s = buf.getInt(base + INT_BYTES * i)
                 if (s < 0) break
                 fatSectors += s
             }
-            difat = buf.getInt(base + sectorSize - 4)
+            difat = buf.getInt(base + sectorSize - INT_BYTES)
         }
-        fat = IntArray(fatSectors.size * (sectorSize / 4))
+        val entriesPerSector = sectorSize / INT_BYTES
+        val table = IntArray(fatSectors.size * entriesPerSector)
         fatSectors.forEachIndexed { n, s ->
             val base = sectorOffset(s)
-            for (i in 0 until sectorSize / 4) fat[n * (sectorSize / 4) + i] = buf.getInt(base + 4 * i)
+            for (i in 0 until entriesPerSector) table[n * entriesPerSector + i] = buf.getInt(base + INT_BYTES * i)
         }
         check(fatSectors.size >= fatSectorCount.coerceAtMost(fatSectors.size))
-
-        val dirBytes = readChain(directoryStart)
-        directory = (0 until dirBytes.size / 128).map { i ->
-            val e = ByteBuffer.wrap(dirBytes, i * 128, 128).order(ByteOrder.LITTLE_ENDIAN)
-            val nameLen = e.getShort(i * 128 + 64).toInt().coerceIn(0, 64)
-            val name = String(dirBytes, i * 128, (nameLen - 2).coerceAtLeast(0), Charsets.UTF_16LE)
-            Entry(name, dirBytes[i * 128 + 66].toInt(), e.getInt(i * 128 + 116), e.getInt(i * 128 + 120).toLong() and 0xFFFFFFFFL)
-        }
-        val root = directory.firstOrNull { it.type == 5 }
-        miniStream = if (root != null && root.start >= 0) readChain(root.start) else ByteArray(0)
-        miniFat = if (miniFatStart >= 0) {
-            val b = readChain(miniFatStart)
-            IntArray(b.size / 4) { ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN).getInt(it * 4) }
-        } else {
-            IntArray(0)
-        }
-        this.miniCutoff = miniStreamCutoff
+        return table
     }
 
-    private fun sectorOffset(sector: Int) = 512 + sector.toLong().toInt() * sectorSize
+    private fun parseDirectory(dirBytes: ByteArray): List<Entry> =
+        (0 until dirBytes.size / DIR_ENTRY_SIZE).map { i ->
+            val base = i * DIR_ENTRY_SIZE
+            val e = ByteBuffer.wrap(dirBytes, base, DIR_ENTRY_SIZE).order(ByteOrder.LITTLE_ENDIAN)
+            val nameLen = e.getShort(base + DIR_NAME_LEN_OFFSET).toInt().coerceIn(0, DIR_NAME_MAX_BYTES)
+            val name = String(dirBytes, base, (nameLen - UTF16_CHAR_BYTES).coerceAtLeast(0), Charsets.UTF_16LE)
+            Entry(
+                name = name,
+                type = dirBytes[base + DIR_TYPE_OFFSET].toInt(),
+                start = e.getInt(base + DIR_START_OFFSET),
+                size = e.getInt(base + DIR_SIZE_OFFSET).toLong() and UINT32_MASK,
+            )
+        }
+
+    private fun readMiniFat(miniFatStart: Int): IntArray {
+        if (miniFatStart < 0) return IntArray(0)
+        val b = readChain(miniFatStart)
+        val view = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
+        return IntArray(b.size / INT_BYTES) { view.getInt(it * INT_BYTES) }
+    }
+
+    private fun sectorOffset(sector: Int) = HEADER_SIZE + sector * sectorSize
 
     private fun readChain(start: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
+        val out = ByteArrayOutputStream()
         var s = start
         var guard = 0
         while (s >= 0 && s < fat.size && guard++ <= fat.size) {
@@ -91,7 +118,7 @@ internal class CompoundFile(bytes: ByteArray) {
     }
 
     private fun readMiniChain(start: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
+        val out = ByteArrayOutputStream()
         var s = start
         var guard = 0
         while (s >= 0 && s < miniFat.size && guard++ <= miniFat.size) {
@@ -103,29 +130,61 @@ internal class CompoundFile(bytes: ByteArray) {
         return out.toByteArray()
     }
 
-    fun streamNames(): List<String> = directory.filter { it.type == 2 }.map { it.name }
+    fun streamNames(): List<String> = directory.filter { it.type == DIR_TYPE_STREAM }.map { it.name }
 
     fun stream(name: String): ByteArray? {
-        val e = directory.firstOrNull { it.type == 2 && it.name == name } ?: return null
+        val e = directory.firstOrNull { it.type == DIR_TYPE_STREAM && it.name == name } ?: return null
         val raw = if (e.size < miniCutoff) readMiniChain(e.start) else readChain(e.start)
         return raw.copyOf(minOf(e.size, raw.size.toLong()).toInt())
     }
 
     private companion object {
         const val SIGNATURE = -2226271756974174256L // D0 CF 11 E0 A1 B1 1A E1
+        const val HEADER_SIZE = 512
+        const val INT_BYTES = 4
+        const val UTF16_CHAR_BYTES = 2
+        const val UINT32_MASK = 0xFFFFFFFFL
+        const val OFFSET_SECTOR_SHIFT = 30
+        const val OFFSET_MINI_SECTOR_SHIFT = 32
+        const val OFFSET_FAT_COUNT = 44
+        const val OFFSET_DIR_START = 48
+        const val OFFSET_MINI_CUTOFF = 56
+        const val OFFSET_MINIFAT_START = 60
+        const val OFFSET_DIFAT_START = 68
+        const val OFFSET_DIFAT_COUNT = 72
+        const val OFFSET_HEADER_DIFAT = 76
+        const val HEADER_DIFAT_COUNT = 109
+        const val DIR_ENTRY_SIZE = 128
+        const val DIR_NAME_LEN_OFFSET = 64
+        const val DIR_NAME_MAX_BYTES = 64
+        const val DIR_TYPE_OFFSET = 66
+        const val DIR_START_OFFSET = 116
+        const val DIR_SIZE_OFFSET = 120
+        const val DIR_TYPE_STREAM = 2
+        const val DIR_TYPE_ROOT = 5
     }
 }
 
 /** One parsed worksheet: cell values by (row, column), zero-based; text, `Double` or `Boolean`. */
-internal class BiffSheet(val name: String, val cells: Map<Pair<Int, Int>, Any>) {
+internal class BiffSheet(
+    val name: String,
+    val cells: Map<Pair<Int, Int>, Any>,
+) {
     val rowCount: Int = (cells.keys.maxOfOrNull { it.first } ?: -1) + 1
 
-    fun text(row: Int, col: Int): String? = cells[row to col]?.let { if (it is String) it else null }
+    fun text(
+        row: Int,
+        col: Int,
+    ): String? = cells[row to col] as? String
 
-    fun value(row: Int, col: Int): Any? = cells[row to col]
+    fun value(
+        row: Int,
+        col: Int,
+    ): Any? = cells[row to col]
 
     /** All cells of [row] in column order. */
-    fun row(row: Int): List<Pair<Int, Any>> = cells.filterKeys { it.first == row }.map { it.key.second to it.value }.sortedBy { it.first }
+    fun row(row: Int): List<Pair<Int, Any>> =
+        cells.filterKeys { it.first == row }.map { it.key.second to it.value }.sortedBy { it.first }
 }
 
 /**
@@ -136,199 +195,159 @@ internal class BiffSheet(val name: String, val cells: Map<Pair<Int, Int>, Any>) 
  * skipped on purpose.
  */
 internal object Biff8 {
-    fun firstSheet(workbook: ByteArray): BiffSheet {
-        val buf = ByteBuffer.wrap(workbook).order(ByteOrder.LITTLE_ENDIAN)
+    private class SheetState {
         val sst = ArrayList<String>()
         var sheetName = "Sheet1"
         var inFirstSheet = false
         var sheetsSeen = 0
         val cells = LinkedHashMap<Pair<Int, Int>, Any>()
         var pendingFormula: Pair<Int, Int>? = null
+        var done = false
+    }
 
+    fun firstSheet(workbook: ByteArray): BiffSheet {
+        val buf = ByteBuffer.wrap(workbook).order(ByteOrder.LITTLE_ENDIAN)
+        val state = SheetState()
         var pos = 0
-        while (pos + 4 <= workbook.size) {
-            val type = buf.getShort(pos).toInt() and 0xFFFF
-            val len = buf.getShort(pos + 2).toInt() and 0xFFFF
-            val start = pos + 4
+        while (pos + RECORD_HEADER_BYTES <= workbook.size && !state.done) {
+            val type = buf.getShort(pos).toInt() and UINT16_MASK
+            val len = buf.getShort(pos + SHORT_BYTES).toInt() and UINT16_MASK
+            val start = pos + RECORD_HEADER_BYTES
             if (start + len > workbook.size) break
-            when (type) {
-                BOF -> {
-                    // Substream type: 0x0005 workbook globals, 0x0010 worksheet, others (chart, macro) skipped.
-                    val kind = if (len >= 4) buf.getShort(start + 2).toInt() and 0xFFFF else 0
-                    if (kind == 0x0010) {
-                        sheetsSeen++
-                        inFirstSheet = sheetsSeen == 1
-                    }
-                }
-                EOF -> if (inFirstSheet) return BiffSheet(sheetName, cells)
-                BOUNDSHEET -> if (sheetsSeen == 0 && sheetName == "Sheet1") {
-                    sheetName = readShortUnicode(buf, start + 6)
-                }
-                SST -> {
-                    val (strings, next) = readSst(workbook, pos)
-                    sst += strings
-                    pos = next
-                    continue
-                }
-                LABELSST -> if (inFirstSheet) {
-                    val idx = buf.getInt(start + 6)
-                    sst.getOrNull(idx)?.let { cells[cell(buf, start)] = it }
-                }
-                LABEL, RSTRING -> if (inFirstSheet) cells[cell(buf, start)] = readUnicode(buf, start + 6, buf.getShort(start + 6).toInt() and 0xFFFF, start + 8).first
-                NUMBER -> if (inFirstSheet) cells[cell(buf, start)] = buf.getDouble(start + 6)
-                RK -> if (inFirstSheet) cells[cell(buf, start)] = decodeRk(buf.getInt(start + 6))
-                MULRK -> if (inFirstSheet) {
-                    val row = buf.getShort(start).toInt() and 0xFFFF
-                    val firstCol = buf.getShort(start + 2).toInt() and 0xFFFF
-                    val lastCol = buf.getShort(start + len - 2).toInt() and 0xFFFF
-                    for (c in firstCol..lastCol) cells[row to c] = decodeRk(buf.getInt(start + 4 + (c - firstCol) * 6 + 2))
-                }
-                FORMULA -> if (inFirstSheet) {
-                    val at = cell(buf, start)
-                    val b6 = buf.get(start + 12).toInt() and 0xFF
-                    val b7 = buf.get(start + 13).toInt() and 0xFF
-                    if (b6 == 0xFF && b7 == 0xFF) {
-                        when (buf.get(start + 6).toInt()) {
-                            0 -> pendingFormula = at
-                            1 -> cells[at] = buf.get(start + 8).toInt() != 0
-                        }
-                    } else {
-                        cells[at] = buf.getDouble(start + 6)
-                    }
-                }
-                STRING -> if (inFirstSheet && pendingFormula != null) {
-                    cells[pendingFormula!!] = readUnicode(buf, start, buf.getShort(start).toInt() and 0xFFFF, start + 2).first
-                    pendingFormula = null
-                }
+            if (type == SST) {
+                val (strings, next) = readSst(workbook, pos)
+                state.sst += strings
+                pos = next
+            } else {
+                handleRecord(buf, state, type, start, len)
+                pos = start + len
             }
-            pos = start + len
         }
-        return BiffSheet(sheetName, cells)
+        return BiffSheet(state.sheetName, state.cells)
     }
 
-    private fun cell(buf: ByteBuffer, start: Int): Pair<Int, Int> =
-        (buf.getShort(start).toInt() and 0xFFFF) to (buf.getShort(start + 2).toInt() and 0xFFFF)
-
-    private fun decodeRk(rk: Int): Double {
-        val div100 = rk and 1 != 0
-        val isInt = rk and 2 != 0
-        val v = if (isInt) (rk shr 2).toDouble() else java.lang.Double.longBitsToDouble((rk.toLong() and 0xFFFFFFFCL) shl 32)
-        return if (div100) v / 100.0 else v
+    private fun handleRecord(
+        buf: ByteBuffer,
+        state: SheetState,
+        type: Int,
+        start: Int,
+        len: Int,
+    ) {
+        when {
+            type == BOF -> handleBof(buf, state, start, len)
+            type == EOF && state.inFirstSheet -> state.done = true
+            type == BOUNDSHEET && state.sheetsSeen == 0 && state.sheetName == "Sheet1" ->
+                state.sheetName = readShortUnicode(buf, start + CELL_HEADER_BYTES)
+            state.inFirstSheet -> handleSheetRecord(buf, state, type, start, len)
+        }
     }
 
-    /** BIFF8 short unicode string (8-bit length), as in BOUNDSHEET. */
-    private fun readShortUnicode(buf: ByteBuffer, at: Int): String {
-        val len = buf.get(at).toInt() and 0xFF
-        return readUnicode(buf, at, len, at + 1).first
+    private fun handleSheetRecord(
+        buf: ByteBuffer,
+        state: SheetState,
+        type: Int,
+        start: Int,
+        len: Int,
+    ) {
+        when (type) {
+            LABELSST -> {
+                val idx = buf.getInt(start + CELL_HEADER_BYTES)
+                state.sst.getOrNull(idx)?.let { state.cells[cellCoords(buf, start)] = it }
+            }
+            LABEL, RSTRING -> {
+                val charCount = buf.getShort(start + CELL_HEADER_BYTES).toInt() and UINT16_MASK
+                state.cells[cellCoords(buf, start)] = readUnicode(buf, charCount, start + LABEL_FLAGS_OFFSET).first
+            }
+            NUMBER -> state.cells[cellCoords(buf, start)] = buf.getDouble(start + CELL_HEADER_BYTES)
+            RK -> state.cells[cellCoords(buf, start)] = decodeRk(buf.getInt(start + CELL_HEADER_BYTES))
+            MULRK -> readMulRk(buf, state, start, len)
+            FORMULA -> handleFormula(buf, state, start)
+            STRING -> handleFormulaString(buf, state, start)
+        }
     }
 
-    /**
-     * A BIFF8 unicode string whose character count [len] is already known; [flagsAt] points at the
-     * option flags byte. Returns the text and the offset just past it (runs/ext data skipped).
-     */
-    private fun readUnicode(buf: ByteBuffer, @Suppress("UNUSED_PARAMETER") lenAt: Int, len: Int, flagsAt: Int): Pair<String, Int> {
-        val flags = buf.get(flagsAt).toInt() and 0xFF
-        var p = flagsAt + 1
-        val runs = if (flags and 0x08 != 0) (buf.getShort(p).toInt() and 0xFFFF).also { p += 2 } else 0
-        val ext = if (flags and 0x04 != 0) buf.getInt(p).also { p += 4 } else 0
-        val wide = flags and 0x01 != 0
-        val text = if (wide) {
-            String(buf.array(), p, len * 2, Charsets.UTF_16LE).also { p += len * 2 }
+    private fun handleBof(
+        buf: ByteBuffer,
+        state: SheetState,
+        start: Int,
+        len: Int,
+    ) {
+        val kind = if (len >= RECORD_HEADER_BYTES) buf.getShort(start + SHORT_BYTES).toInt() and UINT16_MASK else 0
+        if (kind == SUBSTREAM_WORKSHEET) {
+            state.sheetsSeen++
+            state.inFirstSheet = state.sheetsSeen == 1
+        }
+    }
+
+    private fun readMulRk(
+        buf: ByteBuffer,
+        state: SheetState,
+        start: Int,
+        len: Int,
+    ) {
+        val row = buf.getShort(start).toInt() and UINT16_MASK
+        val firstCol = buf.getShort(start + SHORT_BYTES).toInt() and UINT16_MASK
+        val lastCol = buf.getShort(start + len - SHORT_BYTES).toInt() and UINT16_MASK
+        for (c in firstCol..lastCol) {
+            val rkOffset = start + RECORD_HEADER_BYTES + (c - firstCol) * MULRK_ENTRY_BYTES + SHORT_BYTES
+            state.cells[row to c] = decodeRk(buf.getInt(rkOffset))
+        }
+    }
+
+    private fun handleFormula(
+        buf: ByteBuffer,
+        state: SheetState,
+        start: Int,
+    ) {
+        val at = cellCoords(buf, start)
+        val b6 = buf.get(start + FORMULA_MARKER_OFFSET_1).toInt() and UINT8_MASK
+        val b7 = buf.get(start + FORMULA_MARKER_OFFSET_2).toInt() and UINT8_MASK
+        if (b6 == UINT8_MASK && b7 == UINT8_MASK) {
+            when (buf.get(start + CELL_HEADER_BYTES).toInt()) {
+                FORMULA_STRING_KIND -> state.pendingFormula = at
+                FORMULA_BOOL_KIND -> state.cells[at] = buf.get(start + LABEL_FLAGS_OFFSET).toInt() != 0
+            }
         } else {
-            String(buf.array(), p, len, Charsets.ISO_8859_1).also { p += len }
+            state.cells[at] = buf.getDouble(start + CELL_HEADER_BYTES)
         }
-        p += runs * 4 + ext
-        return text to p
     }
 
-    /**
-     * The shared string table, which may spill into `CONTINUE` records — and a string may be cut
-     * at a record boundary, where the continuation starts with a fresh flags byte (the
-     * compressed/wide choice can change mid-string). Returns the strings and the offset of the
-     * first record after the SST and its continuations.
-     */
-    private fun readSst(wb: ByteArray, sstPos: Int): Pair<List<String>, Int> {
-        val buf = ByteBuffer.wrap(wb).order(ByteOrder.LITTLE_ENDIAN)
-        // Collect the record payloads: SST first, then every directly following CONTINUE.
-        val chunks = ArrayList<IntRange>()
-        var pos = sstPos
-        var first = true
-        while (pos + 4 <= wb.size) {
-            val type = buf.getShort(pos).toInt() and 0xFFFF
-            val len = buf.getShort(pos + 2).toInt() and 0xFFFF
-            if (first && type != SST) break
-            if (!first && type != CONTINUE) break
-            chunks += (pos + 4) until (pos + 4 + len)
-            pos += 4 + len
-            first = false
+    private fun handleFormulaString(
+        buf: ByteBuffer,
+        state: SheetState,
+        start: Int,
+    ) {
+        val pending = state.pendingFormula
+        if (state.inFirstSheet && pending != null) {
+            val charCount = buf.getShort(start).toInt() and UINT16_MASK
+            state.cells[pending] = readUnicode(buf, charCount, start + SHORT_BYTES).first
+            state.pendingFormula = null
         }
-        val strings = ArrayList<String>()
-        if (chunks.isEmpty()) return strings to pos
-        val unique = buf.getInt(chunks[0].first + 4)
-        var chunk = 0
-        var p = chunks[0].first + 8
-
-        fun ensure(need: Int) {
-            // Move to the next chunk when the current one is exhausted (only valid at a field boundary).
-            while (chunk < chunks.size - 1 && p + need > chunks[chunk].last + 1) {
-                chunk++
-                p = chunks[chunk].first
-            }
-        }
-
-        repeat(unique) {
-            ensure(3)
-            if (chunk >= chunks.size || p + 3 > chunks[chunk].last + 1) return strings to pos
-            val len = buf.getShort(p).toInt() and 0xFFFF
-            p += 2
-            var flags = buf.get(p).toInt() and 0xFF
-            p += 1
-            val runs = if (flags and 0x08 != 0) { ensure(2); (buf.getShort(p).toInt() and 0xFFFF).also { p += 2 } } else 0
-            val ext = if (flags and 0x04 != 0) { ensure(4); buf.getInt(p).also { p += 4 } } else 0
-            val sb = StringBuilder(len)
-            var remaining = len
-            while (remaining > 0) {
-                val wide = flags and 0x01 != 0
-                val end = chunks[chunk].last + 1
-                val avail = (end - p) / (if (wide) 2 else 1)
-                if (avail <= 0) {
-                    if (chunk >= chunks.size - 1) break
-                    chunk++
-                    p = chunks[chunk].first
-                    flags = buf.get(p).toInt() and 0xFF
-                    p += 1
-                    continue
-                }
-                val take = minOf(avail, remaining)
-                if (wide) {
-                    sb.append(String(wb, p, take * 2, Charsets.UTF_16LE))
-                    p += take * 2
-                } else {
-                    sb.append(String(wb, p, take, Charsets.ISO_8859_1))
-                    p += take
-                }
-                remaining -= take
-            }
-            // Rich-text runs and extended data trail the characters and may themselves span chunks.
-            var skip = runs * 4 + ext
-            while (skip > 0) {
-                val end = chunks[chunk].last + 1
-                val here = minOf(skip, end - p)
-                p += here
-                skip -= here
-                if (skip > 0 && chunk < chunks.size - 1) { chunk++; p = chunks[chunk].first }
-                else if (skip > 0) break
-            }
-            strings += sb.toString()
-        }
-        return strings to pos
     }
+
+    private fun cellCoords(
+        buf: ByteBuffer,
+        start: Int,
+    ): Pair<Int, Int> =
+        (buf.getShort(start).toInt() and UINT16_MASK) to (buf.getShort(start + SHORT_BYTES).toInt() and UINT16_MASK)
+
+    private const val RECORD_HEADER_BYTES = 4
+    private const val CELL_HEADER_BYTES = 6
+    private const val LABEL_FLAGS_OFFSET = 8
+    private const val FORMULA_MARKER_OFFSET_1 = 12
+    private const val FORMULA_MARKER_OFFSET_2 = 13
+    private const val FORMULA_STRING_KIND = 0
+    private const val FORMULA_BOOL_KIND = 1
+    private const val MULRK_ENTRY_BYTES = 6
+    private const val SHORT_BYTES = 2
+    private const val UINT8_MASK = 0xFF
+    private const val UINT16_MASK = 0xFFFF
+    private const val SUBSTREAM_WORKSHEET = 0x0010
 
     private const val BOF = 0x0809
     private const val EOF = 0x000A
     private const val BOUNDSHEET = 0x0085
     private const val SST = 0x00FC
-    private const val CONTINUE = 0x003C
     private const val LABELSST = 0x00FD
     private const val LABEL = 0x0204
     private const val RSTRING = 0x00D6
@@ -339,9 +358,202 @@ internal object Biff8 {
     private const val STRING = 0x0207
 }
 
+private const val BIFF_RECORD_HEADER_BYTES = 4
+private const val BIFF_SST_RECORD = 0x00FC
+private const val BIFF_CONTINUE_RECORD = 0x003C
+private const val BIFF_SST_HEADER_BYTES = 8
+private const val BIFF_SST_STRING_HEADER_BYTES = 3
+private const val BIFF_SHORT_BYTES = 2
+private const val BIFF_INT_BYTES = 4
+private const val BIFF_UTF16_CHAR_BYTES = 2
+private const val BIFF_RICH_RUN_BYTES = 4
+private const val BIFF_UINT8_MASK = 0xFF
+private const val BIFF_UINT16_MASK = 0xFFFF
+private const val BIFF_FLAG_WIDE_CHAR = 0x01
+private const val BIFF_FLAG_EXTENDED = 0x04
+private const val BIFF_FLAG_RICH_TEXT = 0x08
+private const val RK_DIV100_BIT = 1
+private const val RK_INT_BIT = 2
+private const val RK_INT_SHIFT = 2
+private const val RK_IEEE_MASK = 0xFFFFFFFCL
+private const val RK_IEEE_SHIFT = 32
+private const val RK_DIVISOR = 100.0
+
+private fun decodeRk(rk: Int): Double {
+    val div100 = rk and RK_DIV100_BIT != 0
+    val isInt = rk and RK_INT_BIT != 0
+    val v =
+        if (isInt) {
+            (rk shr RK_INT_SHIFT).toDouble()
+        } else {
+            java.lang.Double.longBitsToDouble((rk.toLong() and RK_IEEE_MASK) shl RK_IEEE_SHIFT)
+        }
+    return if (div100) v / RK_DIVISOR else v
+}
+
+/** BIFF8 short unicode string (8-bit length), as in BOUNDSHEET. */
+private fun readShortUnicode(
+    buf: ByteBuffer,
+    at: Int,
+): String {
+    val len = buf.get(at).toInt() and BIFF_UINT8_MASK
+    return readUnicode(buf, len, at + 1).first
+}
+
+/**
+ * A BIFF8 unicode string whose character count [len] is already known; [flagsAt] points at the
+ * option flags byte. Returns the text and the offset just past it (runs/ext data skipped).
+ */
+private fun readUnicode(
+    buf: ByteBuffer,
+    len: Int,
+    flagsAt: Int,
+): Pair<String, Int> {
+    val flags = buf.get(flagsAt).toInt() and BIFF_UINT8_MASK
+    var p = flagsAt + 1
+    val runs =
+        if (flags and BIFF_FLAG_RICH_TEXT != 0) {
+            (buf.getShort(p).toInt() and BIFF_UINT16_MASK).also { p += BIFF_SHORT_BYTES }
+        } else {
+            0
+        }
+    val ext = if (flags and BIFF_FLAG_EXTENDED != 0) buf.getInt(p).also { p += BIFF_INT_BYTES } else 0
+    val wide = flags and BIFF_FLAG_WIDE_CHAR != 0
+    val text =
+        if (wide) {
+            String(buf.array(), p, len * BIFF_UTF16_CHAR_BYTES, Charsets.UTF_16LE).also {
+                p += len * BIFF_UTF16_CHAR_BYTES
+            }
+        } else {
+            String(buf.array(), p, len, Charsets.ISO_8859_1).also { p += len }
+        }
+    p += runs * BIFF_RICH_RUN_BYTES + ext
+    return text to p
+}
+
+private class SstCursor(
+    private val wb: ByteArray,
+    private val buf: ByteBuffer,
+    private val chunks: List<IntRange>,
+) {
+    var chunk = 0
+    var pos = chunks[0].first + BIFF_SST_HEADER_BYTES
+
+    fun ensure(need: Int) {
+        while (chunk < chunks.size - 1 && pos + need > chunks[chunk].last + 1) {
+            chunk++
+            pos = chunks[chunk].first
+        }
+    }
+
+    fun hasHeader(): Boolean {
+        ensure(BIFF_SST_STRING_HEADER_BYTES)
+        return chunk < chunks.size && pos + BIFF_SST_STRING_HEADER_BYTES <= chunks[chunk].last + 1
+    }
+
+    fun readNextString(): String {
+        val len = buf.getShort(pos).toInt() and BIFF_UINT16_MASK
+        pos += BIFF_SHORT_BYTES
+        var flags = buf.get(pos).toInt() and BIFF_UINT8_MASK
+        pos += 1
+        val runs = readRunsCount(flags)
+        val ext = readExtSize(flags)
+        val sb = StringBuilder(len)
+        var remaining = len
+        while (remaining > 0) {
+            val wide = flags and BIFF_FLAG_WIDE_CHAR != 0
+            val charBytes = if (wide) BIFF_UTF16_CHAR_BYTES else 1
+            val avail = (chunks[chunk].last + 1 - pos) / charBytes
+            if (avail <= 0) {
+                if (chunk >= chunks.size - 1) break
+                chunk++
+                pos = chunks[chunk].first
+                flags = buf.get(pos).toInt() and BIFF_UINT8_MASK
+                pos += 1
+            } else {
+                val take = minOf(avail, remaining)
+                val charset = if (wide) Charsets.UTF_16LE else Charsets.ISO_8859_1
+                sb.append(String(wb, pos, take * charBytes, charset))
+                pos += take * charBytes
+                remaining -= take
+            }
+        }
+        skipTrailingBytes(runs * BIFF_RICH_RUN_BYTES + ext)
+        return sb.toString()
+    }
+
+    private fun readRunsCount(flags: Int): Int =
+        if (flags and BIFF_FLAG_RICH_TEXT != 0) {
+            ensure(BIFF_SHORT_BYTES)
+            (buf.getShort(pos).toInt() and BIFF_UINT16_MASK).also { pos += BIFF_SHORT_BYTES }
+        } else {
+            0
+        }
+
+    private fun readExtSize(flags: Int): Int =
+        if (flags and BIFF_FLAG_EXTENDED != 0) {
+            ensure(BIFF_INT_BYTES)
+            buf.getInt(pos).also { pos += BIFF_INT_BYTES }
+        } else {
+            0
+        }
+
+    private fun skipTrailingBytes(bytesToSkip: Int) {
+        var skip = bytesToSkip
+        while (skip > 0) {
+            val here = minOf(skip, chunks[chunk].last + 1 - pos)
+            pos += here
+            skip -= here
+            if (skip > 0 && chunk < chunks.size - 1) {
+                chunk++
+                pos = chunks[chunk].first
+            } else if (skip > 0) {
+                break
+            }
+        }
+    }
+}
+
+/**
+ * The shared string table, which may spill into `CONTINUE` records — and a string may be cut at a
+ * record boundary, where the continuation starts with a fresh flags byte (the compressed/wide
+ * choice can change mid-string). Returns the strings and the offset of the first record after the
+ * SST and its continuations.
+ */
+private fun readSst(
+    wb: ByteArray,
+    sstPos: Int,
+): Pair<List<String>, Int> {
+    val buf = ByteBuffer.wrap(wb).order(ByteOrder.LITTLE_ENDIAN)
+    val chunks = ArrayList<IntRange>()
+    var pos = sstPos
+    var first = true
+    while (pos + BIFF_RECORD_HEADER_BYTES <= wb.size) {
+        val type = buf.getShort(pos).toInt() and BIFF_UINT16_MASK
+        val len = buf.getShort(pos + BIFF_SHORT_BYTES).toInt() and BIFF_UINT16_MASK
+        val expected = if (first) BIFF_SST_RECORD else BIFF_CONTINUE_RECORD
+        if (type != expected) break
+        chunks += (pos + BIFF_RECORD_HEADER_BYTES) until (pos + BIFF_RECORD_HEADER_BYTES + len)
+        pos += BIFF_RECORD_HEADER_BYTES + len
+        first = false
+    }
+    val strings = ArrayList<String>()
+    if (chunks.isNotEmpty()) {
+        val unique = buf.getInt(chunks[0].first + BIFF_INT_BYTES)
+        val cursor = SstCursor(wb, buf, chunks)
+        for (ignored in 0 until unique) {
+            if (!cursor.hasHeader()) break
+            strings += cursor.readNextString()
+        }
+    }
+    return strings to pos
+}
+
 /** `.xls` bytes → first worksheet, through [CompoundFile] + [Biff8]. */
 internal fun readXlsFirstSheet(bytes: ByteArray): BiffSheet {
     val cfb = CompoundFile(bytes)
-    val stream = cfb.stream("Workbook") ?: cfb.stream("Book") ?: error("no Workbook stream in the file (streams: ${cfb.streamNames()})")
+    val stream =
+        cfb.stream("Workbook") ?: cfb.stream("Book")
+            ?: error("no Workbook stream in the file (streams: ${cfb.streamNames()})")
     return Biff8.firstSheet(stream)
 }

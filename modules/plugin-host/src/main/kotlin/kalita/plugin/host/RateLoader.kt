@@ -7,6 +7,7 @@ import kalita.core.Currency
 import kalita.core.CurrencyCatalog
 import kalita.core.Dataset
 import kalita.plugin.api.PluginHost
+import kalita.plugin.api.RateFetchResult
 import kalita.plugin.api.RateQuote
 import kalita.plugin.api.RateSource
 import kalita.storage.api.ChangeSetBuilder
@@ -16,7 +17,9 @@ import java.time.LocalDate
 
 /** Outcome of asking a [RateSource] for rates: either a reason nothing can be loaded, or what would be written. */
 sealed interface RateLoadResult {
-    data class Refused(val reason: String) : RateLoadResult
+    data class Refused(
+        val reason: String,
+    ) : RateLoadResult
 
     /**
      * [inserts] are quotes the database has no rate for on that day, [updates] pair an existing
@@ -40,13 +43,21 @@ sealed interface RateLoadResult {
             for ((id, q) in updates) builder.update(Table.Rates, id, values(q))
         }
 
-        private fun values(q: RateQuote): Map<String, Any?> = mapOf(
-            "Currency_ID" to q.currencyId,
-            "Date" to q.date.atStartOfDay(),
-            "Course" to q.value.toDouble(),
-        )
+        private fun values(q: RateQuote): Map<String, Any?> =
+            mapOf(
+                "Currency_ID" to q.currencyId,
+                "Date" to q.date.atStartOfDay(),
+                "Course" to q.value.toDouble(),
+            )
     }
 }
+
+/** Query parameters for looking up a quote for a newly added currency ([RateLoader.quoteForNewCurrency]). */
+data class NewCurrencyQuery(
+    val name: String,
+    val cbId: String? = null,
+    val date: LocalDate,
+)
 
 /**
  * The host side of «Курсы из Интернета» (dev_plan.md FR-R12), shared by every shell: checks that
@@ -54,85 +65,177 @@ sealed interface RateLoadResult {
  * rates already stored. Nothing is written here (§9.11) — see [RateLoadResult.Plan.applyTo].
  */
 object RateLoader {
-    suspend fun plan(source: RateSource, host: PluginHost, dataset: Dataset, from: LocalDate, to: LocalDate): RateLoadResult {
-        if (from.isAfter(to)) return RateLoadResult.Refused("Начало периода позже его конца.")
-        refusal(source, dataset)?.let { return RateLoadResult.Refused(it) }
+    suspend fun plan(
+        source: RateSource,
+        host: PluginHost,
+        dataset: Dataset,
+        from: LocalDate,
+        to: LocalDate,
+    ): RateLoadResult {
+        val refusalReason =
+            if (from.isAfter(to)) {
+                "Начало периода позже его конца."
+            } else {
+                refusal(source, dataset)
+            }
+        return if (refusalReason != null) {
+            RateLoadResult.Refused(refusalReason)
+        } else {
+            planForValidRange(source, host, dataset, from, to)
+        }
+    }
+
+    private suspend fun planForValidRange(
+        source: RateSource,
+        host: PluginHost,
+        dataset: Dataset,
+        from: LocalDate,
+        to: LocalDate,
+    ): RateLoadResult.Plan {
         val live = dataset.currencies.filter { !it.deleted }
         val quoteIds = live.filter(source::isQuoteCurrency).mapTo(HashSet()) { it.id }
-        val liveRates = dataset.rates.filter { !it.deleted }
-        // A currency entered without a code is still asked for under the code its name suggests.
-        val targets = live.filter { it.id !in quoteIds }
-            .map { if (it.cbId.isNullOrBlank()) it.copy(cbId = CurrencyCatalog.codeFor(it.name)) else it }
+        val targets =
+            live
+                .filter { it.id !in quoteIds }
+                .map { if (it.cbId.isNullOrBlank()) it.copy(cbId = CurrencyCatalog.codeFor(it.name)) else it }
         if (targets.isEmpty()) return RateLoadResult.Plan(emptyList(), emptyList(), 0, emptyList())
 
         val fetched = source.fetch(host, targets, from, to)
+        return reconcileFetchedQuotes(fetched, targets, dataset.rates.filter { !it.deleted }, to)
+    }
+
+    private fun reconcileFetchedQuotes(
+        fetched: RateFetchResult,
+        targets: List<Currency>,
+        liveRates: List<kalita.core.Rate>,
+        to: LocalDate,
+    ): RateLoadResult.Plan {
         val targetIds = targets.mapTo(HashSet()) { it.id }
-        val stored = liveRates.filter { it.currencyId != null && it.date != null }
-            .groupBy { it.currencyId!! to it.date!! }
-            .mapValues { (_, rows) -> rows.maxBy { it.id } }
+        val stored =
+            liveRates
+                .mapNotNull { r ->
+                    val cid = r.currencyId
+                    val date = r.date
+                    if (cid != null && date != null) (cid to date) to r else null
+                }.groupBy({ it.first }, { it.second })
+                .mapValues { (_, rows) -> rows.maxBy { it.id } }
 
         val inserts = mutableListOf<RateQuote>()
         val updates = mutableListOf<Pair<Long, RateQuote>>()
         var unchanged = 0
         val seen = HashSet<Pair<Long, LocalDate>>()
         for (q in fetched.quotes) {
-            if (q.currencyId !in targetIds || q.value.signum() <= 0 || q.date.isAfter(to) || !seen.add(q.currencyId to q.date)) continue
+            if (!isAcceptableQuote(q, targetIds, to, seen)) continue
             val existing = stored[q.currencyId to q.date]
+            val existingValue = existing?.value
             when {
                 existing == null -> inserts += q
-                existing.value != null && BigDecimal.valueOf(existing.value!!).compareTo(BigDecimal.valueOf(q.value.toDouble())) == 0 -> unchanged++
+                existingValue != null &&
+                    BigDecimal.valueOf(existingValue).compareTo(BigDecimal.valueOf(q.value.toDouble())) == 0 ->
+                    unchanged++
                 else -> updates += existing.id to q
             }
         }
         return RateLoadResult.Plan(inserts, updates, unchanged, fetched.unmatched)
     }
 
+    private fun isAcceptableQuote(
+        q: RateQuote,
+        targetIds: Set<Long>,
+        to: LocalDate,
+        seen: MutableSet<Pair<Long, LocalDate>>,
+    ): Boolean {
+        val inScope = q.currencyId in targetIds && q.value.signum() > 0 && !q.date.isAfter(to)
+        return inScope && seen.add(q.currencyId to q.date)
+    }
+
     /** Why [source]'s rates do not belong in [dataset], `null` when they do. */
-    private fun refusal(source: RateSource, dataset: Dataset): String? {
+    private fun refusal(
+        source: RateSource,
+        dataset: Dataset,
+    ): String? {
         val live = dataset.currencies.filter { !it.deleted }
         val quoteIds = live.filter(source::isQuoteCurrency).mapTo(HashSet()) { it.id }
-        if (quoteIds.isEmpty()) {
-            return "${source.sourceName} задаёт курсы в валюте «${source.quoteCurrencyName}», а в справочнике валют такой нет."
-        }
-        // Rates in `Course` are quoted in the base currency, which has none of its own (§5.2). A
-        // database that keeps rates *for* the source's quote currency is based on something else,
-        // and the source's numbers would be wrong in it.
         val base = dataset.detectBaseCurrency()
-        if (dataset.rates.any { !it.deleted && it.currencyId in quoteIds } || (base != null && base !in quoteIds)) {
-            return "${source.sourceName} задаёт курсы в валюте «${source.quoteCurrencyName}», а базовая валюта этой базы другая — такие курсы в неё загружать нельзя."
+        val hasRatesInQuoteCurrency = dataset.rates.any { !it.deleted && it.currencyId in quoteIds }
+        val incompatibleBase = hasRatesInQuoteCurrency || (base != null && base !in quoteIds)
+        return when {
+            quoteIds.isEmpty() ->
+                "${source.sourceName} задаёт курсы в валюте «${source.quoteCurrencyName}», а в справочнике валют такой нет."
+            incompatibleBase ->
+                "${source.sourceName} задаёт курсы в валюте «${source.quoteCurrencyName}», " +
+                    "а базовая валюта этой базы другая — такие курсы в неё загружать нельзя."
+            else -> null
         }
-        return null
     }
 
     /**
-     * The rate in force on [date] for a currency that is not in the database yet — what «Добавить
-     * валюту» offers to store with it, so the new currency is usable at once. Never throws: a
-     * source that does not know the currency, the wrong base currency and a network failure all
-     * come back as [RateLookup.Unavailable] with a reason the user can read.
+     * The rate in force on [NewCurrencyQuery.date] for a currency that is not in the database yet —
+     * what «Добавить валюту» offers to store with it, so the new currency is usable at once.
+     * Never throws: a source that does not know the currency, the wrong base currency and a
+     * network failure all come back as [RateLookup.Unavailable] with a reason the user can read.
      */
-    suspend fun quoteForNewCurrency(source: RateSource, host: PluginHost, dataset: Dataset, name: String, cbId: String?, date: LocalDate): RateLookup {
-        refusal(source, dataset)?.let { return RateLookup.Unavailable(it) }
-        val candidate = Currency(NEW_CURRENCY_ID, name, CurrencyCatalog.codeOrSuggestion(name, cbId))
-        if (source.isQuoteCurrency(candidate)) return RateLookup.Unavailable("Это валюта, в которой ${source.sourceName} задаёт курсы, — курс ей не нужен.")
-        return try {
-            val fetched = source.fetch(host, listOf(candidate), date, date)
-            val quote = fetched.quotes.filter { it.value.signum() > 0 && !it.date.isAfter(date) }.maxByOrNull { it.date }
-            when {
-                quote != null -> RateLookup.Found(quote.date, quote.value, source.sourceName)
-                fetched.unmatched.isNotEmpty() -> RateLookup.Unavailable("${source.sourceName} не знает валюту «$name» — укажите её код (например, USD).")
-                else -> RateLookup.Unavailable("${source.sourceName}: на эту дату курса нет.")
-            }
-        } catch (e: Exception) {
-            RateLookup.Unavailable("Не удалось получить курс (${source.sourceName}): ${e.message ?: e}")
+    suspend fun quoteForNewCurrency(
+        source: RateSource,
+        host: PluginHost,
+        dataset: Dataset,
+        query: NewCurrencyQuery,
+    ): RateLookup {
+        val candidate = Currency(NEW_CURRENCY_ID, query.name, CurrencyCatalog.codeOrSuggestion(query.name, query.cbId))
+        val preRefusal =
+            refusal(source, dataset)
+                ?: if (source.isQuoteCurrency(candidate)) {
+                    "Это валюта, в которой ${source.sourceName} задаёт курсы, — курс ей не нужен."
+                } else {
+                    null
+                }
+        return if (preRefusal != null) {
+            RateLookup.Unavailable(preRefusal)
+        } else {
+            fetchQuoteForCandidate(source, host, candidate, query)
         }
     }
+
+    private suspend fun fetchQuoteForCandidate(
+        source: RateSource,
+        host: PluginHost,
+        candidate: Currency,
+        query: NewCurrencyQuery,
+    ): RateLookup =
+        try {
+            val fetched = source.fetch(host, listOf(candidate), query.date, query.date)
+            val quote =
+                fetched.quotes
+                    .filter { it.value.signum() > 0 && !it.date.isAfter(query.date) }
+                    .maxByOrNull { it.date }
+            when {
+                quote != null -> RateLookup.Found(quote.date, quote.value, source.sourceName)
+                fetched.unmatched.isNotEmpty() ->
+                    RateLookup.Unavailable(
+                        "${source.sourceName} не знает валюту «${query.name}» — укажите её код (например, USD).",
+                    )
+                else -> RateLookup.Unavailable("${source.sourceName}: на эту дату курса нет.")
+            }
+        } catch (e: java.io.IOException) {
+            RateLookup.Unavailable("Не удалось получить курс (${source.sourceName}): ${e.message ?: e}")
+        } catch (e: IllegalStateException) {
+            RateLookup.Unavailable("Не удалось получить курс (${source.sourceName}): ${e.message ?: e}")
+        } catch (e: IllegalArgumentException) {
+            RateLookup.Unavailable("Не удалось получить курс (${source.sourceName}): ${e.message ?: e}")
+        }
 
     private const val NEW_CURRENCY_ID = Long.MIN_VALUE
 }
 
 /** Outcome of [RateLoader.quoteForNewCurrency]. */
 sealed interface RateLookup {
-    data class Found(val date: LocalDate, val value: BigDecimal, val sourceName: String) : RateLookup
+    data class Found(
+        val date: LocalDate,
+        val value: BigDecimal,
+        val sourceName: String,
+    ) : RateLookup
 
-    data class Unavailable(val reason: String) : RateLookup
+    data class Unavailable(
+        val reason: String,
+    ) : RateLookup
 }

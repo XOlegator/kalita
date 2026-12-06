@@ -14,6 +14,14 @@ import okhttp3.OkHttpClient
  * setting its own header.
  */
 internal fun defaultHttpClient(): OkHttpClient =
-    OkHttpClient.Builder()
-        .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", "Kalita").build()) }
-        .build()
+    OkHttpClient
+        .Builder()
+        .addInterceptor { chain ->
+            chain.proceed(
+                chain
+                    .request()
+                    .newBuilder()
+                    .header("User-Agent", "Kalita")
+                    .build(),
+            )
+        }.build()

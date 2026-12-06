@@ -20,7 +20,10 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.util.UUID
 
-internal data class TableDump(val rows: List<Map<String, Any?>>, val indexWalks: Map<String, Int>)
+internal data class TableDump(
+    val rows: List<Map<String, Any?>>,
+    val indexWalks: Map<String, Int>,
+)
 internal typealias JetDump = Map<String, TableDump>
 
 /** Every user table as the compiled-in line sees it — the counterpart of [OtherLine.dump]. */
@@ -46,46 +49,29 @@ class CrossLineTest {
     }
 
     @Test
-    fun `scenario 8_2 written by this line reads back identically through the other`(@TempDir dir: Path) {
+    fun `scenario 8_2 written by this line reads back identically through the other`(
+        @TempDir dir: Path,
+    ) {
         val file = dir.resolve("scenario82.mdb").toFile()
         val result = runXCashWriteScenario(file)
 
         val other = OtherLine.dump(file)
         other shouldBe activeLineDump(file)
         other.getValue(OPERATIONS_TABLE).rows.size shouldBe result.operations
-        other.getValue("Course").indexWalks.values.toSet() shouldBe setOf(result.courses)
+        other
+            .getValue("Course")
+            .indexWalks.values
+            .toSet() shouldBe setOf(result.courses)
     }
 
     @Test
-    fun `change sets committed by this line read back identically through the other`(@TempDir dir: Path) {
+    fun `change sets committed by this line read back identically through the other`(
+        @TempDir dir: Path,
+    ) {
         val file = createXCashSchemaFixture(dir.resolve("Data.mdb").toFile())
         val date = LocalDateTime.of(2026, 10, 18, 23, 59, 59)
-        val seed = ChangeSet(
-            UUID.randomUUID(), "test", null, Instant.EPOCH, "seed",
-            listOf(
-                Op.Insert(Table.Currencies, TempKey("rsd"), mapOf("Name" to "Динар", "CB_ID" to "RSD", "del" to false)),
-                Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Новчаник ёЁ", "del" to false)),
-                Op.Insert(
-                    Table.Operations, TempKey("o"),
-                    mapOf(
-                        "Date" to date, "Summa" to BigDecimal("1234.5678"), "Currency_ID" to TempKey("rsd"),
-                        "AccountFrom" to TempKey("a"), "Comment" to "Хлеб ".repeat(1_000), "del" to false,
-                    ),
-                ),
-                Op.Insert(Table.Rates, TempKey("r"), mapOf("Currency_ID" to TempKey("rsd"), "Date" to date, "Course" to 0.85, "del" to false)),
-            ),
-        )
-        val ids = (AtomicCommit.commit(file, listOf(seed)) as CommitResult.Committed).tempKeys
-        val edit = ChangeSet(
-            UUID.randomUUID(), "test", null, Instant.EPOCH, "edit",
-            listOf(
-                Op.Update(
-                    Table.Operations, RowRef.Existing(ids.getValue(TempKey("o"))),
-                    mapOf("Comment" to FieldChange("Хлеб ".repeat(1_000), null)),
-                ),
-                Op.SetDeleted(Table.Accounts, RowRef.Existing(ids.getValue(TempKey("a"))), base = false, new = true),
-            ),
-        )
+        val ids = (AtomicCommit.commit(file, listOf(buildSeedChangeSet(date))) as CommitResult.Committed).tempKeys
+        val edit = buildEditChangeSet(ids)
         AtomicCommit.commit(file, listOf(edit)).shouldBeInstanceOf<CommitResult.Committed>()
 
         val other = OtherLine.dump(file)
@@ -97,8 +83,62 @@ class CrossLineTest {
         other.getValue(Table.Accounts.tableName).rows.single()["del"] shouldBe true
     }
 
+    private fun buildSeedChangeSet(date: LocalDateTime) =
+        ChangeSet(
+            UUID.randomUUID(),
+            "test",
+            null,
+            Instant.EPOCH,
+            "seed",
+            listOf(
+                Op.Insert(Table.Currencies, TempKey("rsd"), mapOf("Name" to "Динар", "CB_ID" to "RSD", "del" to false)),
+                Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Новчаник ёЁ", "del" to false)),
+                Op.Insert(
+                    Table.Operations,
+                    TempKey("o"),
+                    mapOf(
+                        "Date" to date,
+                        "Summa" to BigDecimal("1234.5678"),
+                        "Currency_ID" to TempKey("rsd"),
+                        "AccountFrom" to TempKey("a"),
+                        "Comment" to "Хлеб ".repeat(1_000),
+                        "del" to false,
+                    ),
+                ),
+                Op.Insert(
+                    Table.Rates,
+                    TempKey("r"),
+                    mapOf("Currency_ID" to TempKey("rsd"), "Date" to date, "Course" to 0.85, "del" to false),
+                ),
+            ),
+        )
+
+    private fun buildEditChangeSet(ids: Map<TempKey, Long>) =
+        ChangeSet(
+            UUID.randomUUID(),
+            "test",
+            null,
+            Instant.EPOCH,
+            "edit",
+            listOf(
+                Op.Update(
+                    Table.Operations,
+                    RowRef.Existing(ids.getValue(TempKey("o"))),
+                    mapOf("Comment" to FieldChange("Хлеб ".repeat(1_000), null)),
+                ),
+                Op.SetDeleted(
+                    Table.Accounts,
+                    RowRef.Existing(ids.getValue(TempKey("a"))),
+                    base = false,
+                    new = true,
+                ),
+            ),
+        )
+
     @Test
-    fun `dates stay LocalDateTime even when a JVM property asks Jackcess for java util Date`(@TempDir dir: Path) {
+    fun `dates stay LocalDateTime even when a JVM property asks Jackcess for java util Date`(
+        @TempDir dir: Path,
+    ) {
         val keys = listOf("jackcess.dateTimeType", "com.healthmarketscience.jackcess.dateTimeType") // spannm, upstream
         val saved = keys.associateWith { System.getProperty(it) }
         try {

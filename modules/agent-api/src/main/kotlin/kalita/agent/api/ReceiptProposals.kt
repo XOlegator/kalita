@@ -28,13 +28,30 @@ const val RECEIPT_STATUS_SAVED = "saved"
 const val RECEIPT_STATUS_REJECTED = "rejected"
 
 /** One position of a receipt as the agent read it, with the budget item the agent picked (if any). */
-data class ReceiptLine(val text: String, val amount: BigDecimal, val budgetItemId: Long?)
+data class ReceiptLine(
+    val text: String,
+    val amount: BigDecimal,
+    val budgetItemId: Long?,
+)
 
-/** A line as the person left it. [originIndex] is the index of the agent's line it came from, `null` for a line the person added. */
-data class ReceiptFinalLine(val text: String, val amount: BigDecimal, val budgetItemId: Long?, val originIndex: Int?)
+/**
+ * A line as the person left it. [originIndex] is the index of the agent's line it came from,
+ * `null` for a line the person added.
+ */
+data class ReceiptFinalLine(
+    val text: String,
+    val amount: BigDecimal,
+    val budgetItemId: Long?,
+    val originIndex: Int?,
+)
 
 /** An unfinished review, including incomplete rows. It never replaces the recognized receipt. */
-data class ReceiptReviewRow(val text: String, val amount: BigDecimal?, val budgetItemId: Long?, val originIndex: Int?)
+data class ReceiptReviewRow(
+    val text: String,
+    val amount: BigDecimal?,
+    val budgetItemId: Long?,
+    val originIndex: Int?,
+)
 
 data class ReceiptReviewDraft(
     val merchant: String?,
@@ -46,7 +63,10 @@ data class ReceiptReviewDraft(
     val duplicateWarning: String? = null,
 )
 
-/** The person's decision on a [ReceiptProposal]: either the lines that were saved, or a rejection with an optional [reason]. */
+/**
+ * The person's decision on a [ReceiptProposal]: either the lines that were saved, or a rejection
+ * with an optional [reason].
+ */
 data class ReceiptResolution(
     val resolvedAt: Instant,
     val merchant: String?,
@@ -85,26 +105,39 @@ data class ReceiptProposal(
     val reviewDraft: ReceiptReviewDraft? = null,
 )
 
-/** `<dataDirectory>/receipt-proposals/`, one JSON file per proposal, rewritten whole through a temp file (atomic move). */
-class ReceiptProposalStore(dataDirectory: File) {
+/**
+ * `<dataDirectory>/receipt-proposals/`, one JSON file per proposal, rewritten whole through a temp
+ * file (atomic move).
+ */
+class ReceiptProposalStore(
+    dataDirectory: File,
+) {
     private val dir = File(dataDirectory, "receipt-proposals")
     private val learning = ReceiptLearningStore(dataDirectory)
 
     fun all(): List<ReceiptProposal> {
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return emptyList()
-        return files.mapNotNull { runCatching { decode(Json.parseToJsonElement(it.readText()).jsonObject) }.getOrNull() }
-            .sortedBy { it.createdAt }
+        return files
+            .mapNotNull {
+                runCatching { decodeProposal(Json.parseToJsonElement(it.readText()).jsonObject) }.getOrNull()
+            }.sortedBy { it.createdAt }
     }
 
     fun pending(): List<ReceiptProposal> = all().filter { it.status == RECEIPT_STATUS_PENDING }
 
-    fun find(id: String): ReceiptProposal? = File(dir, "${safe(id)}.json").takeIf { it.isFile }
-        ?.let { runCatching { decode(Json.parseToJsonElement(it.readText()).jsonObject) }.getOrNull() }
+    fun find(id: String): ReceiptProposal? =
+        File(dir, "${safeProposalId(id)}.json")
+            .takeIf { it.isFile }
+            ?.let { runCatching { decodeProposal(Json.parseToJsonElement(it.readText()).jsonObject) }.getOrNull() }
 
-    fun findByClientRequestId(clientRequestId: String): ReceiptProposal? = all().firstOrNull { it.clientRequestId == clientRequestId }
+    fun findByClientRequestId(clientRequestId: String): ReceiptProposal? =
+        all().firstOrNull {
+            it.clientRequestId ==
+                clientRequestId
+        }
 
     fun add(proposal: ReceiptProposal): ReceiptProposal {
-        write(proposal)
+        writeProposal(dir, proposal)
         return proposal
     }
 
@@ -113,8 +146,8 @@ class ReceiptProposalStore(dataDirectory: File) {
         check(dir.isDirectory || dir.mkdirs() || dir.isDirectory) { "Cannot create proposal directory: $dir" }
         val tmp = Files.createTempFile(dir.toPath(), "proposal-", ".tmp")
         try {
-            Files.write(tmp, encode(proposal).toString().toByteArray(Charsets.UTF_8))
-            Files.createLink(File(dir, "${safe(proposal.id)}.json").toPath(), tmp)
+            Files.write(tmp, encodeProposal(proposal).toString().toByteArray(Charsets.UTF_8))
+            Files.createLink(File(dir, "${safeProposalId(proposal.id)}.json").toPath(), tmp)
         } finally {
             runCatching { Files.deleteIfExists(tmp) }
         }
@@ -124,26 +157,13 @@ class ReceiptProposalStore(dataDirectory: File) {
     fun newId(): String = UUID.randomUUID().toString()
 
     /** Save or clear an unfinished review. Only an existing pending proposal can be edited. */
-    fun saveReviewDraft(id: String, draft: ReceiptReviewDraft?): ReceiptProposal {
+    fun saveReviewDraft(
+        id: String,
+        draft: ReceiptReviewDraft?,
+    ): ReceiptProposal {
         val current = requireNotNull(find(id)) { "Proposal not found: $id" }
         require(current.status == RECEIPT_STATUS_PENDING) { "Proposal is not pending: $id" }
-        return current.copy(reviewDraft = draft).also(::write)
-    }
-
-    /** Possible duplicates, not proof: same nonblank merchant, date and printed total, excluding rejected receipts. */
-    fun possibleDuplicates(proposal: ReceiptProposal): List<ReceiptProposal> {
-        val merchant = (if (proposal.reviewDraft != null) proposal.reviewDraft.merchant else proposal.merchant)
-            ?.trim()?.takeIf { it.isNotEmpty() } ?: return emptyList()
-        val date = if (proposal.reviewDraft != null) proposal.reviewDraft.date else proposal.date
-        val total = proposal.total ?: return emptyList()
-        if (date == null) return emptyList()
-        return all().filter { other ->
-            val otherMerchant = if (other.reviewDraft != null) other.reviewDraft.merchant else other.merchant
-            val otherDate = if (other.reviewDraft != null) other.reviewDraft.date else other.date
-            other.id != proposal.id && other.status != RECEIPT_STATUS_REJECTED &&
-                otherMerchant?.trim()?.equals(merchant, ignoreCase = true) == true && otherDate == date &&
-                other.total?.compareTo(total) == 0
-        }
+        return current.copy(reviewDraft = draft).also { writeProposal(dir, it) }
     }
 
     /**
@@ -152,44 +172,87 @@ class ReceiptProposalStore(dataDirectory: File) {
      * a re-import never reopens a decided receipt. `null` when [text] is not a proposal file.
      */
     fun import(text: String): ReceiptProposal? {
-        val parsed = runCatching { decode(Json.parseToJsonElement(text).jsonObject) }.getOrNull() ?: return null
-        find(parsed.id)?.let { return it }
-        val pending = parsed.copy(status = RECEIPT_STATUS_PENDING, resolution = null)
-        write(pending)
-        return pending
+        val parsed = runCatching { decodeProposal(Json.parseToJsonElement(text).jsonObject) }.getOrNull() ?: return null
+        return find(parsed.id)
+            ?: parsed.copy(status = RECEIPT_STATUS_PENDING, resolution = null).also { writeProposal(dir, it) }
     }
 
     /** Marks [proposal] saved with [resolution] and appends what was learned from it to [ReceiptLearningStore]. */
-    fun complete(proposal: ReceiptProposal, resolution: ReceiptResolution, dataset: Dataset): ReceiptProposal {
+    fun complete(
+        proposal: ReceiptProposal,
+        resolution: ReceiptResolution,
+        dataset: Dataset,
+    ): ReceiptProposal {
         val saved = proposal.copy(status = RECEIPT_STATUS_SAVED, resolution = resolution)
-        write(saved)
+        writeProposal(dir, saved)
         learning.append(ReceiptFeedback.record(saved, dataset))
         return saved
     }
 
-    fun reject(proposal: ReceiptProposal, reason: String?, dataset: Dataset, now: Instant = Instant.now()): ReceiptProposal {
-        val resolution = ReceiptResolution(now, proposal.merchant, proposal.date, proposal.accountFromId, proposal.currencyId, emptyList(), 0, null, reason)
+    fun reject(
+        proposal: ReceiptProposal,
+        reason: String?,
+        dataset: Dataset,
+        now: Instant = Instant.now(),
+    ): ReceiptProposal {
+        val resolution =
+            ReceiptResolution(
+                now,
+                proposal.merchant,
+                proposal.date,
+                proposal.accountFromId,
+                proposal.currencyId,
+                emptyList(),
+                0,
+                null,
+                reason,
+            )
         val rejected = proposal.copy(status = RECEIPT_STATUS_REJECTED, resolution = resolution)
-        write(rejected)
+        writeProposal(dir, rejected)
         learning.append(ReceiptFeedback.record(rejected, dataset))
         return rejected
     }
+}
 
-    private fun write(p: ReceiptProposal) {
-        check(dir.isDirectory || dir.mkdirs() || dir.isDirectory) { "Cannot create proposal directory: $dir" }
-        val target = File(dir, "${safe(p.id)}.json")
-        val tmp = Files.createTempFile(dir.toPath(), "proposal-", ".tmp")
-        try {
-            Files.write(tmp, encode(p).toString().toByteArray(Charsets.UTF_8))
-            Files.move(tmp, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } finally {
-            Files.deleteIfExists(tmp)
-        }
+/** Possible duplicates, not proof: same nonblank merchant, date and printed total, excluding rejected receipts. */
+fun ReceiptProposalStore.possibleDuplicates(proposal: ReceiptProposal): List<ReceiptProposal> {
+    val merchant =
+        (if (proposal.reviewDraft != null) proposal.reviewDraft.merchant else proposal.merchant)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    val date = if (proposal.reviewDraft != null) proposal.reviewDraft.date else proposal.date
+    val total = proposal.total
+    if (merchant == null || date == null || total == null) return emptyList()
+    return all().filter { other ->
+        val otherMerchant = if (other.reviewDraft != null) other.reviewDraft.merchant else other.merchant
+        val otherDate = if (other.reviewDraft != null) other.reviewDraft.date else other.date
+        other.id != proposal.id &&
+            other.status != RECEIPT_STATUS_REJECTED &&
+            otherMerchant?.trim()?.equals(merchant, ignoreCase = true) == true &&
+            otherDate == date &&
+            other.total?.compareTo(total) == 0
     }
+}
 
-    private fun safe(id: String) = id.filter { it.isLetterOrDigit() || it == '-' }
+private fun writeProposal(
+    dir: File,
+    p: ReceiptProposal,
+) {
+    check(dir.isDirectory || dir.mkdirs() || dir.isDirectory) { "Cannot create proposal directory: $dir" }
+    val target = File(dir, "${safeProposalId(p.id)}.json")
+    val tmp = Files.createTempFile(dir.toPath(), "proposal-", ".tmp")
+    try {
+        Files.write(tmp, encodeProposal(p).toString().toByteArray(Charsets.UTF_8))
+        Files.move(tmp, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        Files.deleteIfExists(tmp)
+    }
+}
 
-    private fun encode(p: ReceiptProposal): JsonObject = buildJsonObject {
+private fun safeProposalId(id: String) = id.filter { it.isLetterOrDigit() || it == '-' }
+
+private fun encodeProposal(p: ReceiptProposal): JsonObject =
+    buildJsonObject {
         put("id", p.id)
         put("createdAt", p.createdAt.toString())
         put("device", p.device)
@@ -201,55 +264,73 @@ class ReceiptProposalStore(dataDirectory: File) {
         put("total", p.total?.toPlainString())
         put("note", p.note)
         put("imagePath", p.imagePath)
-        put("lines", JsonArray(p.lines.map { l -> buildJsonObject { put("text", l.text); put("amount", l.amount.toPlainString()); put("budgetItemId", l.budgetItemId) } }))
-        put("status", p.status)
-        p.reviewDraft?.let { d ->
-            put("reviewDraft", buildJsonObject {
-                put("merchant", d.merchant)
-                put("date", d.date?.toString())
-                put("accountFromId", d.accountFromId)
-                put("currencyId", d.currencyId)
-                put("mergeByItem", d.mergeByItem)
-                put("duplicateWarning", d.duplicateWarning)
-                put("rows", JsonArray(d.rows.map { l -> buildJsonObject {
-                    put("text", l.text)
-                    put("amount", l.amount?.toPlainString())
-                    put("budgetItemId", l.budgetItemId)
-                    put("originIndex", l.originIndex)
-                } }))
-            })
-        }
-        p.resolution?.let { r ->
-            put(
-                "resolution",
-                buildJsonObject {
-                    put("resolvedAt", r.resolvedAt.toString())
-                    put("merchant", r.merchant)
-                    put("date", r.date?.toString())
-                    put("accountFromId", r.accountFromId)
-                    put("currencyId", r.currencyId)
-                    put(
-                        "lines",
-                        JsonArray(
-                            r.lines.map { l ->
-                                buildJsonObject {
-                                    put("text", l.text)
-                                    put("amount", l.amount.toPlainString())
-                                    put("budgetItemId", l.budgetItemId)
-                                    put("originIndex", l.originIndex)
-                                }
-                            },
-                        ),
-                    )
-                    put("savedOperations", r.savedOperations)
-                    put("changeSetId", r.changeSetId)
-                    put("reason", r.reason)
+        put(
+            "lines",
+            JsonArray(
+                p.lines.map { l ->
+                    buildJsonObject {
+                        put("text", l.text)
+                        put("amount", l.amount.toPlainString())
+                        put("budgetItemId", l.budgetItemId)
+                    }
                 },
-            )
-        }
+            ),
+        )
+        put("status", p.status)
+        p.reviewDraft?.let { put("reviewDraft", encodeReviewDraft(it)) }
+        p.resolution?.let { put("resolution", encodeResolution(it)) }
     }
 
-    private fun decode(o: JsonObject): ReceiptProposal = ReceiptProposal(
+private fun encodeReviewDraft(d: ReceiptReviewDraft): JsonObject =
+    buildJsonObject {
+        put("merchant", d.merchant)
+        put("date", d.date?.toString())
+        put("accountFromId", d.accountFromId)
+        put("currencyId", d.currencyId)
+        put("mergeByItem", d.mergeByItem)
+        put("duplicateWarning", d.duplicateWarning)
+        put(
+            "rows",
+            JsonArray(
+                d.rows.map { l ->
+                    buildJsonObject {
+                        put("text", l.text)
+                        put("amount", l.amount?.toPlainString())
+                        put("budgetItemId", l.budgetItemId)
+                        put("originIndex", l.originIndex)
+                    }
+                },
+            ),
+        )
+    }
+
+private fun encodeResolution(r: ReceiptResolution): JsonObject =
+    buildJsonObject {
+        put("resolvedAt", r.resolvedAt.toString())
+        put("merchant", r.merchant)
+        put("date", r.date?.toString())
+        put("accountFromId", r.accountFromId)
+        put("currencyId", r.currencyId)
+        put(
+            "lines",
+            JsonArray(
+                r.lines.map { l ->
+                    buildJsonObject {
+                        put("text", l.text)
+                        put("amount", l.amount.toPlainString())
+                        put("budgetItemId", l.budgetItemId)
+                        put("originIndex", l.originIndex)
+                    }
+                },
+            ),
+        )
+        put("savedOperations", r.savedOperations)
+        put("changeSetId", r.changeSetId)
+        put("reason", r.reason)
+    }
+
+private fun decodeProposal(o: JsonObject): ReceiptProposal =
+    ReceiptProposal(
         id = o.getValue("id").jsonPrimitive.content,
         createdAt = Instant.parse(o.getValue("createdAt").jsonPrimitive.content),
         device = o.getValue("device").jsonPrimitive.content,
@@ -261,53 +342,77 @@ class ReceiptProposalStore(dataDirectory: File) {
         total = o["total"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
         note = o["note"]?.jsonPrimitive?.contentOrNull,
         imagePath = o["imagePath"]?.jsonPrimitive?.contentOrNull,
-        lines = o.getValue("lines").jsonArray.map {
-            val l = it.jsonObject
-            ReceiptLine(l.getValue("text").jsonPrimitive.content, BigDecimal(l.getValue("amount").jsonPrimitive.content), l["budgetItemId"]?.jsonPrimitive?.longOrNull)
-        },
+        lines =
+            o.getValue("lines").jsonArray.map {
+                val l = it.jsonObject
+                ReceiptLine(
+                    l.getValue("text").jsonPrimitive.content,
+                    BigDecimal(l.getValue("amount").jsonPrimitive.content),
+                    l["budgetItemId"]?.jsonPrimitive?.longOrNull,
+                )
+            },
         status = o.getValue("status").jsonPrimitive.content,
-        reviewDraft = o["reviewDraft"]?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.jsonObject?.let { d ->
-            ReceiptReviewDraft(
-                merchant = d["merchant"]?.jsonPrimitive?.contentOrNull,
-                date = d["date"]?.jsonPrimitive?.contentOrNull?.let(LocalDate::parse),
-                accountFromId = d["accountFromId"]?.jsonPrimitive?.longOrNull,
-                currencyId = d["currencyId"]?.jsonPrimitive?.longOrNull,
-                mergeByItem = d.getValue("mergeByItem").jsonPrimitive.content.toBooleanStrict(),
-                duplicateWarning = d["duplicateWarning"]?.jsonPrimitive?.contentOrNull,
-                rows = d.getValue("rows").jsonArray.map {
-                    val l = it.jsonObject
-                    ReceiptReviewRow(
-                        l.getValue("text").jsonPrimitive.content,
-                        l["amount"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
-                        l["budgetItemId"]?.jsonPrimitive?.longOrNull,
-                        l["originIndex"]?.jsonPrimitive?.intOrNull,
-                    )
-                },
-            )
-        },
-        resolution = o["resolution"]?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.jsonObject?.let { r ->
-            ReceiptResolution(
-                resolvedAt = Instant.parse(r.getValue("resolvedAt").jsonPrimitive.content),
-                merchant = r["merchant"]?.jsonPrimitive?.contentOrNull,
-                date = r["date"]?.jsonPrimitive?.contentOrNull?.let(LocalDate::parse),
-                accountFromId = r["accountFromId"]?.jsonPrimitive?.longOrNull,
-                currencyId = r["currencyId"]?.jsonPrimitive?.longOrNull,
-                lines = r.getValue("lines").jsonArray.map {
-                    val l = it.jsonObject
-                    ReceiptFinalLine(
-                        l.getValue("text").jsonPrimitive.content,
-                        BigDecimal(l.getValue("amount").jsonPrimitive.content),
-                        l["budgetItemId"]?.jsonPrimitive?.longOrNull,
-                        l["originIndex"]?.jsonPrimitive?.intOrNull,
-                    )
-                },
-                savedOperations = r.getValue("savedOperations").jsonPrimitive.content.toInt(),
-                changeSetId = r["changeSetId"]?.jsonPrimitive?.contentOrNull,
-                reason = r["reason"]?.jsonPrimitive?.contentOrNull,
-            )
-        },
+        reviewDraft =
+            o["reviewDraft"]
+                ?.takeIf { it !is kotlinx.serialization.json.JsonNull }
+                ?.jsonObject
+                ?.let(::decodeReviewDraft),
+        resolution =
+            o["resolution"]
+                ?.takeIf { it !is kotlinx.serialization.json.JsonNull }
+                ?.jsonObject
+                ?.let(::decodeResolution),
     )
-}
+
+private fun decodeReviewDraft(d: JsonObject): ReceiptReviewDraft =
+    ReceiptReviewDraft(
+        merchant = d["merchant"]?.jsonPrimitive?.contentOrNull,
+        date = d["date"]?.jsonPrimitive?.contentOrNull?.let(LocalDate::parse),
+        accountFromId = d["accountFromId"]?.jsonPrimitive?.longOrNull,
+        currencyId = d["currencyId"]?.jsonPrimitive?.longOrNull,
+        mergeByItem =
+            d
+                .getValue("mergeByItem")
+                .jsonPrimitive.content
+                .toBooleanStrict(),
+        duplicateWarning = d["duplicateWarning"]?.jsonPrimitive?.contentOrNull,
+        rows =
+            d.getValue("rows").jsonArray.map {
+                val l = it.jsonObject
+                ReceiptReviewRow(
+                    l.getValue("text").jsonPrimitive.content,
+                    l["amount"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
+                    l["budgetItemId"]?.jsonPrimitive?.longOrNull,
+                    l["originIndex"]?.jsonPrimitive?.intOrNull,
+                )
+            },
+    )
+
+private fun decodeResolution(r: JsonObject): ReceiptResolution =
+    ReceiptResolution(
+        resolvedAt = Instant.parse(r.getValue("resolvedAt").jsonPrimitive.content),
+        merchant = r["merchant"]?.jsonPrimitive?.contentOrNull,
+        date = r["date"]?.jsonPrimitive?.contentOrNull?.let(LocalDate::parse),
+        accountFromId = r["accountFromId"]?.jsonPrimitive?.longOrNull,
+        currencyId = r["currencyId"]?.jsonPrimitive?.longOrNull,
+        lines =
+            r.getValue("lines").jsonArray.map {
+                val l = it.jsonObject
+                ReceiptFinalLine(
+                    l.getValue("text").jsonPrimitive.content,
+                    BigDecimal(l.getValue("amount").jsonPrimitive.content),
+                    l["budgetItemId"]?.jsonPrimitive?.longOrNull,
+                    l["originIndex"]?.jsonPrimitive?.intOrNull,
+                )
+            },
+        savedOperations =
+            r
+                .getValue("savedOperations")
+                .jsonPrimitive.content
+                .toInt(),
+        changeSetId = r["changeSetId"]?.jsonPrimitive?.contentOrNull,
+        reason = r["reason"]?.jsonPrimitive?.contentOrNull,
+    )
 
 /** What happened to one agent line (or one line the person added) once the person was done. */
 enum class LineOutcomeKind { Confirmed, Corrected, Added, Removed }
@@ -323,8 +428,8 @@ data class LineOutcome(
 /** Compares what the agent proposed with what the person saved (dev_plan.md §12.19, «обучающий слой»). */
 object ReceiptFeedback {
     fun outcomes(p: ReceiptProposal): List<LineOutcome> {
-        val r = p.resolution ?: return emptyList()
-        if (p.status == RECEIPT_STATUS_REJECTED) return emptyList()
+        val r = p.resolution
+        if (r == null || p.status == RECEIPT_STATUS_REJECTED) return emptyList()
         val result = ArrayList<LineOutcome>()
         val seen = HashSet<Int>()
         for (line in r.lines) {
@@ -333,39 +438,56 @@ object ReceiptFeedback {
                 result += LineOutcome(LineOutcomeKind.Added, line.text, line.amount, null, line.budgetItemId)
             } else {
                 seen += line.originIndex
-                val kind = if (origin.budgetItemId == line.budgetItemId) LineOutcomeKind.Confirmed else LineOutcomeKind.Corrected
+                val kind =
+                    if (origin.budgetItemId ==
+                        line.budgetItemId
+                    ) {
+                        LineOutcomeKind.Confirmed
+                    } else {
+                        LineOutcomeKind.Corrected
+                    }
                 result += LineOutcome(kind, origin.text, line.amount, origin.budgetItemId, line.budgetItemId)
             }
         }
-        p.lines.forEachIndexed { i, l -> if (i !in seen) result += LineOutcome(LineOutcomeKind.Removed, l.text, l.amount, l.budgetItemId, null) }
+        p.lines.forEachIndexed { i, l ->
+            if (i !in
+                seen
+            ) {
+                result += LineOutcome(LineOutcomeKind.Removed, l.text, l.amount, l.budgetItemId, null)
+            }
+        }
         return result
     }
 
-    fun record(p: ReceiptProposal, dataset: Dataset): JsonObject = buildJsonObject {
-        val r = p.resolution
-        put("at", (r?.resolvedAt ?: Instant.now()).toString())
-        put("proposalId", p.id)
-        put("device", p.device)
-        put("merchant", r?.merchant ?: p.merchant)
-        put("status", p.status)
-        put("reason", r?.reason)
-        put(
-            "lines",
-            JsonArray(
-                outcomes(p).map { o ->
-                    buildJsonObject {
-                        put("kind", o.kind.name.lowercase())
-                        put("text", o.text)
-                        put("amount", o.amount.toPlainString())
-                        put("agentItemId", o.agentBudgetItemId)
-                        put("agentItem", dataset.budgetItem(o.agentBudgetItemId)?.name)
-                        put("finalItemId", o.finalBudgetItemId)
-                        put("finalItem", dataset.budgetItem(o.finalBudgetItemId)?.name)
-                    }
-                },
-            ),
-        )
-    }
+    fun record(
+        p: ReceiptProposal,
+        dataset: Dataset,
+    ): JsonObject =
+        buildJsonObject {
+            val r = p.resolution
+            put("at", (r?.resolvedAt ?: Instant.now()).toString())
+            put("proposalId", p.id)
+            put("device", p.device)
+            put("merchant", r?.merchant ?: p.merchant)
+            put("status", p.status)
+            put("reason", r?.reason)
+            put(
+                "lines",
+                JsonArray(
+                    outcomes(p).map { o ->
+                        buildJsonObject {
+                            put("kind", o.kind.name.lowercase())
+                            put("text", o.text)
+                            put("amount", o.amount.toPlainString())
+                            put("agentItemId", o.agentBudgetItemId)
+                            put("agentItem", dataset.budgetItem(o.agentBudgetItemId)?.name)
+                            put("finalItemId", o.finalBudgetItemId)
+                            put("finalItem", dataset.budgetItem(o.finalBudgetItemId)?.name)
+                        }
+                    },
+                ),
+            )
+        }
 }
 
 /** What the learning layer suggests for one receipt line text. */
@@ -394,7 +516,9 @@ data class ReceiptHint(
  * (dev_plan.md §12.19). One line per resolved receipt with, for every line, what the agent proposed
  * and what the person finally chose. Only the person's final choices count as evidence.
  */
-class ReceiptLearningStore(dataDirectory: File) {
+class ReceiptLearningStore(
+    dataDirectory: File,
+) {
     private val file = File(dataDirectory, "receipt-learning.jsonl")
 
     fun append(record: JsonObject) {
@@ -402,90 +526,193 @@ class ReceiptLearningStore(dataDirectory: File) {
         file.appendText(record.toString() + "\n")
     }
 
-    private class Sample(val text: String, val merchant: String, val itemId: Long, val corrected: Boolean, val correctedFrom: String?)
+    private class Sample(
+        val text: String,
+        val merchant: String,
+        val itemId: Long,
+        val corrected: Boolean,
+        val correctedFrom: String?,
+    )
 
     private fun samples(): List<Sample> {
         if (!file.isFile) return emptyList()
         val out = ArrayList<Sample>()
         for (line in file.readLines()) {
-            if (line.isBlank()) continue
-            val o = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: continue
-            if (o["status"]?.jsonPrimitive?.contentOrNull != RECEIPT_STATUS_SAVED) continue
-            val merchant = normalize(o["merchant"]?.jsonPrimitive?.contentOrNull.orEmpty())
-            for (l in o["lines"]?.jsonArray.orEmpty()) {
-                val lo = l.jsonObject
-                val kind = lo["kind"]?.jsonPrimitive?.contentOrNull
-                if (kind == "removed") continue
-                val itemId = lo["finalItemId"]?.jsonPrimitive?.longOrNull ?: continue
-                out += Sample(normalize(lo["text"]?.jsonPrimitive?.contentOrNull.orEmpty()), merchant, itemId, kind == "corrected", lo["agentItem"]?.jsonPrimitive?.contentOrNull)
-            }
+            if (line.isNotBlank()) parseReceiptSamples(line, out)
         }
         return out
     }
 
-    fun hints(texts: List<String>, merchant: String?, dataset: Dataset): List<ReceiptHint> {
-        val all = samples().filter { dataset.budgetItem(it.itemId)?.deleted == false }
-        val shop = normalize(merchant.orEmpty())
-        return texts.map { text ->
-            val key = normalize(text)
-            val exact = if (key.isEmpty()) emptyList() else all.filter { it.text == key }
-            val serbianKey = normalizeSerbian(text)
-            val crossScript = if (serbianKey.isEmpty()) emptyList() else all.filter { normalizeSerbian(it.text) == serbianKey }
-            val (pool, basis) = when {
-                exact.isNotEmpty() -> exact to "exact"
-                key.isEmpty() -> emptyList<Sample>() to "none"
-                crossScript.isNotEmpty() -> crossScript to "exact"
-                else -> all.filter { similar(key, it.text) || similar(serbianKey, normalizeSerbian(it.text)) }
-                    .let { it to if (it.isEmpty()) "none" else "similar" }
+    private fun parseReceiptSamples(
+        line: String,
+        out: MutableList<Sample>,
+    ) {
+        val o = runCatching { Json.parseToJsonElement(line).jsonObject }.getOrNull() ?: return
+        if (o["status"]?.jsonPrimitive?.contentOrNull != RECEIPT_STATUS_SAVED) return
+        val merchant = normalize(o["merchant"]?.jsonPrimitive?.contentOrNull.orEmpty())
+        for (l in o["lines"]?.jsonArray.orEmpty()) {
+            val lo = l.jsonObject
+            val kind = lo["kind"]?.jsonPrimitive?.contentOrNull
+            val itemId = lo["finalItemId"]?.jsonPrimitive?.longOrNull
+            if (kind != "removed" && itemId != null) {
+                out +=
+                    Sample(
+                        normalize(lo["text"]?.jsonPrimitive?.contentOrNull.orEmpty()),
+                        merchant,
+                        itemId,
+                        kind == "corrected",
+                        lo["agentItem"]?.jsonPrimitive?.contentOrNull,
+                    )
             }
-            if (pool.isEmpty()) return@map ReceiptHint(text, null, null, null, 0, 0.0, "none", null)
-            // A correction is a stronger signal than a confirmation; the same shop counts a bit more.
-            fun weight(s: Sample) = (if (s.corrected) 2.0 else 1.0) *
-                (if (shop.isNotEmpty() && (s.merchant == shop || normalizeSerbian(s.merchant) == normalizeSerbian(shop))) 1.5 else 1.0)
-            val votes = pool.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf(::weight) }
-            val best = votes.maxBy { it.value }
-            val chosen = pool.filter { it.itemId == best.key }
-            ReceiptHint(
-                text = text,
-                budgetItemId = best.key,
-                budgetItemName = dataset.budgetItem(best.key)?.name,
-                path = budgetPath(dataset, best.key),
-                evidence = chosen.size,
-                confidence = best.value / votes.values.sum(),
-                basis = basis,
-                oftenCorrectedFrom = chosen.filter { it.corrected }.mapNotNull { it.correctedFrom }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key,
-            )
         }
     }
 
-    companion object {
-        private val serbianLatin = mapOf(
-            'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'ђ' to "đ", 'е' to "e",
-            'ж' to "ž", 'з' to "z", 'и' to "i", 'ј' to "j", 'к' to "k", 'л' to "l", 'љ' to "lj",
-            'м' to "m", 'н' to "n", 'њ' to "nj", 'о' to "o", 'п' to "p", 'р' to "r", 'с' to "s",
-            'т' to "t", 'ћ' to "ć", 'у' to "u", 'ф' to "f", 'х' to "h", 'ц' to "c", 'ч' to "č",
-            'џ' to "dž", 'ш' to "š",
-        )
+    fun hints(
+        texts: List<String>,
+        merchant: String?,
+        dataset: Dataset,
+    ): List<ReceiptHint> {
+        val all = samples().filter { dataset.budgetItem(it.itemId)?.deleted == false }
+        val shop = normalize(merchant.orEmpty())
+        return texts.map { text -> hintForText(text, shop, all, dataset) }
+    }
 
-        internal fun normalizeSerbian(s: String): String = normalize(normalize(s).map { serbianLatin[it] ?: it.toString() }.joinToString(""))
+    private fun hintForText(
+        text: String,
+        shop: String,
+        all: List<Sample>,
+        dataset: Dataset,
+    ): ReceiptHint {
+        val (pool, basis) = findSamplePool(text, all)
+        if (pool.isEmpty()) return ReceiptHint(text, null, null, null, 0, 0.0, "none", null)
+
+        // A correction is a stronger signal than a confirmation; the same shop counts a bit more.
+        fun weight(s: Sample) =
+            (if (s.corrected) 2.0 else 1.0) *
+                (if (sameShop(shop, s.merchant)) SAME_SHOP_WEIGHT else 1.0)
+
+        val votes = pool.groupBy { it.itemId }.mapValues { (_, v) -> v.sumOf(::weight) }
+        val best = votes.maxBy { it.value }
+        val chosen = pool.filter { it.itemId == best.key }
+        return ReceiptHint(
+            text = text,
+            budgetItemId = best.key,
+            budgetItemName = dataset.budgetItem(best.key)?.name,
+            path = budgetPath(dataset, best.key),
+            evidence = chosen.size,
+            confidence = best.value / votes.values.sum(),
+            basis = basis,
+            oftenCorrectedFrom =
+                chosen
+                    .filter { it.corrected }
+                    .mapNotNull { it.correctedFrom }
+                    .groupingBy { it }
+                    .eachCount()
+                    .maxByOrNull { it.value }
+                    ?.key,
+        )
+    }
+
+    private fun findSamplePool(
+        text: String,
+        all: List<Sample>,
+    ): Pair<List<Sample>, String> {
+        val key = normalize(text)
+        val exact = if (key.isEmpty()) emptyList() else all.filter { it.text == key }
+        val serbianKey = normalizeSerbian(text)
+        val crossScript =
+            if (serbianKey.isEmpty()) emptyList() else all.filter { normalizeSerbian(it.text) == serbianKey }
+        return when {
+            exact.isNotEmpty() -> exact to "exact"
+            key.isEmpty() -> emptyList<Sample>() to "none"
+            crossScript.isNotEmpty() -> crossScript to "exact"
+            else ->
+                all
+                    .filter { similar(key, it.text) || similar(serbianKey, normalizeSerbian(it.text)) }
+                    .let { it to if (it.isEmpty()) "none" else "similar" }
+        }
+    }
+
+    private fun sameShop(
+        shop: String,
+        sampleMerchant: String,
+    ): Boolean =
+        shop.isNotEmpty() && (sampleMerchant == shop || normalizeSerbian(sampleMerchant) == normalizeSerbian(shop))
+
+    companion object {
+        private const val SAME_SHOP_WEIGHT = 1.5
+        private const val MIN_TOKEN_SIMILARITY = 0.5
+        private val serbianLatin =
+            mapOf(
+                'а' to "a",
+                'б' to "b",
+                'в' to "v",
+                'г' to "g",
+                'д' to "d",
+                'ђ' to "đ",
+                'е' to "e",
+                'ж' to "ž",
+                'з' to "z",
+                'и' to "i",
+                'ј' to "j",
+                'к' to "k",
+                'л' to "l",
+                'љ' to "lj",
+                'м' to "m",
+                'н' to "n",
+                'њ' to "nj",
+                'о' to "o",
+                'п' to "p",
+                'р' to "r",
+                'с' to "s",
+                'т' to "t",
+                'ћ' to "ć",
+                'у' to "u",
+                'ф' to "f",
+                'х' to "h",
+                'ц' to "c",
+                'ч' to "č",
+                'џ' to "dž",
+                'ш' to "š",
+            )
+
+        internal fun normalizeSerbian(s: String): String =
+            normalize(
+                normalize(s)
+                    .map {
+                        serbianLatin[it]
+                            ?: it.toString()
+                    }.joinToString(""),
+            )
 
         /** Lower-cases, drops punctuation and every token containing a digit (weights, prices, sizes). */
-        fun normalize(s: String): String = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFC).split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length >= 2 && it.none(Char::isDigit) }
-            .joinToString(" ")
+        fun normalize(s: String): String =
+            java.text.Normalizer
+                .normalize(
+                    s.lowercase(),
+                    java.text.Normalizer.Form.NFC,
+                ).split(Regex("[^\\p{L}\\p{N}]+"))
+                .filter { it.length >= 2 && it.none(Char::isDigit) }
+                .joinToString(" ")
 
-        private fun similar(a: String, b: String): Boolean {
+        private fun similar(
+            a: String,
+            b: String,
+        ): Boolean {
             val ta = a.split(' ').toSet()
             val tb = b.split(' ').toSet()
             if (ta.isEmpty() || tb.isEmpty()) return false
             val common = ta.intersect(tb).size
-            return common.toDouble() / (ta.size + tb.size - common) >= 0.5
+            return common.toDouble() / (ta.size + tb.size - common) >= MIN_TOKEN_SIMILARITY
         }
     }
 }
 
 /** «Расход / Продукты / Еда» — the chain of names from the root down to the item. */
-fun budgetPath(dataset: Dataset, id: Long?): String? {
+fun budgetPath(
+    dataset: Dataset,
+    id: Long?,
+): String? {
     var item = dataset.budgetItem(id) ?: return null
     val names = ArrayList<String>()
     val seen = HashSet<Long>()

@@ -10,7 +10,9 @@ internal fun ByteArray.toHeaderHex(): String {
     return sb.toString()
 }
 
+private const val HEX_RADIX = 16
+
 internal fun String.fromHeaderHex(): ByteArray {
     require(length % 2 == 0) { "hex string must have an even length, was $length" }
-    return ByteArray(length / 2) { i -> substring(i * 2, i * 2 + 2).toInt(16).toByte() }
+    return ByteArray(length / 2) { i -> substring(i * 2, i * 2 + 2).toInt(HEX_RADIX).toByte() }
 }

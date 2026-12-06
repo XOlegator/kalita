@@ -23,19 +23,22 @@ class SnapshotDiffTest {
 
     @Test
     fun `added, removed and changed rows are reported per table and id`() {
-        val before = snapshot(
-            Table.Accounts to mapOf("id" to 1L, "Name" to "Cash", "del" to false),
-            Table.Accounts to mapOf("id" to 2L, "Name" to "Old", "del" to false),
-        )
-        val after = snapshot(
-            Table.Accounts to mapOf("id" to 1L, "Name" to "Wallet", "del" to true),
-            Table.People to mapOf("id" to 1L, "Name" to "Ann"),
-        )
-        SnapshotDiff.diff(before, after) shouldContainExactlyInAnyOrder listOf(
-            RowDiff.Changed(Table.Accounts, 1, mapOf("Name" to ("Cash" to "Wallet"), "del" to (false to true))),
-            RowDiff.Removed(Table.Accounts, 2, mapOf("id" to 2L, "Name" to "Old", "del" to false)),
-            RowDiff.Added(Table.People, 1, mapOf("id" to 1L, "Name" to "Ann")),
-        )
+        val before =
+            snapshot(
+                Table.Accounts to mapOf("id" to 1L, "Name" to "Cash", "del" to false),
+                Table.Accounts to mapOf("id" to 2L, "Name" to "Old", "del" to false),
+            )
+        val after =
+            snapshot(
+                Table.Accounts to mapOf("id" to 1L, "Name" to "Wallet", "del" to true),
+                Table.People to mapOf("id" to 1L, "Name" to "Ann"),
+            )
+        SnapshotDiff.diff(before, after) shouldContainExactlyInAnyOrder
+            listOf(
+                RowDiff.Changed(Table.Accounts, 1, mapOf("Name" to ("Cash" to "Wallet"), "del" to (false to true))),
+                RowDiff.Removed(Table.Accounts, 2, mapOf("id" to 2L, "Name" to "Old", "del" to false)),
+                RowDiff.Added(Table.People, 1, mapOf("id" to 1L, "Name" to "Ann")),
+            )
     }
 
     @Test
@@ -52,6 +55,7 @@ class SnapshotDiffTest {
     fun `a column present on one side only counts as changed`() {
         val before = snapshot(Table.People to mapOf("id" to 1L))
         val after = snapshot(Table.People to mapOf("id" to 1L, "Name" to "Ann"))
-        SnapshotDiff.diff(before, after).single() shouldBe RowDiff.Changed(Table.People, 1, mapOf("Name" to (null to "Ann")))
+        SnapshotDiff.diff(before, after).single() shouldBe
+            RowDiff.Changed(Table.People, 1, mapOf("Name" to (null to "Ann")))
     }
 }

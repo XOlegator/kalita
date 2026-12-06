@@ -30,14 +30,18 @@ val BankTransaction.key: String get() = "$source|$externalId"
  * [BankTransaction.bankAccount] / [BankTransaction.currency]; one Kalita account may be the
  * target of several bank keys (a client with an RSD and an EUR account in the same bank).
  */
-class BankMappingStore(dataDirectory: File) {
+class BankMappingStore(
+    dataDirectory: File,
+) {
     private val file = File(dataDirectory, "bank-mappings.json")
 
-    data class Mappings(val accounts: Map<String, Long>, val currencies: Map<String, Long>)
+    data class Mappings(
+        val accounts: Map<String, Long>,
+        val currencies: Map<String, Long>,
+    )
 
     fun read(): Mappings {
-        if (!file.isFile) return Mappings(emptyMap(), emptyMap())
-        val text = file.readText()
+        val text = if (file.isFile) file.readText() else ""
         if (text.isBlank()) return Mappings(emptyMap(), emptyMap())
         val root = Json.parseToJsonElement(text).jsonObject
         return Mappings(
@@ -50,18 +54,27 @@ class BankMappingStore(dataDirectory: File) {
 
     fun currencyFor(code: String): Long? = read().currencies[code.uppercase()]
 
-    fun setAccount(bankAccount: String, accountId: Long?) = write(read().let { m -> m.copy(accounts = m.accounts.updated(bankAccount, accountId)) })
+    fun setAccount(
+        bankAccount: String,
+        accountId: Long?,
+    ) = write(read().let { m -> m.copy(accounts = m.accounts.updated(bankAccount, accountId)) })
 
-    fun setCurrency(code: String, currencyId: Long?) = write(read().let { m -> m.copy(currencies = m.currencies.updated(code.uppercase(), currencyId)) })
+    fun setCurrency(
+        code: String,
+        currencyId: Long?,
+    ) = write(read().let { m -> m.copy(currencies = m.currencies.updated(code.uppercase(), currencyId)) })
 
-    private fun Map<String, Long>.updated(key: String, value: Long?): Map<String, Long> =
-        if (value == null) this - key else this + (key to value)
+    private fun Map<String, Long>.updated(
+        key: String,
+        value: Long?,
+    ): Map<String, Long> = if (value == null) this - key else this + (key to value)
 
     private fun write(m: Mappings) {
-        val json = buildJsonObject {
-            put("accounts", JsonObject(m.accounts.mapValues { JsonPrimitive(it.value) }))
-            put("currencies", JsonObject(m.currencies.mapValues { JsonPrimitive(it.value) }))
-        }
+        val json =
+            buildJsonObject {
+                put("accounts", JsonObject(m.accounts.mapValues { JsonPrimitive(it.value) }))
+                put("currencies", JsonObject(m.currencies.mapValues { JsonPrimitive(it.value) }))
+            }
         atomicWrite(file, json.toString())
     }
 }
@@ -98,15 +111,18 @@ data class ReconLink(
  * line about the same bank transaction supersedes an earlier one. Appends replace the whole file
  * atomically; concurrent writers must be serialized by the caller.
  */
-class ReconLinkStore(dataDirectory: File) {
+class ReconLinkStore(
+    dataDirectory: File,
+) {
     private val file = File(dataDirectory, "bank-links.jsonl")
 
     fun readAll(): List<ReconLink> {
-        val lines = try {
-            Files.readAllLines(file.toPath())
-        } catch (_: NoSuchFileException) {
-            return emptyList()
-        }
+        val lines =
+            try {
+                Files.readAllLines(file.toPath())
+            } catch (_: NoSuchFileException) {
+                return emptyList()
+            }
         return lines.filter { it.isNotBlank() }.map { decode(Json.parseToJsonElement(it).jsonObject) }
     }
 
@@ -126,24 +142,7 @@ class ReconLinkStore(dataDirectory: File) {
         val tmp = Files.createTempFile(directory, "bank-links-", ".tmp")
         try {
             Files.newOutputStream(tmp).use { output ->
-                val input = try {
-                    Files.newInputStream(target)
-                } catch (_: NoSuchFileException) {
-                    null
-                }
-                input?.use {
-                    val buffer = ByteArray(8192)
-                    var last = -1
-                    while (true) {
-                        val count = it.read(buffer)
-                        if (count == -1) break
-                        if (count > 0) {
-                            output.write(buffer, 0, count)
-                            last = buffer[count - 1].toInt() and 0xff
-                        }
-                    }
-                    if (last != -1 && last != '\n'.code) output.write('\n'.code)
-                }
+                copyExistingTail(target, output)
                 output.write(links.joinToString("") { encode(it).toString() + "\n" }.toByteArray(Charsets.UTF_8))
             }
             Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -152,24 +151,57 @@ class ReconLinkStore(dataDirectory: File) {
         }
     }
 
-    private fun encode(l: ReconLink): JsonObject = buildJsonObject {
-        put("bankTx", l.bankTx)
-        put("rows", JsonArray(l.rows.map { JsonPrimitive(it) }))
-        put("kind", l.kind.name)
-        put("at", l.at.toString())
-        put("device", l.device)
-    }
+    private fun encode(l: ReconLink): JsonObject =
+        buildJsonObject {
+            put("bankTx", l.bankTx)
+            put("rows", JsonArray(l.rows.map { JsonPrimitive(it) }))
+            put("kind", l.kind.name)
+            put("at", l.at.toString())
+            put("device", l.device)
+        }
 
-    private fun decode(o: JsonObject) = ReconLink(
-        bankTx = o.getValue("bankTx").jsonPrimitive.content,
-        rows = o["rows"]?.jsonArray?.map { it.jsonPrimitive.long }.orEmpty(),
-        kind = LinkKind.valueOf(o.getValue("kind").jsonPrimitive.content),
-        at = Instant.parse(o.getValue("at").jsonPrimitive.content),
-        device = o["device"]?.jsonPrimitive?.content ?: "",
-    )
+    private fun decode(o: JsonObject) =
+        ReconLink(
+            bankTx = o.getValue("bankTx").jsonPrimitive.content,
+            rows = o["rows"]?.jsonArray?.map { it.jsonPrimitive.long }.orEmpty(),
+            kind = LinkKind.valueOf(o.getValue("kind").jsonPrimitive.content),
+            at = Instant.parse(o.getValue("at").jsonPrimitive.content),
+            device = o["device"]?.jsonPrimitive?.content.orEmpty(),
+        )
 }
 
-internal fun atomicWrite(file: File, text: String) {
+private const val COPY_BUFFER_SIZE = 8192
+private const val BYTE_MASK = 0xff
+
+private fun copyExistingTail(
+    target: java.nio.file.Path,
+    output: java.io.OutputStream,
+) {
+    val input =
+        try {
+            Files.newInputStream(target)
+        } catch (_: NoSuchFileException) {
+            return
+        }
+    input.use {
+        val buffer = ByteArray(COPY_BUFFER_SIZE)
+        var last = -1
+        while (true) {
+            val count = it.read(buffer)
+            if (count == -1) break
+            if (count > 0) {
+                output.write(buffer, 0, count)
+                last = buffer[count - 1].toInt() and BYTE_MASK
+            }
+        }
+        if (last != -1 && last != '\n'.code) output.write('\n'.code)
+    }
+}
+
+internal fun atomicWrite(
+    file: File,
+    text: String,
+) {
     file.parentFile?.mkdirs()
     val tmp = File(file.parentFile, file.name + ".tmp")
     tmp.writeText(text)

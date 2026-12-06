@@ -28,20 +28,26 @@ class LocalStorageSessionTest {
         DbLocation.Local(createXCashSchemaFixture(dir.resolve("Data.mdb").toFile()), dir.resolve("data").toFile())
 
     @Test
-    fun `submit applies the change and refreshes the snapshot`(@TempDir dir: Path) {
+    fun `submit applies the change and refreshes the snapshot`(
+        @TempDir dir: Path,
+    ) {
         LocalStorageProvider.open(location(dir)).use { s ->
             s.status shouldBe SyncStatus.Local
             s.snapshot.rows(Table.Accounts) shouldBe emptyList()
 
-            val applied = s.submit(cs(Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Cash", "del" to false))))
-                .shouldBeInstanceOf<SubmitResult.Applied>()
+            val applied =
+                s
+                    .submit(cs(Op.Insert(Table.Accounts, TempKey("a"), mapOf("Name" to "Cash", "del" to false))))
+                    .shouldBeInstanceOf<SubmitResult.Applied>()
             val id = applied.tempKeys.getValue(TempKey("a"))
             s.snapshot.row(Table.Accounts, id)!!["Name"] shouldBe "Cash"
         }
     }
 
     @Test
-    fun `conflicting submit leaves the snapshot unchanged`(@TempDir dir: Path) {
+    fun `conflicting submit leaves the snapshot unchanged`(
+        @TempDir dir: Path,
+    ) {
         LocalStorageProvider.open(location(dir)).use { s ->
             val before = s.snapshot
             val r = s.submit(cs(Op.Update(Table.Accounts, RowRef.Existing(42), mapOf("Name" to FieldChange("x", "y")))))
@@ -51,7 +57,9 @@ class LocalStorageSessionTest {
     }
 
     @Test
-    fun `refresh picks up an external write exactly once`(@TempDir dir: Path) {
+    fun `refresh picks up an external write exactly once`(
+        @TempDir dir: Path,
+    ) {
         val loc = location(dir)
         LocalStorageProvider.open(loc).use { s ->
             s.refresh() shouldBe false
@@ -68,12 +76,15 @@ class LocalStorageSessionTest {
     }
 
     @Test
-    fun `second session on the same file is read-only and refuses writes`(@TempDir dir: Path) {
+    fun `second session on the same file is read-only and refuses writes`(
+        @TempDir dir: Path,
+    ) {
         val loc = location(dir)
         LocalStorageProvider.open(loc).use {
             LocalStorageProvider.open(loc.copy(dataDirectory = dir.resolve("other").toFile())).use { second ->
                 second.status.shouldBeInstanceOf<SyncStatus.ReadOnly>()
-                second.submit(cs(Op.Insert(Table.People, TempKey("p"), mapOf("Name" to "X", "del" to false))))
+                second
+                    .submit(cs(Op.Insert(Table.People, TempKey("p"), mapOf("Name" to "X", "del" to false))))
                     .shouldBeInstanceOf<SubmitResult.Failed>()
             }
         }

@@ -110,7 +110,7 @@ class JournalGrid(
         layout.addLayout(buildJournalFooterRow(this))
     }
 
-    fun refreshData() {
+    fun refreshData(selectOperationId: Long? = null) {
         if (!sortFilterRestored) {
             sortFilterRestored = true
             val qs = QSettings()
@@ -128,9 +128,12 @@ class JournalGrid(
             dictState.currencies,
             controller.journal.state.value.reductionCurrencyId,
         )
+        val savedHScroll = tableView.horizontalScrollBar()?.value()
         tableModel.setRows(controller.journal.state.value.rows, controller)
         updateJournalFooter(this)
-        onSelectionChanged?.invoke(null)
+        if (selectOperationId == null || !selectAndCenterJournalOperation(this, selectOperationId, savedHScroll)) {
+            onSelectionChanged?.invoke(null)
+        }
     }
 
     override fun resizeEvent(event: QResizeEvent?) {

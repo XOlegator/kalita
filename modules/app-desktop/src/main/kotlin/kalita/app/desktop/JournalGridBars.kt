@@ -19,7 +19,8 @@ internal fun buildJournalToolbar(grid: JournalGrid): QToolBar {
     val toolbar = QToolBar()
     toolbar.addToolbarAction(Strings.ADD, "Insert") {
         grid.controller.operationForm.newOperation()
-        if (OperationFormDialog(grid, grid.controller, Strings.NEW_OPERATION).exec() != 0) grid.refreshData()
+        val dialog = OperationFormDialog(grid, grid.controller, Strings.NEW_OPERATION)
+        if (dialog.exec() != 0) grid.refreshData(selectOperationId = dialog.savedOperationId)
     }
     toolbar.addToolbarAction(Strings.EDIT, "Ctrl+Return") { editSelectedJournalRow(grid, isCopy = false) }
     toolbar.addToolbarAction(Strings.COPY) { editSelectedJournalRow(grid, isCopy = true) }
@@ -196,5 +197,7 @@ internal fun editSelectedJournalRow(
     grid: JournalGrid,
     isCopy: Boolean,
 ) {
-    openEditOrCopyDialog(grid, grid.controller, selectedJournalRows(grid).firstOrNull(), isCopy, grid::refreshData)
+    openEditOrCopyDialog(grid, grid.controller, selectedJournalRows(grid).firstOrNull(), isCopy) { opId ->
+        grid.refreshData(selectOperationId = opId)
+    }
 }

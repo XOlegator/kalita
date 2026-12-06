@@ -101,7 +101,9 @@ class MainWindow(
         remoteChangePollTimer.setInterval(REMOTE_CHANGE_POLL_MS)
         remoteChangePollTimer.timeout.connect(
             QMetaObject.Slot0 {
-                if (controller.consumeRemoteChange()) updateFromState()
+                if (controller.consumeRemoteChange()) {
+                    updateFromState(controller.remoteFocusOperationId.getAndSet(null))
+                }
                 showNextAgentReceipt()
             },
         )
@@ -148,7 +150,7 @@ class MainWindow(
         }
     }
 
-    fun updateFromState() {
+    fun updateFromState(selectOperationId: Long? = null) {
         val warnings = controller.consumeWarnings()
         if (warnings.isNotEmpty()) QMessageBox.warning(this, Strings.PLUGINS_TITLE, warnings.joinToString("\n"))
         rebuildMainWindowPluginsMenu(this, controller)
@@ -161,11 +163,11 @@ class MainWindow(
                 currenciesBrowser.refreshData()
                 budgetTreeBrowser.refreshData()
                 rateBrowser.refreshData()
-                journalGrid.refreshData()
                 saldoPanel.refreshData()
                 historyPanel.refreshData()
                 filterPanel.refreshData()
                 openTab(journalGrid, Strings.JOURNAL_MENU)
+                journalGrid.refreshData(selectOperationId)
             }
             is AppState.NoDatabase, is AppState.Error -> setWindowTitle("Kalita")
         }

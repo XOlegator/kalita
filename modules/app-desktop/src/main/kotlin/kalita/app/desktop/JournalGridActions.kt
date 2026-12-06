@@ -3,8 +3,10 @@
 
 package kalita.app.desktop
 
+import io.qt.core.QItemSelectionModel
 import io.qt.core.Qt
 import io.qt.gui.QGuiApplication
+import io.qt.widgets.QAbstractItemView
 import io.qt.widgets.QComboBox
 import io.qt.widgets.QInputDialog
 import io.qt.widgets.QLineEdit
@@ -37,14 +39,43 @@ internal fun openEditOrCopyDialog(
     controller: AppController,
     selectedRow: JournalRow?,
     isCopy: Boolean,
-    onSaved: () -> Unit,
+    onSaved: (Long?) -> Unit,
 ) {
     val op = selectedRow?.operation ?: return
     controller.operationForm.editOperation(op.toOperationDraft())
     val title = if (isCopy) Strings.COPY_OPERATION else Strings.EDIT_OPERATION
     val editId = if (isCopy) null else op.id
     val dialog = OperationFormDialog(parent, controller, title, editId = editId)
-    if (dialog.exec() != 0) onSaved()
+    if (dialog.exec() != 0) onSaved(dialog.savedOperationId)
+}
+
+/**
+ * Selects [operationId] in [grid] and scrolls it into the vertical center of the visible area,
+ * preserving the current horizontal scroll position. Returns `false` if the row is filtered out.
+ */
+internal fun selectAndCenterJournalOperation(
+    grid: JournalGrid,
+    operationId: Long,
+    savedHScroll: Int? = null,
+): Boolean {
+    val rowIndex =
+        grid.controller.journal.state.value.rows
+            .indexOfFirst { it.operation.id == operationId }
+    if (rowIndex < 0) return false
+    val visibleCol = JOURNAL_COLUMNS.indices.firstOrNull { !grid.tableView.isColumnHidden(it) } ?: 0
+    val index = grid.tableModel.index(rowIndex, visibleCol)
+    val flags =
+        QItemSelectionModel.SelectionFlags(
+            QItemSelectionModel.SelectionFlag.ClearAndSelect.value() or
+                QItemSelectionModel.SelectionFlag.Rows.value(),
+        )
+    grid.tableView.selectionModel()?.setCurrentIndex(index, flags)
+    grid.tableView.scrollTo(index, QAbstractItemView.ScrollHint.PositionAtCenter)
+    val hBar = grid.tableView.horizontalScrollBar()
+    if (savedHScroll != null && hBar != null && hBar.value() != savedHScroll) {
+        hBar.setValue(savedHScroll)
+    }
+    return true
 }
 
 internal fun deleteOrRestoreSelectedRows(

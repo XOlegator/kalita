@@ -13,6 +13,7 @@ import kalita.storage.api.Table
 import kalita.storage.api.TempKey
 import kalita.storage.local.AgentChannel
 import kalita.storage.local.AgentChannelClient
+import kalita.storage.mdb.createDemoFixture
 import kalita.storage.mdb.createXCashSchemaFixture
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -117,6 +118,38 @@ class AppControllerAgentChannelTest {
 
         ctrl.consumeRemoteChange() shouldBe true
         ctrl.consumeRemoteChange() shouldBe false // consumed, not sticky
+        ctrl.remoteFocusOperationId.get() shouldBe null
+    }
+
+    @Test
+    fun `a remote operation insert records its id in remoteFocusOperationId`() {
+        val ctrl = controller()
+        ctrl.openDatabase(createDemoFixture(tempDir.resolve("Demo.mdb").toFile(), operationCount = 0))
+        ctrl.addCurrency("RUB", "RUB")
+        ctrl.addAccount("Наличные")
+        ctrl.addBudgetItem(null, "Расход")
+        val ds = (ctrl.state.value as AppState.Ready).dataset
+        val result =
+            ctrl.applyRemoteChangeSet(
+                cs(
+                    Op.Insert(
+                        Table.Operations,
+                        TempKey("op"),
+                        mapOf(
+                            "Date" to java.time.LocalDateTime.of(2026, 2, 1, 0, 0),
+                            "Summa" to java.math.BigDecimal("42.00"),
+                            "Currency_ID" to ds.currencies.first().id,
+                            "GroupBudget_ID" to ds.budgetItems.first().id,
+                            "TypeOper_ID" to ds.operationTypes.first().id,
+                            "AccountFrom" to ds.accounts.first().id,
+                            "del" to false,
+                        ),
+                    ),
+                ),
+            )
+        val applied = result.shouldBeInstanceOf<SubmitResult.Applied>()
+        ctrl.remoteFocusOperationId.getAndSet(null) shouldBe applied.tempKeys.values.single()
+        ctrl.remoteFocusOperationId.get() shouldBe null
     }
 
     @Test

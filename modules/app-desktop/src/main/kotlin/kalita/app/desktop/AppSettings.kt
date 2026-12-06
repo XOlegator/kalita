@@ -15,7 +15,14 @@ data class SavedFilter(
     val name: String,
     val filterJson: String,
     val favorite: Boolean = false,
-)
+    val quickFilter: Boolean = false,
+    val showInJournal: Boolean = true,
+    val iconId: String = DEFAULT_FILTER_ICON_ID,
+) {
+    companion object {
+        const val DEFAULT_FILTER_ICON_ID = "filter_alt"
+    }
+}
 
 /**
  * A named journal layout (dev_plan.md §6.2 "«Вид»", FR-43): column order/width/visibility (as a
@@ -125,7 +132,10 @@ class AppSettings(
                 val name = props.getProperty("filter.$i.name") ?: return@mapNotNull null
                 val json = props.getProperty("filter.$i.json") ?: return@mapNotNull null
                 val favorite = props.getProperty("filter.$i.favorite")?.toBoolean() ?: false
-                SavedFilter(name, json, favorite)
+                val quickFilter = props.getProperty("filter.$i.quick")?.toBoolean() ?: false
+                val showInJournal = props.getProperty("filter.$i.showInJournal")?.toBoolean() ?: true
+                val iconId = props.getProperty("filter.$i.iconId") ?: SavedFilter.DEFAULT_FILTER_ICON_ID
+                SavedFilter(name, json, favorite, quickFilter, showInJournal, iconId)
             }
         }
         set(value) {
@@ -134,18 +144,36 @@ class AppSettings(
                 props.remove("filter.$i.name")
                 props.remove("filter.$i.json")
                 props.remove("filter.$i.favorite")
+                props.remove("filter.$i.quick")
+                props.remove("filter.$i.showInJournal")
+                props.remove("filter.$i.iconId")
             }
             props.setProperty("filter.count", value.size.toString())
             value.forEachIndexed { i, f ->
                 props.setProperty("filter.$i.name", f.name)
                 props.setProperty("filter.$i.json", f.filterJson)
                 props.setProperty("filter.$i.favorite", f.favorite.toString())
+                props.setProperty("filter.$i.quick", f.quickFilter.toString())
+                props.setProperty("filter.$i.showInJournal", f.showInJournal.toString())
+                props.setProperty("filter.$i.iconId", f.iconId)
             }
             save()
         }
 
     fun addOrReplaceSavedFilter(filter: SavedFilter) {
-        savedFilters = savedFilters.filter { it.name != filter.name } + filter
+        val existing = savedFilters.firstOrNull { it.name == filter.name }
+        val merged =
+            if (existing != null) {
+                filter.copy(
+                    favorite = existing.favorite || filter.favorite,
+                    quickFilter = existing.quickFilter || filter.quickFilter,
+                    showInJournal = if (existing.quickFilter) existing.showInJournal else filter.showInJournal,
+                    iconId = if (existing.quickFilter) existing.iconId else filter.iconId,
+                )
+            } else {
+                filter
+            }
+        savedFilters = savedFilters.filter { it.name != filter.name } + merged
     }
 
     fun removeSavedFilter(name: String) {
@@ -156,7 +184,14 @@ class AppSettings(
         name: String,
         favorite: Boolean,
     ) {
-        savedFilters = savedFilters.map { if (it.name == name) it.copy(favorite = favorite) else it }
+        updateSavedFilter(name) { it.copy(favorite = favorite) }
+    }
+
+    fun updateSavedFilter(
+        name: String,
+        transform: (SavedFilter) -> SavedFilter,
+    ) {
+        savedFilters = savedFilters.map { if (it.name == name) transform(it) else it }
     }
 
     var savedViews: List<SavedView>

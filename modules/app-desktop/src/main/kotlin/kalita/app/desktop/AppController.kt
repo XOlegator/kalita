@@ -19,9 +19,11 @@ import kalita.presentation.SaldoPresenter
 import kalita.storage.api.ChangeSet
 import kalita.storage.api.ChangeSetBuilder
 import kalita.storage.api.DbLocation
+import kalita.storage.api.Op
 import kalita.storage.api.StorageSession
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.SyncStatus
+import kalita.storage.api.Table
 import kalita.storage.local.AgentChannelServer
 import kalita.storage.local.LocalStorageProvider
 import kalita.storage.local.defaultDataDirectory
@@ -34,6 +36,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 sealed interface AppState {
     data object NoDatabase : AppState
@@ -88,6 +91,7 @@ class AppController(
     internal var session: StorageSession? = null
     internal var agentChannel: AgentChannelServer? = null
     internal val remoteChangePending = AtomicBoolean(false)
+    internal val remoteFocusOperationId = AtomicReference<Long?>(null)
     internal var currentDataDirectory: File? = null
 
     val journal = JournalPresenter()
@@ -199,6 +203,12 @@ class AppController(
         val sess = session ?: return SubmitResult.Failed("No database open")
         val result = sess.submit(changeSet)
         if (result is SubmitResult.Applied) {
+            val addedOpId =
+                changeSet.ops
+                    .filterIsInstance<Op.Insert>()
+                    .lastOrNull { it.table == Table.Operations }
+                    ?.let { result.tempKeys[it.tempKey] }
+            remoteFocusOperationId.set(addedOpId)
             val dataset = sess.snapshot.toDataset(currentDataDirectory)
             feedPresenters(dataset)
             val readOnly = sess.status is SyncStatus.ReadOnly

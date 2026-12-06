@@ -3,22 +3,18 @@
 
 package kalita.app.desktop
 
-import io.qt.core.QDate
 import io.qt.core.QMetaObject
+import io.qt.core.QSize
 import io.qt.core.Qt
 import io.qt.gui.QFont
 import io.qt.gui.QKeySequence
 import io.qt.widgets.QCheckBox
-import io.qt.widgets.QComboBox
-import io.qt.widgets.QDateEdit
 import io.qt.widgets.QDialog
-import io.qt.widgets.QDialogButtonBox
 import io.qt.widgets.QDoubleSpinBox
 import io.qt.widgets.QFormLayout
 import io.qt.widgets.QFrame
 import io.qt.widgets.QHBoxLayout
 import io.qt.widgets.QInputDialog
-import io.qt.widgets.QLabel
 import io.qt.widgets.QLineEdit
 import io.qt.widgets.QListWidget
 import io.qt.widgets.QListWidgetItem
@@ -30,10 +26,7 @@ import io.qt.widgets.QToolButton
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
 import kalita.core.AmountCondition
-import kalita.core.DateAnchor
-import kalita.core.DateBound
 import kalita.core.DateCondition
-import kalita.core.DateInterval
 import kalita.core.FilterCondition
 import kalita.core.JournalFilter
 import kalita.core.JournalFilterJson
@@ -41,10 +34,8 @@ import kalita.core.RefCondition
 import kalita.core.RefField
 import kalita.core.TextCondition
 import kalita.core.TextField
-import kalita.presentation.Formatter
 import kalita.presentation.Strings
 import java.math.BigDecimal
-import java.time.LocalDate
 
 /** One field of the panel (dev_plan.md §6.3) — bold ones are "справочные" (reference fields). */
 private enum class FilterField(
@@ -81,7 +72,7 @@ private fun fieldOf(condition: FilterCondition): FilterField =
     }
 
 /** One field's editor page in the panel's `QStackedWidget`. */
-private interface FieldEditor {
+internal interface FieldEditor {
     val widget: QWidget
 
     fun buildCondition(): FilterCondition
@@ -89,194 +80,6 @@ private interface FieldEditor {
     fun loadCondition(condition: FilterCondition)
 
     fun reset()
-}
-
-/** Date field editor: current day/month/quarter/year, one fixed interval, or several (§6.3). */
-private class DateFieldEditor :
-    QWidget(),
-    FieldEditor {
-    override val widget: QWidget get() = this
-    private val modeCombo = QComboBox()
-    private val customRow = QWidget()
-    private val fromEdit = QDateEdit()
-    private val toEdit = QDateEdit()
-    private val multiRow = QWidget()
-    private val multiList = QListWidget()
-    private val multiIntervals = mutableListOf<DateInterval>()
-    private val emptyCheck = QCheckBox(Strings.FLAG_EMPTY)
-    private val invertedCheck = QCheckBox(Strings.FLAG_INVERTED)
-
-    init {
-        val layout = QVBoxLayout(this)
-        modeCombo.addItem(Strings.DATE_MODE_TODAY)
-        modeCombo.addItem(Strings.DATE_MODE_MONTH)
-        modeCombo.addItem(Strings.DATE_MODE_QUARTER)
-        modeCombo.addItem(Strings.DATE_MODE_YEAR)
-        modeCombo.addItem(Strings.DATE_MODE_INTERVAL)
-        modeCombo.addItem(Strings.DATE_MODE_MULTI_INTERVAL)
-        modeCombo.setCurrentIndex(1)
-        modeCombo.currentIndexChanged.connect(this::onModeChanged)
-        layout.addWidget(modeCombo)
-
-        val customLayout = QHBoxLayout(customRow)
-        fromEdit.setCalendarPopup(true)
-        // Qt's own QDateEdit default (01.01.2000) is a useless starting point for "Интервал" — a
-        // current-quarter-to-today range is both the common case and a sensible first edit.
-        fromEdit.setDate(toQDate(DateAnchor.QuarterStart.resolve(LocalDate.now())))
-        toEdit.setCalendarPopup(true)
-        toEdit.setDate(toQDate(LocalDate.now()))
-        customLayout.addWidget(QLabel("${Strings.FROM_DATE}:"))
-        customLayout.addWidget(fromEdit)
-        customLayout.addWidget(QLabel("${Strings.TO_DATE}:"))
-        customLayout.addWidget(toEdit)
-        layout.addWidget(customRow)
-
-        val multiLayout = QVBoxLayout(multiRow)
-        multiLayout.addWidget(multiList)
-        val multiButtons = QHBoxLayout()
-        val addButton = QPushButton(Strings.ADD_INTERVAL)
-        addButton.clicked.connect(this::onAddInterval)
-        val removeButton = QPushButton(Strings.DELETE)
-        removeButton.clicked.connect(this::onRemoveInterval)
-        multiButtons.addWidget(addButton)
-        multiButtons.addWidget(removeButton)
-        multiLayout.addLayout(multiButtons)
-        layout.addWidget(multiRow)
-
-        layout.addWidget(emptyCheck)
-        layout.addWidget(invertedCheck)
-        layout.addStretch()
-
-        onModeChanged(modeCombo.currentIndex())
-    }
-
-    private fun onModeChanged(index: Int) {
-        customRow.setVisible(index == MODE_CUSTOM)
-        multiRow.setVisible(index == MODE_MULTI)
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onAddInterval(checked: Boolean = false) {
-        val dialog = DateIntervalDialog(this)
-        if (dialog.exec() == QDialog.DialogCode.Accepted.value()) {
-            val interval = dialog.interval()
-            multiIntervals.add(interval)
-            multiList.addItem(intervalLabel(interval))
-        }
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onRemoveInterval(checked: Boolean = false) {
-        val row = multiList.currentRow()
-        if (row in multiIntervals.indices) {
-            multiIntervals.removeAt(row)
-            multiList.takeItem(row)
-        }
-    }
-
-    override fun buildCondition(): FilterCondition {
-        val intervals =
-            when (modeCombo.currentIndex()) {
-                0 -> listOf(DateInterval.TODAY)
-                1 -> listOf(DateInterval.CURRENT_MONTH)
-                2 -> listOf(DateInterval.CURRENT_QUARTER)
-                MODE_YEAR ->
-                    listOf(
-                        DateInterval(DateBound.Relative(DateAnchor.YearStart), DateBound.Relative(DateAnchor.YearEnd)),
-                    )
-                MODE_CUSTOM -> listOf(DateInterval(fixedBound(fromEdit), fixedBound(toEdit)))
-                else -> multiIntervals.toList().ifEmpty { listOf(DateInterval.CURRENT_MONTH) }
-            }
-        return DateCondition(intervals, emptyCheck.isChecked(), invertedCheck.isChecked())
-    }
-
-    override fun loadCondition(condition: FilterCondition) {
-        condition as DateCondition
-        emptyCheck.setChecked(condition.includeEmpty)
-        invertedCheck.setChecked(condition.inverted)
-        when {
-            condition.intervals == listOf(DateInterval.TODAY) -> modeCombo.setCurrentIndex(0)
-            condition.intervals == listOf(DateInterval.CURRENT_MONTH) -> modeCombo.setCurrentIndex(1)
-            condition.intervals == listOf(DateInterval.CURRENT_QUARTER) -> modeCombo.setCurrentIndex(2)
-            condition.intervals.size == 1 && condition.intervals.single().from is DateBound.Fixed -> {
-                modeCombo.setCurrentIndex(MODE_CUSTOM)
-                val interval = condition.intervals.single()
-                (interval.from as? DateBound.Fixed)?.let { fromEdit.setDate(toQDate(it.date)) }
-                (interval.to as? DateBound.Fixed)?.let { toEdit.setDate(toQDate(it.date)) }
-            }
-            else -> {
-                modeCombo.setCurrentIndex(MODE_MULTI)
-                multiIntervals.clear()
-                multiList.clear()
-                condition.intervals.forEach {
-                    multiIntervals.add(it)
-                    multiList.addItem(intervalLabel(it))
-                }
-            }
-        }
-    }
-
-    override fun reset() {
-        emptyCheck.setChecked(false)
-        invertedCheck.setChecked(false)
-        modeCombo.setCurrentIndex(1)
-        fromEdit.setDate(toQDate(DateAnchor.QuarterStart.resolve(LocalDate.now())))
-        toEdit.setDate(toQDate(LocalDate.now()))
-        multiIntervals.clear()
-        multiList.clear()
-    }
-
-    private fun fixedBound(edit: QDateEdit): DateBound.Fixed {
-        val d = edit.date()
-        return DateBound.Fixed(LocalDate.of(d.year(), d.month(), d.day()))
-    }
-
-    private fun intervalLabel(interval: DateInterval): String {
-        val from = (interval.from as? DateBound.Fixed)?.date?.let(Formatter::date) ?: "…"
-        val to = (interval.to as? DateBound.Fixed)?.date?.let(Formatter::date) ?: "…"
-        return "$from — $to"
-    }
-}
-
-private fun toQDate(date: LocalDate): QDate = QDate(date.year, date.monthValue, date.dayOfMonth)
-
-/** Small dialog for one fixed interval, added to the Date field's "Несколько интервалов" list. */
-private class DateIntervalDialog(
-    parent: QWidget?,
-) : QDialog(parent) {
-    private val fromEdit = QDateEdit()
-    private val toEdit = QDateEdit()
-
-    init {
-        setWindowTitle(Strings.ADD_INTERVAL)
-        val layout = QFormLayout(this)
-        val today = toQDate(LocalDate.now())
-        fromEdit.setCalendarPopup(true)
-        fromEdit.setDate(today)
-        toEdit.setCalendarPopup(true)
-        toEdit.setDate(today)
-        layout.addRow(Strings.FROM_DATE, fromEdit)
-        layout.addRow(Strings.TO_DATE, toEdit)
-        val buttons =
-            QDialogButtonBox(
-                QDialogButtonBox.StandardButtons(
-                    QDialogButtonBox.StandardButton.Ok,
-                    QDialogButtonBox.StandardButton.Cancel,
-                ),
-            )
-        buttons.accepted.connect(this::accept)
-        buttons.rejected.connect(this::reject)
-        layout.addWidget(buttons)
-    }
-
-    fun interval(): DateInterval {
-        val f = fromEdit.date()
-        val t = toEdit.date()
-        return DateInterval(
-            DateBound.Fixed(LocalDate.of(f.year(), f.month(), f.day())),
-            DateBound.Fixed(LocalDate.of(t.year(), t.month(), t.day())),
-        )
-    }
 }
 
 /** Reference field editor: a checkable list of the dictionary's live entries. */
@@ -471,6 +274,9 @@ class FilterPanel(
             FilterField.Account to RefFieldEditor(RefField.Account, withSublevels = false),
         )
 
+    internal val clearButton = QToolButton()
+    internal val saveButton = QToolButton()
+    internal val loadButton = QToolButton()
     private val favoritesButton = QToolButton()
     private val favoritesMenu = QMenu(this)
 
@@ -502,37 +308,7 @@ class FilterPanel(
 
         val rightLayout = QVBoxLayout()
         rightLayout.addWidget(stack, 1)
-
-        val buttonsRow = QHBoxLayout()
-        val applyButton = QPushButton(Strings.APPLY)
-        applyButton.clicked.connect(this::applyFilterPanel)
-        buttonsRow.addWidget(applyButton)
-
-        val clearButton = QPushButton(Strings.CLEAR_FILTER)
-        clearButton.setShortcut(QKeySequence("F8"))
-        clearButton.clicked.connect(this::clearFilterPanel)
-        buttonsRow.addWidget(clearButton)
-
-        val saveButton = QPushButton(Strings.SAVE_FILTER)
-        saveButton.clicked.connect(this::saveCurrentFilter)
-        buttonsRow.addWidget(saveButton)
-
-        val loadButton = QPushButton(Strings.LOAD_FILTER)
-        loadButton.clicked.connect(this::showLoadFilterDialog)
-        buttonsRow.addWidget(loadButton)
-
-        favoritesButton.setText(Strings.FAVORITES)
-        favoritesButton.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        favoritesButton.setMenu(favoritesMenu)
-        refreshFavoritesMenu()
-        buttonsRow.addWidget(favoritesButton)
-
-        val quickButton = QPushButton(Strings.TO_QUICK_FILTER)
-        quickButton.setShortcut(QKeySequence("Ctrl+Q"))
-        quickButton.clicked.connect(this::promoteCurrentFieldToQuickFilter)
-        buttonsRow.addWidget(quickButton)
-
-        rightLayout.addLayout(buttonsRow)
+        rightLayout.addLayout(buildButtonsRow())
         layout.addLayout(rightLayout, 1)
 
         val scrollArea = QScrollArea()
@@ -594,10 +370,41 @@ class FilterPanel(
         onFilterApplied?.invoke()
     }
 
-    @Suppress("UNUSED_PARAMETER")
-    fun promoteCurrentFieldToQuickFilter(checked: Boolean = false) {
-        val field = FilterField.entries.getOrNull(fieldList.currentRow()) ?: return
-        quickFilterPanel?.promote(editors.getValue(field).buildCondition())
+    private fun buildButtonsRow(): QHBoxLayout {
+        val buttonsRow = QHBoxLayout()
+        val applyButton = QPushButton(Strings.APPLY)
+        applyButton.clicked.connect(this::applyFilterPanel)
+        buttonsRow.addWidget(applyButton)
+
+        clearButton.setIcon(MaterialIcons.icon("filter_alt_off"))
+        clearButton.setIconSize(QSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE))
+        clearButton.setAutoRaise(true)
+        clearButton.setToolTip("${Strings.CLEAR_FILTER} (F8)")
+        clearButton.setShortcut(QKeySequence("F8"))
+        clearButton.clicked.connect(this::clearFilterPanel)
+        buttonsRow.addWidget(clearButton)
+
+        saveButton.setIcon(MaterialIcons.icon("save"))
+        saveButton.setIconSize(QSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE))
+        saveButton.setAutoRaise(true)
+        saveButton.setToolTip(Strings.SAVE_FILTER)
+        saveButton.clicked.connect(this::saveCurrentFilter)
+        buttonsRow.addWidget(saveButton)
+
+        loadButton.setIcon(MaterialIcons.icon("folder_open"))
+        loadButton.setIconSize(QSize(BUTTON_ICON_SIZE, BUTTON_ICON_SIZE))
+        loadButton.setAutoRaise(true)
+        loadButton.setToolTip(Strings.LOAD_FILTER)
+        loadButton.clicked.connect(this::showLoadFilterDialog)
+        buttonsRow.addWidget(loadButton)
+
+        favoritesButton.setText(Strings.FAVORITES)
+        favoritesButton.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        favoritesButton.setMenu(favoritesMenu)
+        refreshFavoritesMenu()
+        buttonsRow.addWidget(favoritesButton)
+        buttonsRow.addStretch(1)
+        return buttonsRow
     }
 
     @Suppress("UNUSED_PARAMETER")
@@ -611,6 +418,7 @@ class FilterPanel(
         val json = JournalFilterJson.encodeToString(JournalFilter(conditions))
         settings.addOrReplaceSavedFilter(SavedFilter(name.trim(), json))
         refreshFavoritesMenu()
+        quickFilterPanel?.syncFromSettings()
     }
 
     @Suppress("UNUSED_PARAMETER")
@@ -620,6 +428,7 @@ class FilterPanel(
             dialog.selectedFilter()?.let { loadFilter(JournalFilterJson.decodeFromString(it.filterJson)) }
         }
         refreshFavoritesMenu()
+        quickFilterPanel?.syncFromSettings()
     }
 
     private fun loadFilter(filter: JournalFilter) {
@@ -635,6 +444,7 @@ class FilterPanel(
 
     private companion object {
         const val MIN_FILTER_SCROLL_HEIGHT = 70
+        const val BUTTON_ICON_SIZE = 18
     }
 
     private fun refreshFavoritesMenu() {
@@ -653,69 +463,4 @@ class FilterPanel(
     }
 }
 
-/** Dialog listing saved filters (§6.3 "Загрузить фильтр"), with delete and favorite-toggle. */
-private class LoadFilterDialog(
-    parent: QWidget?,
-    private val settings: AppSettings,
-) : QDialog(parent) {
-    private val list = QListWidget()
-    private var filters: List<SavedFilter> = emptyList()
-
-    init {
-        setWindowTitle(Strings.LOAD_FILTER_TITLE)
-        val layout = QVBoxLayout(this)
-        layout.addWidget(list, 1)
-        refresh()
-
-        val actionRow = QHBoxLayout()
-        val favoriteButton = QPushButton(Strings.FAVORITES)
-        favoriteButton.clicked.connect(this::onToggleFavorite)
-        actionRow.addWidget(favoriteButton)
-        val deleteButton = QPushButton(Strings.DELETE)
-        deleteButton.clicked.connect(this::onDelete)
-        actionRow.addWidget(deleteButton)
-        layout.addLayout(actionRow)
-
-        val buttons =
-            QDialogButtonBox(
-                QDialogButtonBox.StandardButtons(
-                    QDialogButtonBox.StandardButton.Ok,
-                    QDialogButtonBox.StandardButton.Cancel,
-                ),
-            )
-        buttons.accepted.connect(this::accept)
-        buttons.rejected.connect(this::reject)
-        layout.addWidget(buttons)
-    }
-
-    private fun refresh() {
-        filters = settings.savedFilters
-        list.clear()
-        if (filters.isEmpty()) {
-            list.addItem(Strings.NO_SAVED_FILTERS)
-            return
-        }
-        for (f in filters) list.addItem(if (f.favorite) "★ ${f.name}" else f.name)
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onDelete(checked: Boolean = false) {
-        val f = filters.getOrNull(list.currentRow()) ?: return
-        settings.removeSavedFilter(f.name)
-        refresh()
-    }
-
-    @Suppress("UNUSED_PARAMETER")
-    private fun onToggleFavorite(checked: Boolean = false) {
-        val f = filters.getOrNull(list.currentRow()) ?: return
-        settings.setSavedFilterFavorite(f.name, !f.favorite)
-        refresh()
-    }
-
-    fun selectedFilter(): SavedFilter? = filters.getOrNull(list.currentRow())
-}
-
-private const val MODE_YEAR = 3
-private const val MODE_CUSTOM = 4
-private const val MODE_MULTI = 5
 private const val MAX_FILTER_AMOUNT = 999_999_999.0

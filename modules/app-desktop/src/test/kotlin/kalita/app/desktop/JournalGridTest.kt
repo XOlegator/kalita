@@ -3,6 +3,9 @@
 
 package kalita.app.desktop
 
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.ints.shouldBeGreaterThanOrEqual
+import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.qt.core.QItemSelectionModel
@@ -10,13 +13,20 @@ import io.qt.core.QSettings
 import io.qt.widgets.QApplication
 import kalita.core.JournalColumn
 import kalita.core.JournalFilter
+import kalita.core.OperationDraft
+import kalita.core.OperationKind
+import kalita.core.SortKey
+import kalita.storage.api.SubmitResult
 import kalita.storage.mdb.createDemoFixture
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
+import java.math.BigDecimal
 import java.nio.file.Path
+import java.time.LocalDate
+import kotlin.math.abs
 
 /**
  * Offscreen Qt UI tests for [JournalGrid]'s pinned-column resizing.
@@ -141,6 +151,152 @@ class JournalGridTest {
             QApplication.processEvents()
             grid.selectedLabel.isVisible shouldBe false
             grid.selectedLabel.text() shouldBe ""
+            grid.hide()
+        } finally {
+            ctrl.closeDatabase()
+        }
+    }
+
+    private fun seedExpenseJournal(
+        ctrl: AppController,
+        baseDate: LocalDate,
+        count: Int,
+    ) {
+        ctrl.addCurrency("RUB", "RUB")
+        ctrl.addAccount("Наличные")
+        ctrl.addBudgetItem(null, "Расход")
+        for (dayOffset in 0 until count) {
+            addExpense(ctrl, baseDate.plusDays(dayOffset.toLong()), "${10 + dayOffset}.00", "op-$dayOffset")
+        }
+    }
+
+    private fun addExpense(
+        ctrl: AppController,
+        date: LocalDate,
+        amount: String,
+        comment: String,
+    ): Long {
+        val ds = (ctrl.state.value as AppState.Ready).dataset
+        val result =
+            ctrl.addOperation(
+                OperationDraft(
+                    date = date,
+                    amount = BigDecimal(amount),
+                    currencyId = ds.currencies.first().id,
+                    budgetItemId = ds.budgetItems.first { !it.deleted }.id,
+                    typeId = ds.operationTypes.first { it.kind == OperationKind.Expense }.id,
+                    comment = comment,
+                    counterpartyId = null,
+                    accountFrom = ds.accounts.first().id,
+                    accountTo = null,
+                ),
+            ) as SubmitResult.Applied
+        return result.tempKeys.values.single()
+    }
+
+    @Test
+    fun `refreshData with selectOperationId selects the row and centers it vertically`(
+        @TempDir dir: Path,
+    ) = withIsolatedQSettings {
+        val file = createDemoFixture(dir.resolve("Data.mdb").toFile(), operationCount = 0)
+        val settings = AppSettings(dir.resolve("config"))
+        val ctrl = AppController(settings)
+        ctrl.openDatabase(file)
+        try {
+            val baseDate = LocalDate.of(2026, 1, 1)
+            seedExpenseJournal(ctrl, baseDate, count = 60)
+
+            val grid = JournalGrid(ctrl, settings)
+            var notifiedRowId: Long? = null
+            grid.onSelectionChanged = { row -> notifiedRowId = row?.operation?.id }
+            grid.resize(900, 300)
+            grid.show()
+            ctrl.applyFilter(JournalFilter.NONE)
+            ctrl.journal.setSort(listOf(SortKey(JournalColumn.Date)))
+            grid.columns.togglePin(JournalColumn.Date)
+            grid.refreshData()
+            QApplication.processEvents()
+
+            val middleId = addExpense(ctrl, baseDate.plusDays(30), "999.00", "middle-added")
+            grid.columns.hideColumn(JournalColumn.Date)
+            QApplication.processEvents()
+            val hBar = checkNotNull(grid.tableView.horizontalScrollBar())
+            hBar.setValue(1)
+            val savedHScroll = hBar.value()
+
+            grid.refreshData(selectOperationId = middleId)
+            QApplication.processEvents()
+
+            val middleRow =
+                ctrl.journal.state.value.rows
+                    .indexOfFirst { it.operation.id == middleId }
+            (middleRow in 25..35) shouldBe true
+            grid.tableView
+                .selectionModel()
+                ?.selectedRows()
+                ?.map { it.row() } shouldBe listOf(middleRow)
+            grid.tableView.currentIndex().row() shouldBe middleRow
+            notifiedRowId shouldBe middleId
+            hBar.value() shouldBe savedHScroll
+
+            val viewport = checkNotNull(grid.tableView.viewport())
+            val middleRect = grid.tableView.visualRect(grid.tableModel.index(middleRow, 1))
+            abs(middleRect.center().y() - viewport.height() / 2) shouldBeLessThanOrEqual middleRect.height()
+            grid.frozenView.verticalScrollBar()?.value() shouldBe grid.tableView.verticalScrollBar()?.value()
+
+            grid.hide()
+        } finally {
+            ctrl.closeDatabase()
+        }
+    }
+
+    @Test
+    fun `refreshData with selectOperationId shows a tail row and ignores filtered-out ids`(
+        @TempDir dir: Path,
+    ) = withIsolatedQSettings {
+        val file = createDemoFixture(dir.resolve("Data.mdb").toFile(), operationCount = 0)
+        val settings = AppSettings(dir.resolve("config"))
+        val ctrl = AppController(settings)
+        ctrl.openDatabase(file)
+        try {
+            val baseDate = LocalDate.of(2026, 1, 1)
+            seedExpenseJournal(ctrl, baseDate, count = 60)
+
+            val grid = JournalGrid(ctrl, settings)
+            var notifiedRowId: Long? = null
+            grid.onSelectionChanged = { row -> notifiedRowId = row?.operation?.id }
+            grid.resize(900, 300)
+            grid.show()
+            ctrl.applyFilter(JournalFilter.NONE)
+            ctrl.journal.setSort(emptyList())
+
+            val lastId = addExpense(ctrl, baseDate.plusDays(1), "555.00", "tail-added")
+            grid.refreshData(selectOperationId = lastId)
+            QApplication.processEvents()
+
+            val lastRow = ctrl.journal.state.value.rows.lastIndex
+            ctrl.journal.state.value.rows[lastRow]
+                .operation.id shouldBe lastId
+            grid.tableView
+                .selectionModel()
+                ?.selectedRows()
+                ?.map { it.row() } shouldBe listOf(lastRow)
+            notifiedRowId shouldBe lastId
+
+            val viewport = checkNotNull(grid.tableView.viewport())
+            val lastRect = grid.tableView.visualRect(grid.tableModel.index(lastRow, 0))
+            lastRect.top() shouldBeGreaterThanOrEqual 0
+            lastRect.bottom() shouldBeLessThanOrEqual viewport.height()
+
+            grid.refreshData(selectOperationId = -9999L)
+            QApplication.processEvents()
+            grid.tableView
+                .selectionModel()
+                ?.selectedRows()
+                .orEmpty()
+                .shouldBeEmpty()
+            notifiedRowId shouldBe null
+
             grid.hide()
         } finally {
             ctrl.closeDatabase()

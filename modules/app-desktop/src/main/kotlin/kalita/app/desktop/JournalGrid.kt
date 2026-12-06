@@ -3,6 +3,7 @@
 
 package kalita.app.desktop
 
+import io.qt.core.QByteArray
 import io.qt.core.QItemSelection
 import io.qt.core.QMetaObject
 import io.qt.core.QModelIndex
@@ -10,6 +11,7 @@ import io.qt.core.QPoint
 import io.qt.core.QSettings
 import io.qt.core.Qt
 import io.qt.gui.QAction
+import io.qt.gui.QKeySequence
 import io.qt.gui.QResizeEvent
 import io.qt.widgets.QAbstractItemView
 import io.qt.widgets.QComboBox
@@ -18,6 +20,7 @@ import io.qt.widgets.QLabel
 import io.qt.widgets.QLineEdit
 import io.qt.widgets.QMenu
 import io.qt.widgets.QTableView
+import io.qt.widgets.QToolBar
 import io.qt.widgets.QToolButton
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
@@ -48,7 +51,16 @@ class JournalGrid(
     internal val textFilterField = QLineEdit()
     internal val viewButton = QToolButton()
     internal val viewMenu = QMenu(this)
+    internal val toolbarHost = JournalToolbarHost()
+    internal val opsToolbar = QToolBar()
+    internal val currencyToolbar = QToolBar()
+    internal val searchToolbar = QToolBar()
+    internal val quickFiltersToolbar = QToolBar()
+    internal val viewToolbar = QToolBar()
+    internal var quickFiltersToolbarEnabled = true
+    internal val toolbarVisibilityActions = LinkedHashMap<String, QAction>()
     internal var infoPanelAction: QAction? = null
+    internal val columnVisibilityAction = QAction(Strings.COLUMN_VISIBILITY, this)
     internal var isInformationPanelVisible: (() -> Boolean)? = null
     internal var onInformationPanelToggled: ((Boolean) -> Unit)? = null
     internal var lastSearchTerm: String? = null
@@ -62,12 +74,25 @@ class JournalGrid(
 
     private val settingsGroup = "journal/incomeExpense"
 
+    /** Invoked when a quick-filter icon button in [quickFilterBar] is clicked. */
+    var onToggleQuickFilter: ((String) -> Unit)? = null
+    internal val quickFilterBar = QuickFilterBar { name -> onToggleQuickFilter?.invoke(name) }
+
     init {
         val layout = QVBoxLayout(this)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        // Isolate QToolBar from QVBoxLayout so QToolBarLayout never imposes a ~900+ px floor.
-        layout.addWidget(CollapsibleToolbarHost(buildJournalToolbar(this)))
+        columnVisibilityAction.setShortcut(QKeySequence("Ctrl+D"))
+        columnVisibilityAction.setShortcutContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        columnVisibilityAction.triggered.connect(QMetaObject.Slot0 { columns.showColumnVisibilityDialog() })
+        addAction(columnVisibilityAction)
+
+        quickFilterBar.onItemsUpdated = { hasItems ->
+            quickFiltersToolbar.setVisible(quickFiltersToolbarEnabled && hasItems)
+        }
+        installJournalToolbars(this)
+        toolbarHost.setCentralWidget(tableView)
+        layout.addWidget(toolbarHost, 1)
 
         tableView.setModel(tableModel)
         tableView.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -93,7 +118,6 @@ class JournalGrid(
         tableView.selectionModel()?.selectionChanged?.connect(
             QMetaObject.Slot2<QItemSelection, QItemSelection> { _, _ -> updateJournalSelectionSummary(this) },
         )
-        layout.addWidget(tableView, 1)
 
         columns =
             JournalGridColumns(
@@ -106,11 +130,12 @@ class JournalGrid(
             QMetaObject.Slot1<QPoint>(columns::onHeaderContextMenu),
         )
         columns.restoreHeaderAndPins()
+        restoreJournalToolbarState(this)
 
         layout.addLayout(buildJournalFooterRow(this))
     }
 
-    fun refreshData() {
+    fun refreshData(selectOperationId: Long? = null) {
         if (!sortFilterRestored) {
             sortFilterRestored = true
             val qs = QSettings()
@@ -128,9 +153,12 @@ class JournalGrid(
             dictState.currencies,
             controller.journal.state.value.reductionCurrencyId,
         )
+        val savedHScroll = tableView.horizontalScrollBar()?.value()
         tableModel.setRows(controller.journal.state.value.rows, controller)
         updateJournalFooter(this)
-        onSelectionChanged?.invoke(null)
+        if (selectOperationId == null || !selectAndCenterJournalOperation(this, selectOperationId, savedHScroll)) {
+            onSelectionChanged?.invoke(null)
+        }
     }
 
     override fun resizeEvent(event: QResizeEvent?) {
@@ -201,5 +229,23 @@ class JournalGrid(
         qs.setValue("$settingsGroup/sort", encodeSortCompact(state.sort))
         qs.setValue("$settingsGroup/reductionCurrencyId", state.reductionCurrencyId?.toString().orEmpty())
         qs.setValue("$settingsGroup/filter", JournalFilterJson.encodeToString(controller.filter.state.value.filter))
+        qs.setValue("$settingsGroup/toolbarState", toolbarHost.saveState())
+        qs.setValue("$settingsGroup/toolbar/quickFilters", quickFiltersToolbarEnabled)
     }
+}
+
+private fun restoreJournalToolbarState(grid: JournalGrid) {
+    val qs = QSettings()
+    val rawQuick = qs.value("journal/incomeExpense/toolbar/quickFilters")
+    grid.quickFiltersToolbarEnabled =
+        when (rawQuick) {
+            is Boolean -> rawQuick
+            is String -> rawQuick.toBooleanStrictOrNull() ?: true
+            else -> true
+        }
+    (qs.value("journal/incomeExpense/toolbarState") as? QByteArray)?.let(grid.toolbarHost::restoreState)
+    grid.viewToolbar.setVisible(true)
+    grid.quickFiltersToolbar.setVisible(
+        grid.quickFiltersToolbarEnabled && grid.quickFilterBar.buttonsByName.isNotEmpty(),
+    )
 }

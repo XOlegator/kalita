@@ -175,11 +175,6 @@ private fun buildFilterMenu(
     filterMenu?.addAction(Strings.LOAD_FILTER)?.triggered?.connect(
         QMetaObject.Slot0 { window.filterPanel.showLoadFilterDialog() },
     )
-    filterMenu?.addSeparator()
-    filterMenu?.addAction(Strings.TO_QUICK_FILTER)?.also {
-        it.setShortcut(QKeySequence("Ctrl+Q"))
-        it.triggered.connect(QMetaObject.Slot0 { window.filterPanel.promoteCurrentFieldToQuickFilter() })
-    }
 }
 
 private fun buildViewMenu(

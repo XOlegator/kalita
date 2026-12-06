@@ -48,15 +48,23 @@ class MainWindow(
     internal val budgetTreeBrowser = BudgetTreeBrowser(controller)
     internal val rateBrowser = RateBrowser(controller)
 
-    internal val journalGrid = JournalGrid(controller, settings)
+    internal val journalGrid: JournalGrid =
+        JournalGrid(controller, settings).also { grid ->
+            grid.onToggleQuickFilter = { name -> quickFilterPanel.toggleFilterActive(name) }
+        }
     internal val saldoPanel = SaldoPanel(controller)
     internal val historyPanel = HistoryPanel(controller)
 
-    private val onFilterChanged = {
+    private val onFilterChanged: () -> Unit = {
         journalGrid.refreshData()
         saldoPanel.refreshData()
     }
-    internal val quickFilterPanel = QuickFilterPanel(controller).also { it.onFilterApplied = onFilterChanged }
+    internal val quickFilterPanel: QuickFilterPanel =
+        QuickFilterPanel(controller, settings).also { panel ->
+            panel.onFilterApplied = onFilterChanged
+            panel.onQuickFiltersChanged = { journalGrid.quickFilterBar.refresh(panel.journalBarFilters()) }
+            journalGrid.quickFilterBar.refresh(panel.journalBarFilters())
+        }
     internal val filterPanel =
         FilterPanel(controller, settings).also {
             it.quickFilterPanel = quickFilterPanel
@@ -101,7 +109,9 @@ class MainWindow(
         remoteChangePollTimer.setInterval(REMOTE_CHANGE_POLL_MS)
         remoteChangePollTimer.timeout.connect(
             QMetaObject.Slot0 {
-                if (controller.consumeRemoteChange()) updateFromState()
+                if (controller.consumeRemoteChange()) {
+                    updateFromState(controller.remoteFocusOperationId.getAndSet(null))
+                }
                 showNextAgentReceipt()
             },
         )
@@ -148,7 +158,7 @@ class MainWindow(
         }
     }
 
-    fun updateFromState() {
+    fun updateFromState(selectOperationId: Long? = null) {
         val warnings = controller.consumeWarnings()
         if (warnings.isNotEmpty()) QMessageBox.warning(this, Strings.PLUGINS_TITLE, warnings.joinToString("\n"))
         rebuildMainWindowPluginsMenu(this, controller)
@@ -161,11 +171,11 @@ class MainWindow(
                 currenciesBrowser.refreshData()
                 budgetTreeBrowser.refreshData()
                 rateBrowser.refreshData()
-                journalGrid.refreshData()
                 saldoPanel.refreshData()
                 historyPanel.refreshData()
                 filterPanel.refreshData()
                 openTab(journalGrid, Strings.JOURNAL_MENU)
+                journalGrid.refreshData(selectOperationId)
             }
             is AppState.NoDatabase, is AppState.Error -> setWindowTitle("Kalita")
         }

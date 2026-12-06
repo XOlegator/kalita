@@ -72,6 +72,10 @@ class OperationFormDialog(
 
     private var saved = false
 
+    /** ID of the last operation created or updated by this dialog, if any. */
+    var savedOperationId: Long? = null
+        private set
+
     init {
         setWindowTitle(title)
         resize(FORM_WIDTH, FORM_HEIGHT)
@@ -142,11 +146,11 @@ class OperationFormDialog(
         // Buttons: Save, Save and Close, Check duplicates, Cancel
         val buttonLayout = QHBoxLayout()
         val saveBtn = QPushButton(Strings.SAVE)
-        saveBtn.clicked.connect(QMetaObject.Slot1<Boolean> { onSave() })
+        saveBtn.clicked.connect(QMetaObject.Slot1<Boolean> { saveOperation(closeAfter = false) })
         buttonLayout.addWidget(saveBtn)
 
         val saveCloseBtn = QPushButton(Strings.SAVE_AND_CLOSE)
-        saveCloseBtn.clicked.connect(QMetaObject.Slot1<Boolean> { onSaveAndClose() })
+        saveCloseBtn.clicked.connect(QMetaObject.Slot1<Boolean> { saveOperation(closeAfter = true) })
         buttonLayout.addWidget(saveCloseBtn)
 
         val checkBtn = QPushButton(Strings.DUPLICATES_CHECK_BUTTON)
@@ -269,7 +273,7 @@ class OperationFormDialog(
         QMessageBox.information(this, Strings.DUPLICATES_TITLE, text.ifEmpty { Strings.DUPLICATES_NONE })
     }
 
-    private fun onSave() {
+    private fun saveOperation(closeAfter: Boolean) {
         val enteredDraft = buildDraft()
         controller.operationForm.updateField { enteredDraft }
         val formState = controller.operationForm.state.value
@@ -289,39 +293,20 @@ class OperationFormDialog(
         when (result) {
             is SubmitResult.Applied -> {
                 saved = true
-                errorLabel.setText("")
-                // Stay open for series entry — reset form for a new operation
-                controller.operationForm.newOperation(
-                    types.getOrNull(typeCombo.currentIndex() - 1)?.kind,
-                )
-                loadDraftToForm()
-            }
-            is SubmitResult.Conflicts -> QMessageBox.warning(this, "Конфликт", "Данные изменены извне.")
-            is SubmitResult.Failed -> QMessageBox.critical(this, "Ошибка", result.reason)
-        }
-    }
-
-    private fun onSaveAndClose() {
-        val enteredDraft = buildDraft()
-        controller.operationForm.updateField { enteredDraft }
-        val formState = controller.operationForm.state.value
-        val draft = formState.draft
-        if (formState.errors.isNotEmpty()) {
-            errorLabel.setText(formState.errors.joinToString("\n") { Strings.validationError(it) })
-            return
-        }
-        val dataset = (controller.state.value as? AppState.Ready)?.dataset ?: Dataset.EMPTY
-        val plan = resolveOperationDuplicates(this, controller, editId, dataset, draft) ?: return
-        val result =
-            if (editId != null) {
-                controller.updateOperation(editId, draft, plan)
-            } else {
-                controller.addOperation(draft, plan)
-            }
-        when (result) {
-            is SubmitResult.Applied -> {
-                saved = true
-                accept()
+                savedOperationId =
+                    editId
+                        ?: result.tempKeys.values.lastOrNull()
+                        ?: plan.updates.keys.firstOrNull()
+                if (closeAfter) {
+                    accept()
+                } else {
+                    errorLabel.setText("")
+                    // Stay open for series entry — reset form for a new operation
+                    controller.operationForm.newOperation(
+                        types.getOrNull(typeCombo.currentIndex() - 1)?.kind,
+                    )
+                    loadDraftToForm()
+                }
             }
             is SubmitResult.Conflicts -> QMessageBox.warning(this, "Конфликт", "Данные изменены извне.")
             is SubmitResult.Failed -> QMessageBox.critical(this, "Ошибка", result.reason)

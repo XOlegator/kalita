@@ -140,6 +140,52 @@ class AppSettingsTest {
     }
 
     @Test
+    fun `updateSavedFilter persists quickFilter showInJournal and iconId`() {
+        val s = AppSettings(tempDir)
+        s.addOrReplaceSavedFilter(SavedFilter("Такси", "{}"))
+        s.updateSavedFilter("Такси") {
+            it.copy(quickFilter = true, showInJournal = false, iconId = "shopping_cart")
+        }
+        AppSettings(tempDir).savedFilters shouldContainExactly
+            listOf(
+                SavedFilter(
+                    name = "Такси",
+                    filterJson = "{}",
+                    quickFilter = true,
+                    showInJournal = false,
+                    iconId = "shopping_cart",
+                ),
+            )
+    }
+
+    @Test
+    fun `addOrReplaceSavedFilter preserves existing flags and icon when overwriting`() {
+        val s = AppSettings(tempDir)
+        s.addOrReplaceSavedFilter(
+            SavedFilter(
+                name = "Такси",
+                filterJson = "{}",
+                favorite = true,
+                quickFilter = true,
+                showInJournal = false,
+                iconId = "payments",
+            ),
+        )
+        s.addOrReplaceSavedFilter(SavedFilter("Такси", "{\"v\":2}"))
+        AppSettings(tempDir).savedFilters shouldContainExactly
+            listOf(
+                SavedFilter(
+                    name = "Такси",
+                    filterJson = "{\"v\":2}",
+                    favorite = true,
+                    quickFilter = true,
+                    showInJournal = false,
+                    iconId = "payments",
+                ),
+            )
+    }
+
+    @Test
     fun `savedViews starts empty`() {
         AppSettings(tempDir).savedViews.shouldBeEmpty()
     }

@@ -340,7 +340,11 @@ private fun ReadyOverlayDialogs(
     ui.manualDuplicates?.let { pending ->
         DuplicateResolveDialog(pending.session, state.dataset, onFinished = { result ->
             ui.manualDuplicates = null
-            if (result == DuplicateSessionResult.APPLIED) pending.after(pending.session.plan())
+            if (result == DuplicateSessionResult.APPLIED) {
+                // The save's own success flag isn't awaited here: the dialog closes either way,
+                // and the journal state shows whether the operation actually landed.
+                pending.after(pending.session.plan()).let { }
+            }
         })
     }
     ui.duplicatePreview?.let { text ->

@@ -40,7 +40,8 @@ class AppControllerNextcloudDataDirectoryTest {
     private fun startFakeServer(): String {
         val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         s.createContext("/") { exchange ->
-            exchange.requestBody.readBytes()
+            // Drain the body before responding; the bytes themselves are irrelevant.
+            exchange.requestBody.readBytes().let { }
             exchange.responseHeaders.add("ETag", "\"1\"")
             exchange.sendResponseHeaders(201, -1)
             exchange.close()

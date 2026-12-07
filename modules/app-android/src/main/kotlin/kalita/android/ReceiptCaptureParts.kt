@@ -23,7 +23,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,6 +31,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,8 +47,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
@@ -276,7 +275,9 @@ internal fun RecognizerSettingsDialog(
     var provider by remember { mutableStateOf(current?.provider ?: VisionProvider.Anthropic) }
     var baseUrl by remember { mutableStateOf(current?.baseUrl ?: provider.defaultBaseUrl) }
     var model by remember { mutableStateOf(current?.model ?: provider.defaultModel) }
-    var key by remember { mutableStateOf(current?.apiKey.orEmpty()) }
+
+    // The secure text field API is state-based; masking and the password keyboard come built in.
+    val key = rememberTextFieldState(initialText = current?.apiKey.orEmpty())
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Распознавание чеков") },
@@ -304,13 +305,9 @@ internal fun RecognizerSettingsDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = key,
-                    onValueChange = { key = it },
+                OutlinedSecureTextField(
+                    state = key,
                     label = { Text("Ключ API") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
@@ -324,8 +321,10 @@ internal fun RecognizerSettingsDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(RecognizerConfig(provider, baseUrl.trim(), model.trim(), key.trim())) },
-                enabled = key.isNotBlank() && model.isNotBlank() && baseUrl.isNotBlank(),
+                onClick = {
+                    onSave(RecognizerConfig(provider, baseUrl.trim(), model.trim(), key.text.toString().trim()))
+                },
+                enabled = key.text.isNotBlank() && model.isNotBlank() && baseUrl.isNotBlank(),
             ) { Text(Strings.SAVE) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },

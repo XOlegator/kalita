@@ -12,10 +12,23 @@ plugins {
     id("org.jlleitschuh.gradle.ktlint")
 }
 
+val libs = versionCatalogs.named("libs")
+
 detekt {
     buildUponDefaultConfig.set(true)
     config.setFrom(rootProject.file("config/detekt/detekt.yml"))
     parallel.set(true)
+}
+
+// ktlint runs from its own classpath (`ktlint` configuration), whose ktlint-cli 1.5.0 pins
+// logback-classic 1.3.14 — logback-core sits inside the vulnerable ranges of six Dependabot
+// advisories (catalog: build-floor-logback-*). The same build-tool-security-floors bundle that
+// floors AGP's and Lint's own classpaths raises the pair to a patched 1.5.x here; it never
+// ends up in a shipped app, `ktlint` is tooling-only.
+dependencies {
+    libs.findBundle("build-tool-security-floors").get().get().forEach {
+        constraints.add("ktlint", it) { because("security floor for build tooling") }
+    }
 }
 
 /**

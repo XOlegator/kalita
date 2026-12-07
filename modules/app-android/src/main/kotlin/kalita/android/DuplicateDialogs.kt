@@ -204,6 +204,7 @@ internal fun DuplicateCheckScreen(
                 onDeleteSuggested = { suggested ->
                     scope.launch(dispatchers.io) {
                         runCatching { controller.softDeleteOperations(suggested) }
+                            .onFailure { /* the rescan below reflects whatever did get deleted */ }
                         scan = controller.scanDuplicates(from, to)
                         hiddenGroups = emptySet()
                     }

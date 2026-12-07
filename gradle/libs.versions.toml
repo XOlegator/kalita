@@ -4,11 +4,18 @@
 [versions]
 # JDK 25 LTS toolchain (see dev_plan.md §9.1); Kotlin targets an Android-compatible API level.
 jdk = "25"
-kotlin = "2.4.21"
-android-gradle-plugin = "9.5.1"
-# compileSdk only decides which APIs the code may be compiled against (AndroidX 2026.09 needs 37);
+# 2.5.0 turns "Unused return value of 'runCatching'" into a hard error under this project's
+# allWarningsAsErrors + extraWarnings gates; the previously bare runCatching sites were migrated
+# to an explicit result treatment in the same bump.
+kotlin = "2.5.0"
+android-gradle-plugin = "9.5.3"
+# compileSdk only decides which APIs the code may be compiled against (AndroidX 2026.12 needs 37);
 # targetSdk is what opts the app into an Android version's new runtime behaviour — raise it separately, after testing on that version.
 android-compileSdk = "37"
+# Compose BOM 2026.12.00 (animation-android 1.13.1) requires compiling against the minor
+# API level 37.1; AGP 9.5+ expresses that as compileSdk 37 + compileSdkMinor 1. The platform
+# (platforms;android-37.1) ships in GitHub Actions ubuntu images alongside 37.0.
+android-compileSdk-minor = "1"
 android-targetSdk = "36"
 android-minSdk = "26"
 junit-bom = "6.1.3"
@@ -17,7 +24,7 @@ jqwik = "1.10.2"
 kotlinx-coroutines = "1.11.0"
 kotlinx-serialization = "1.13.0"
 okhttp = "5.5.1"
-zxing = "3.5.3"
+zxing = "3.5.4"
 # Linux Secret Service (D-Bus) client for SecretStore (dev_plan.md NFR-8/§9.4) — a focused,
 # actively maintained library for exactly this protocol, not the grab-bag java-keyring wrapper
 # (unclear license, abandoned upstream, pulls in a macOS Keychain binding this project never
@@ -27,7 +34,7 @@ secretService = "1.8.1-jdk17"
 # dev_plan.md §13.1 for a different future use (Tess4J/OCR), same artifact either way.
 jna = "5.19.1"
 androidx-security-crypto = "1.1.0"
-clikt = "5.1.0"
+clikt = "5.2.1"
 mcpKotlinSdk = "0.16.0"
 jackcess = "5.2.0"
 # Upstream insurance line (dev_plan.md §8.3): built and tested with -Pkalita.jackcess=upstream.
@@ -40,8 +47,8 @@ androidx-core-ktx = "1.19.1"
 androidx-core-splashscreen = "1.2.0"
 androidx-exifinterface = "1.4.2"
 androidx-activity-compose = "1.13.0"
-androidx-lifecycle-runtime-ktx = "2.11.0"
-androidx-compose-bom = "2026.09.00"
+androidx-lifecycle-runtime-ktx = "2.11.1"
+androidx-compose-bom = "2026.12.00"
 # Must match the system Qt minor version exactly (QtJambi links against the real libQt6*.so at
 # runtime, it does not bundle Qt on desktop). Ubuntu/Kubuntu 26.04 "resolute" ships Qt 6.10.2
 # (qt6-base-dev candidate, confirmed via apt-cache policy) — not the newer 6.12 QtJambi itself
@@ -96,10 +103,11 @@ androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 
 # Security floors for build tooling only (AGP's own classpath in build-logic, Android Lint's
-# `androidLintTool`, and the cyclonedx plugin above), applied as dependency constraints, never
-# as dependencies: AGP 9.4.1 / Lint 32.4.1 / cyclonedx-core-java 13.2.0 pull vulnerable versions
-# transitively. Nothing here ships in an app. Drop an entry once its puller requires the patched
-# version itself (`./gradlew -p build-logic dependencies` shows it).
+# `androidLintTool`, the cyclonedx plugin above, and ktlint-cli's `ktlint` configuration), applied
+# as dependency constraints, never as dependencies: AGP 9.4.1 / Lint 32.4.1 / cyclonedx-core-java
+# 13.2.0 / ktlint-cli 1.5.0 pull vulnerable versions transitively. Nothing here ships in an app.
+# Drop an entry once its puller requires the patched version itself
+# (`./gradlew -p build-logic dependencies` shows it).
 build-floor-bcprov = "org.bouncycastle:bcprov-jdk18on:1.87"       # GHSA-9pwp-9qqc-pr26, GHSA-qp49-qgx5-5m26, GHSA-c3fc-8qff-9hwx
 build-floor-bcpkix = "org.bouncycastle:bcpkix-jdk18on:1.87"       # GHSA-wg6q-6289-32hp
 build-floor-bcutil = "org.bouncycastle:bcutil-jdk18on:1.87"       # must match bcprov/bcpkix
@@ -111,12 +119,22 @@ build-floor-guava = "com.google.guava:guava:33.7.2-jre"               # GHSA-xxp
 # Pulled in by cyclonedx-core-java (via jackson-dataformat-xml/yaml) at jackson-bom 2.22.2.
 build-floor-jackson-core = "com.fasterxml.jackson.core:jackson-core:2.23.0"         # GHSA-7hhh-6rmp-j9qf, GHSA-p6pp-m3f8-5c89
 build-floor-jackson-databind = "com.fasterxml.jackson.core:jackson-databind:2.23.0" # GHSA-cxp5-3px4-pw24, GHSA-wv8q-qhhj-9h54
+# Pulled in by ktlint-cli 1.5.0 (its logback-classic is 1.3.14); the 1.3.x line ends at 1.3.16,
+# still inside the vulnerable ranges of the 2026 advisories, so the floor is on the 1.5.x line
+# Dependabot's own patched versions (1.5.25/1.5.33/1.5.34) belong to — 1.5.38, newest published.
+# logback-core is the artifact all six advisories target:
+# GHSA-pr98-23f8-jwxv, GHSA-6v67-2wr5-gvf4, GHSA-25qh-j22f-pwp8 (first three Dependabot alerts,
+# fixed at 1.3.15/1.3.16), GHSA-qqpg-mvqg-649v, GHSA-p47f-322f-whfh, GHSA-jhq6-gfmj-v8fx (2026
+# ones, no 1.3.x backport).
+build-floor-logback-classic = "ch.qos.logback:logback-classic:1.5.38" # must stay in lockstep with logback-core
+build-floor-logback-core = "ch.qos.logback:logback-core:1.5.38"
 
 [bundles]
 build-tool-security-floors = [
     "build-floor-bcprov", "build-floor-bcpkix", "build-floor-bcutil", "build-floor-jose4j",
     "build-floor-jdom2", "build-floor-commons-lang3", "build-floor-httpclient", "build-floor-guava",
     "build-floor-jackson-core", "build-floor-jackson-databind",
+    "build-floor-logback-classic", "build-floor-logback-core",
 ]
 
 [plugins]

@@ -91,7 +91,10 @@ fun ReceiptCaptureScreen(
             if (ok && target != null) {
                 frames += target
             } else {
-                target?.let { runCatching { File(it.toUri().path.orEmpty()).delete() } }
+                target?.let {
+                    runCatching { File(it.toUri().path.orEmpty()).delete() }
+                        .onFailure { /* best-effort: an abandoned photo is only clutter on disk */ }
+                }
             }
             ui.cameraTarget = null
         }

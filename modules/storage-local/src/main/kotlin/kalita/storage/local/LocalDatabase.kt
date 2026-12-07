@@ -108,8 +108,9 @@ class LocalDatabase private constructor(
             // The data is committed: nothing below may turn that into an error the caller would
             // retry (and so apply twice). A failed re-fingerprint only means a spurious "external
             // change" on the next check.
-            runCatching { seen = FileFingerprint.of(file) }
+            runCatching { seen = FileFingerprint.of(file) }.onFailure { /* spurious change flag, nothing more */ }
             runCatching { backups.prune(file.nameWithoutExtension) }
+                .onFailure { /* an unpruned backup survives until the next successful prune */ }
             recordHistory(changeSets, result)
         } else {
             backup.delete()
@@ -134,7 +135,7 @@ class LocalDatabase private constructor(
                     HistoryEntry(cs, now, result.tempKeys.filterKeys { it in own })
                 },
             )
-        }
+        }.onFailure { /* the change set is already committed; history is a best-effort trail */ }
     }
 
     override fun close() {

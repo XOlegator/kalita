@@ -40,8 +40,8 @@ class DatabaseLock private constructor(
         // A repeated close must not drop the registry entry of a later owner of the same file.
         if (closed) return
         closed = true
-        runCatching { lock?.release() }
-        runCatching { channel?.close() }
+        runCatching { lock?.release() }.onFailure { /* best-effort cleanup at shutdown */ }
+        runCatching { channel?.close() }.onFailure { /* best-effort cleanup at shutdown */ }
         lockPath?.let { heldInThisProcess.remove(it) }
         // Left in place on purpose: deleting would race a second instance that already opened it.
     }
@@ -84,6 +84,7 @@ class DatabaseLock private constructor(
                 }
             } catch (e: IOException) {
                 runCatching { channel?.close() }
+                    .onFailure { /* the caller gets the original locking error, not this cleanup one */ }
                 heldInThisProcess.remove(path)
                 readOnly("cannot lock the database: ${e.message}")
             }

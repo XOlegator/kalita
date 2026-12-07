@@ -61,6 +61,7 @@ internal class LocalStorageSession(
             is CommitResult.Committed -> {
                 // The data is already committed: a failed re-read must not look like a failed write.
                 runCatching { snapshot = MdbSnapshotReader.read(db.file) }
+                    .onFailure { /* snapshot stays stale until the next read; the write did succeed */ }
                 SubmitResult.Applied(result.tempKeys)
             }
             is CommitResult.Conflicts -> SubmitResult.Conflicts(result.conflicts)

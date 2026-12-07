@@ -38,6 +38,10 @@ val appVersionCode: Int = run {
 android {
     namespace = "kalita.android"
     compileSdk = libs.findVersion("android-compileSdk").get().requiredVersion.toInt()
+    // Minor API levels (36.1, 37.1, …) are how Android now ships quarterly platform updates;
+    // AGP 9.5+ encodes them as compileSdk + compileSdkMinor. AndroidX 2026.12 requires 37.1 —
+    // see the catalog's android-compileSdk-minor comment.
+    compileSdkMinor = libs.findVersion("android-compileSdk-minor").get().requiredVersion.toInt()
 
     defaultConfig {
         applicationId = "io.github.xolegator.kalita"

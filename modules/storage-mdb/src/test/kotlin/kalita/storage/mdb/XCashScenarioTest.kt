@@ -4,6 +4,7 @@
 package kalita.storage.mdb
 
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 
@@ -44,7 +45,9 @@ class XCashScenarioTest {
                 var count = 0
                 for (row in Jackcess.cursor(index)) {
                     count++
-                    row["id"] // force a read of each row via this index, not just a position count
+                    // Force a read of each row via this index, not just a position count; the id
+                    // is the primary key the scenario wrote, so it must always read back.
+                    row["id"] shouldNotBe null
                 }
                 count shouldBe result.courses
             }

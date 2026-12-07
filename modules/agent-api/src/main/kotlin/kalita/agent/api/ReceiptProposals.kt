@@ -149,7 +149,8 @@ class ReceiptProposalStore(
             Files.write(tmp, encodeProposal(proposal).toString().toByteArray(Charsets.UTF_8))
             Files.createLink(File(dir, "${safeProposalId(proposal.id)}.json").toPath(), tmp)
         } finally {
-            runCatching { Files.deleteIfExists(tmp) }
+            // The hard link above already holds the content; a lingering tmp file is only clutter.
+            runCatching { Files.deleteIfExists(tmp) }.onFailure { /* best-effort cleanup */ }
         }
         return proposal
     }

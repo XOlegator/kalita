@@ -40,8 +40,10 @@ class CacheLock private constructor(
                 lock?.let { CacheLock(raf, channel, it) }
             } finally {
                 if (lock == null) {
-                    runCatching { channel.close() }
-                    runCatching { raf.close() }
+                    // Locking failed: closing both handles is best-effort cleanup, the caller
+                    // gets the original outcome, not a cleanup error stacked on top of it.
+                    runCatching { channel.close() }.onFailure { /* best-effort cleanup */ }
+                    runCatching { raf.close() }.onFailure { /* best-effort cleanup */ }
                 }
             }
         }

@@ -95,12 +95,20 @@ class FakeNextcloudServer(
         }
     }
 
+    /**
+     * Drains the request body before responding — or HttpServer corrupts the next keep-alive
+     * request. Only reaching EOF matters; the bytes themselves are irrelevant, hence the explicit
+     * discard.
+     */
+    private fun drainBody(exchange: HttpExchange) {
+        exchange.requestBody.readBytes().let { }
+    }
+
     private fun handlePropfind(
         exchange: HttpExchange,
         path: String,
     ) {
-        // body must be drained before responding, or HttpServer corrupts the next keep-alive request
-        exchange.requestBody.readBytes()
+        drainBody(exchange)
         val depth = exchange.requestHeaders.getFirst("Depth")
         if (depth == "1") {
             // Direct children only: one more path segment than `path` itself, no "/" after that.
@@ -128,7 +136,7 @@ class FakeNextcloudServer(
         exchange: HttpExchange,
         path: String,
     ) {
-        exchange.requestBody.readBytes() // drained for the same reason as in handlePropfind
+        drainBody(exchange)
         val file = files[path] ?: return exchange.sendEmpty(404)
         val sha1 = MessageDigest.getInstance("SHA-1").digest(file.bytes).joinToString("") { "%02x".format(it) }
         exchange.responseHeaders.add("ETag", "\"${file.etag}\"")
@@ -154,7 +162,7 @@ class FakeNextcloudServer(
     }
 
     private fun handleLoginStart(exchange: HttpExchange) {
-        exchange.requestBody.readBytes() // drained for the same reason as in handlePropfind
+        drainBody(exchange)
         lastLoginStartUserAgent = exchange.requestHeaders.getFirst("User-Agent")
         if (exchange.requestMethod != "POST") return exchange.sendEmpty(405)
         val token = "token${etagCounter.incrementAndGet()}"

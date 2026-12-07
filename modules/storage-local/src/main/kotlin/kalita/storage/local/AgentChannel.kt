@@ -109,13 +109,15 @@ class AgentChannelServer private constructor(
                     SubmitResult.Failed("agent channel request error: ${e.message}")
                 }
             runCatching { AgentChannel.writeLine(it, SubmitResultJson.encode(result).toString()) }
+                .onFailure { /* broken agent connection: the response is undeliverable, this thread ends */ }
         }
     }
 
     override fun close() {
         closed = true
-        runCatching { serverChannel.close() }
+        runCatching { serverChannel.close() }.onFailure { /* best-effort shutdown cleanup */ }
         runCatching { Files.deleteIfExists(path) }
+            .onFailure { /* best-effort: a leftover socket file is reclaimed by the next start() */ }
     }
 
     companion object {
@@ -135,6 +137,7 @@ class AgentChannelServer private constructor(
             return try {
                 Files.createDirectories(path.parent)
                 runCatching { Files.setPosixFilePermissions(path.parent, PosixFilePermissions.fromString("rwx------")) }
+                    .onFailure { /* non-POSIX filesystem: the directory keeps its created permissions */ }
                 Files.deleteIfExists(path)
                 val channel = ServerSocketChannel.open(StandardProtocolFamily.UNIX)
                 channel.bind(UnixDomainSocketAddress.of(path))

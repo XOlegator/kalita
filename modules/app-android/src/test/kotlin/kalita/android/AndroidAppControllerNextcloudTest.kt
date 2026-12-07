@@ -187,7 +187,8 @@ class AndroidAppControllerNextcloudTest {
     private fun startFakeServer(): String {
         val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         s.createContext("/") { exchange ->
-            exchange.requestBody.readBytes()
+            // Drain the body before responding; the bytes themselves are irrelevant.
+            exchange.requestBody.readBytes().let { }
             exchange.responseHeaders.add("ETag", "\"1\"")
             exchange.sendResponseHeaders(201, -1)
             exchange.close()
@@ -273,7 +274,8 @@ class AndroidAppControllerNextcloudTest {
                     exchange.sendResponseHeaders(201, -1)
                 }
                 "PROPFIND" -> {
-                    exchange.requestBody.readBytes()
+                    // Drain the body before responding; the bytes themselves are irrelevant.
+                    exchange.requestBody.readBytes().let { }
                     val xml =
                         """<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop>""" +
                             """<d:getetag>"$etag"</d:getetag><d:getcontentlength>${bytes.size}</d:getcontentlength></d:prop></d:propstat></d:response></d:multistatus>"""

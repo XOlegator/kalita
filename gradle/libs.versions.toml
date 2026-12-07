@@ -4,11 +4,18 @@
 [versions]
 # JDK 25 LTS toolchain (see dev_plan.md §9.1); Kotlin targets an Android-compatible API level.
 jdk = "25"
-kotlin = "2.4.21"
-android-gradle-plugin = "9.5.1"
-# compileSdk only decides which APIs the code may be compiled against (AndroidX 2026.09 needs 37);
+# 2.5.0 turns "Unused return value of 'runCatching'" into a hard error under this project's
+# allWarningsAsErrors + extraWarnings gates; the previously bare runCatching sites were migrated
+# to an explicit result treatment in the same bump.
+kotlin = "2.5.0"
+android-gradle-plugin = "9.5.3"
+# compileSdk only decides which APIs the code may be compiled against (AndroidX 2026.12 needs 37);
 # targetSdk is what opts the app into an Android version's new runtime behaviour — raise it separately, after testing on that version.
 android-compileSdk = "37"
+# Compose BOM 2026.12.00 (animation-android 1.13.1) requires compiling against the minor
+# API level 37.1; AGP 9.5+ expresses that as compileSdk 37 + compileSdkMinor 1. The platform
+# (platforms;android-37.1) ships in GitHub Actions ubuntu images alongside 37.0.
+android-compileSdk-minor = "1"
 android-targetSdk = "36"
 android-minSdk = "26"
 junit-bom = "6.1.3"
@@ -17,7 +24,7 @@ jqwik = "1.10.2"
 kotlinx-coroutines = "1.11.0"
 kotlinx-serialization = "1.13.0"
 okhttp = "5.5.1"
-zxing = "3.5.3"
+zxing = "3.5.4"
 # Linux Secret Service (D-Bus) client for SecretStore (dev_plan.md NFR-8/§9.4) — a focused,
 # actively maintained library for exactly this protocol, not the grab-bag java-keyring wrapper
 # (unclear license, abandoned upstream, pulls in a macOS Keychain binding this project never
@@ -27,7 +34,7 @@ secretService = "1.8.1-jdk17"
 # dev_plan.md §13.1 for a different future use (Tess4J/OCR), same artifact either way.
 jna = "5.19.1"
 androidx-security-crypto = "1.1.0"
-clikt = "5.1.0"
+clikt = "5.2.1"
 mcpKotlinSdk = "0.16.0"
 jackcess = "5.2.0"
 # Upstream insurance line (dev_plan.md §8.3): built and tested with -Pkalita.jackcess=upstream.
@@ -40,8 +47,8 @@ androidx-core-ktx = "1.19.1"
 androidx-core-splashscreen = "1.2.0"
 androidx-exifinterface = "1.4.2"
 androidx-activity-compose = "1.13.0"
-androidx-lifecycle-runtime-ktx = "2.11.0"
-androidx-compose-bom = "2026.09.00"
+androidx-lifecycle-runtime-ktx = "2.11.1"
+androidx-compose-bom = "2026.12.00"
 # Must match the system Qt minor version exactly (QtJambi links against the real libQt6*.so at
 # runtime, it does not bundle Qt on desktop). Ubuntu/Kubuntu 26.04 "resolute" ships Qt 6.10.2
 # (qt6-base-dev candidate, confirmed via apt-cache policy) — not the newer 6.12 QtJambi itself

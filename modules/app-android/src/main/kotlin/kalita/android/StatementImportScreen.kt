@@ -117,15 +117,19 @@ internal fun StatementImportScreen(
 ) {
     val importer = remember { StatementFilePlugin() }
     val ui = remember { StatementImportState() }
-    val loadPending = {
-        runCatching { controller.pendingStatements() }
-            .onSuccess { loaded ->
+    val loadPending: () -> Unit = {
+        // fold (not onSuccess/onFailure chaining) so the consumed result leaves the lambda
+        // Unit-typed — a leftover Result<Unit> would trip the unused-return-value checker.
+        runCatching { controller.pendingStatements() }.fold(
+            onSuccess = { loaded ->
                 ui.transactions = loaded
                 ui.preview = null
                 ui.report = null
                 ui.groupIndex = 0
                 ui.error = null
-            }.onFailure { ui.error = it.message ?: it.toString() }
+            },
+            onFailure = { ui.error = it.message ?: it.toString() },
+        )
     }
 
     LaunchedEffect(pendingOnly) { if (pendingOnly) loadPending() }

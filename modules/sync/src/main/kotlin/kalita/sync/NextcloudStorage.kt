@@ -99,6 +99,7 @@ internal class NextcloudStorageSession(
             is CommitResult.Committed -> {
                 // Already committed: a failed re-read below must not look like a failed write.
                 runCatching { snapshot = MdbSnapshotReader.read(db.file) }
+                    .onFailure { /* snapshot stays stale until the next read; the write did succeed */ }
                 SubmitResult.Applied(result.tempKeys)
             }
             is CommitResult.Conflicts -> SubmitResult.Conflicts(result.conflicts)
@@ -115,6 +116,7 @@ internal class NextcloudStorageSession(
         // (a fresh download, a rebase, or both), so only those are worth a re-read.
         if (outcome is SyncOutcome.Pushed || outcome is SyncOutcome.PulledOnly || outcome is SyncOutcome.Conflicted) {
             runCatching { snapshot = MdbSnapshotReader.read(db.file) }
+                .onFailure { /* snapshot stays stale until the next refresh; the sync did succeed */ }
         }
         return snapshot !== before
     }

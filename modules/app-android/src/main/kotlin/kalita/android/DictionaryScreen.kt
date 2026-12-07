@@ -172,7 +172,11 @@ private fun DictionaryBodyPane(
                     },
                     onAddSublevel = { row -> onSetForm(DictFormState(kind, parentId = row.id)) },
                     onRequestDelete = onRequestDelete,
-                    onRestore = { row -> callbacks.onRestore(kind, row.id) },
+                    onRestore = { row ->
+                        // Fire-and-forget: the list recomposes from the controller's state, so a
+                        // failed restore stays visible as the row simply not coming back.
+                        callbacks.onRestore(kind, row.id).let { }
+                    },
                     onAddRoot = { onSetForm(DictFormState(kind)) },
                 ),
         )

@@ -154,7 +154,9 @@ internal fun DictionaryDialogsOverlay(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    callbacks.onDelete(kind, row.id)
+                    // Fire-and-forget: the list recomposes from the controller's state, so a
+                    // failed delete stays visible as the row simply still being there.
+                    callbacks.onDelete(kind, row.id).let { }
                     dialog.onClearDelete()
                 }) { Text(Strings.DELETE) }
             },

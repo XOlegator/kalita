@@ -41,6 +41,7 @@ internal class ReceiptFrameStore(
             root.listFiles()?.forEach { directory ->
                 if (isOrphanFrameDirectory(directory, proposalNames)) {
                     runCatching { directory.deleteRecursively() }
+                        .onFailure { /* best-effort: an undeleted orphan directory is only clutter */ }
                 }
             }
         }

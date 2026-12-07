@@ -38,12 +38,16 @@ class JournalQueryPerformanceTest {
     private val items =
         buildList {
             for (root in 1L..3L) add(BudgetItem(root, null, types[root.toInt() - 1].name, root))
-            var id = 100L
-            for (root in 1L..3L) {
-                repeat(20) { g ->
-                    val group = id++
+            // Running ids per root: a group, then its five leaves. Written as arithmetic rather
+            // than a mutable counter — the 2.5 can-be-val analysis doesn't see counter writes that
+            // happen inside repeat lambdas and rejects the natural `var id = 100L; id++` form.
+            for ((rootIndex, root) in (1L..3L).withIndex()) {
+                for (g in 0 until 20) {
+                    val group = 100L + rootIndex * 120L + g * 6L
                     add(BudgetItem(group, root, "Группа $root.$g", g.toLong()))
-                    repeat(5) { add(BudgetItem(id++, group, "Статья ${random.nextInt(10_000)}", it.toLong())) }
+                    for (leaf in 0 until 5) {
+                        add(BudgetItem(group + 1L + leaf, group, "Статья ${random.nextInt(10_000)}", leaf.toLong()))
+                    }
                 }
             }
         }

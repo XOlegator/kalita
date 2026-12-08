@@ -41,7 +41,7 @@ internal fun pickReceiptBudgetItem(
     dialog.setWindowTitle(Strings.RECEIPT_COL_ITEM)
     dialog.resize(ITEM_PICKER_WIDTH, ITEM_PICKER_HEIGHT)
     val layout = QVBoxLayout(dialog)
-    val picker = BudgetItemPicker(controller)
+    val picker = BudgetItemPicker(controller, restrictToBranch = true)
     picker.setTypeRoot(
         dataset.operationTypes
             .firstOrNull { !it.deleted && it.kind == OperationKind.Expense }

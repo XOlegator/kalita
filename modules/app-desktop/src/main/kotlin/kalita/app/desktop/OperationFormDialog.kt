@@ -5,18 +5,17 @@ package kalita.app.desktop
 
 import io.qt.core.QDate
 import io.qt.core.QMetaObject
-import io.qt.core.QPoint
+import io.qt.core.Qt
 import io.qt.widgets.QComboBox
 import io.qt.widgets.QDateEdit
 import io.qt.widgets.QDialog
 import io.qt.widgets.QFormLayout
 import io.qt.widgets.QHBoxLayout
 import io.qt.widgets.QLabel
-import io.qt.widgets.QLineEdit
 import io.qt.widgets.QMessageBox
 import io.qt.widgets.QPushButton
+import io.qt.widgets.QSizePolicy
 import io.qt.widgets.QTextEdit
-import io.qt.widgets.QToolButton
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
 import kalita.core.Dataset
@@ -46,14 +45,14 @@ class OperationFormDialog(
     title: String,
     private val editId: Long? = null,
 ) : QDialog(parent) {
-    private val typeCombo = QComboBox()
-    private val amountField = QLineEdit()
-    private val currencyCombo = QComboBox()
+    internal val typeCombo = QComboBox()
+    internal val amountField = AmountField()
+    internal val currencyCombo = QComboBox()
     private val dateEdit = QDateEdit()
     private val counterpartyCombo = QComboBox()
     private val accountFromCombo = QComboBox()
     private val accountToCombo = QComboBox()
-    private val budgetItemPicker = BudgetItemPicker(controller)
+    internal val budgetItemPicker = BudgetItemPicker(controller)
     private val commentField = QTextEdit()
     private val errorLabel = QLabel()
 
@@ -88,29 +87,35 @@ class OperationFormDialog(
 
         val fieldsWidget = QWidget()
         val layout = QFormLayout(fieldsWidget)
+        // Labels line up with the vertical center of their field, not the top of the row.
+        layout.setLabelAlignment(Qt.AlignmentFlag.AlignVCenter)
 
-        // Operation type
+        // Operation type. Picking a статья in the tree suggests its branch's type first
+        // (the approved mockups' "тип подставился автоматически по выбранной статье").
         typeCombo.addItem("—")
         for (t in types) typeCombo.addItem(t.name ?: "id:${t.id}")
+        typeCombo.setToolTip(Strings.OPERATION_TYPE_AUTO_HINT)
         typeCombo.currentIndexChanged.connect(QMetaObject.Slot1<Int> { updateAccountFieldsEnabled() })
         layout.addRow(Strings.OPERATION_TYPE, typeCombo)
+        budgetItemPicker.onTypeSuggested = { typeId ->
+            val index = types.indexOfFirst { it.id == typeId }
+            if (index >= 0 && typeCombo.currentIndex() != index + 1) typeCombo.setCurrentIndex(index + 1)
+        }
 
-        // Amount, with the quick calculator popup next to it (dev_plan.md §6.4)
-        amountField.setPlaceholderText("0,00")
+        // Amount and currency share one row (the approved mockups of 2026-12-08): the amount
+        // input got narrower — the label and the currency combo fit on the same line, and the
+        // row itself no longer stretches vertically, the "label above the field" skew the old
+        // form had. The calculator button lives inside the amount field ([AmountField]).
         val amountRow = QWidget()
+        amountRow.setSizePolicy(amountRow.sizePolicy().horizontalPolicy(), QSizePolicy.Policy.Fixed)
         val amountRowLayout = QHBoxLayout(amountRow)
         amountRowLayout.setContentsMargins(0, 0, 0, 0)
         amountRowLayout.addWidget(amountField, 1)
-        val calculatorButton = QToolButton()
-        calculatorButton.setText("▾")
-        calculatorButton.setToolTip(Strings.CALCULATOR)
-        calculatorButton.clicked.connect(QMetaObject.Slot1 { onOpenCalculator(calculatorButton) })
-        amountRowLayout.addWidget(calculatorButton)
-        layout.addRow(Strings.AMOUNT, amountRow)
-
-        // Currency
+        val currencyLabel = QLabel(Strings.CURRENCY)
+        amountRowLayout.addWidget(currencyLabel)
         for (c in currencies) currencyCombo.addItem(c.name ?: "id:${c.id}")
-        layout.addRow(Strings.CURRENCY, currencyCombo)
+        amountRowLayout.addWidget(currencyCombo, 1)
+        layout.addRow(Strings.AMOUNT, amountRow)
 
         // Date
         dateEdit.setCalendarPopup(true)
@@ -146,6 +151,8 @@ class OperationFormDialog(
         // Buttons: Save, Save and Close, Check duplicates, Cancel
         val buttonLayout = QHBoxLayout()
         val saveBtn = QPushButton(Strings.SAVE)
+        // The primary action carries Kalita's teal accent (the approved mockups of 2026-12-08).
+        saveBtn.setStyleSheet("color: ${accentTextColor()}; border: 1px solid ${accentBorderColor()};")
         saveBtn.clicked.connect(QMetaObject.Slot1<Boolean> { saveOperation(closeAfter = false) })
         buttonLayout.addWidget(saveBtn)
 
@@ -244,18 +251,6 @@ class OperationFormDialog(
         accountFromCombo.setEnabled(rules.fromEnabled)
         accountToCombo.setEnabled(rules.toEnabled)
         budgetItemPicker.setTypeRoot(type?.budgetRootId, controller.operationForm.transferBudgetItemId(type?.id))
-    }
-
-    private fun onOpenCalculator(anchor: QToolButton) {
-        val initial =
-            amountField
-                .text()
-                .replace(" ", "")
-                .replace(",", ".")
-                .toBigDecimalOrNull()
-        val popup = CalculatorPopup(this, initial) { result -> amountField.setText(Formatter.amount(result)) }
-        popup.move(anchor.mapToGlobal(QPoint(0, anchor.height())))
-        popup.show()
     }
 
     /** «Проверить дубли» — the on-demand preview, without deciding or saving. */

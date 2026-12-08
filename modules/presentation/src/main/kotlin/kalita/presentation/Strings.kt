@@ -154,6 +154,7 @@ object Strings {
 
     const val AMOUNT = "Сумма"
     const val OPERATION_TYPE = "Тип операции"
+    const val OPERATION_TYPE_AUTO_HINT = "Тип подставляется автоматически по выбранной статье"
     const val BUDGET_ITEM = "Статья бюджета"
     const val BUDGET_ITEM_CLEAR = "Без статьи"
     const val COUNTERPARTY = "Кто/Кому"

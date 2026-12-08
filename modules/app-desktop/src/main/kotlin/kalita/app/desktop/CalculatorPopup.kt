@@ -5,6 +5,8 @@ package kalita.app.desktop
 
 import io.qt.core.QMetaObject
 import io.qt.core.Qt
+import io.qt.gui.QHideEvent
+import io.qt.gui.QKeyEvent
 import io.qt.widgets.QFrame
 import io.qt.widgets.QGridLayout
 import io.qt.widgets.QLabel
@@ -17,9 +19,17 @@ import kalita.presentation.Strings
 import java.math.BigDecimal
 
 /**
- * The amount field's quick calculator (dev_plan.md §6.4), the same popup X-Cash's own
- * "Добавление" dialog opens from a small button next to the amount — digits, the four basic
- * operators (chained), √, 1/x, %, clear/backspace, and "Ok" to write the result back.
+ * The amount field's quick calculator (dev_plan.md §6.4, the approved "улучшенный, компактный"
+ * mockup of 2026-12-08): a compact 4-column grid of equal square buttons — √ and 1/x are gone,
+ * they were the two the owner asked to drop — with "C ← % Ok" as the bottom row. Opened from the
+ * "="-button inside the amount field and aligned to that field's left edge
+ * ([OperationFormDialog.onOpenCalculator]).
+ *
+ * While it is open, the keyboard works too: digits, `.`/`,`, the four operators, `%`, clear,
+ * backspace, Enter as "Ok", Esc as cancel — typed numbers and symbols land in the display, the
+ * same duplication the mockups show. [onDisplay] mirrors every display change into the amount
+ * field; [onDismiss] fires when the popup closes without "Ok", so the dialog can restore the
+ * field's original text.
  *
  * A [Qt.WindowType.Popup] top-level widget, the same mechanism `QComboBox`'s own dropdown uses:
  * it grabs the pointer and closes itself on an outside click, with no extra wiring needed here.
@@ -28,98 +38,148 @@ class CalculatorPopup(
     parent: QWidget?,
     initial: BigDecimal?,
     private val onAccept: (BigDecimal) -> Unit,
+    private val onDisplay: (String) -> Unit = {},
+    private val onDismiss: () -> Unit = {},
 ) : QFrame(parent, Qt.WindowType.Popup) {
     private var state = CalculatorState.seeded(initial)
-    private val display = QLabel()
+    internal val display = QLabel()
+    private var accepted = false
 
     init {
         setFrameShape(Shape.Panel)
         setFrameShadow(Shadow.Raised)
         val outer = QVBoxLayout(this)
+        outer.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
+        outer.setSpacing(GAP)
 
-        display.setAlignment(Qt.AlignmentFlag.AlignRight)
-        display.setStyleSheet("font-size: 16pt; padding: 4px;")
+        display.setAlignment(Qt.AlignmentFlag.AlignRight, Qt.AlignmentFlag.AlignVCenter)
+        display.setStyleSheet("font-size: ${DISPLAY_FONT_PT}pt; padding: $PADDING px $PADDING px;")
+        display.setFixedHeight(DISPLAY_HEIGHT)
         outer.addWidget(display)
 
         val grid = QGridLayout()
-        grid.setSpacing(2)
+        grid.setSpacing(GAP)
+        // The approved layout: 7 8 9 ÷ / 4 5 6 × / 1 2 3 − / 0 ± . + — every button the same square.
         val rows: List<List<Pair<String, () -> CalculatorState>>> =
             listOf(
                 listOf(
                     "7" to { state.digit('7') },
                     "8" to { state.digit('8') },
                     "9" to { state.digit('9') },
-                    "/" to { state.operator(CalculatorOp.Divide) },
-                    "sqrt" to { state.sqrt() },
+                    "÷" to { state.operator(CalculatorOp.Divide) },
                 ),
                 listOf(
                     "4" to { state.digit('4') },
                     "5" to { state.digit('5') },
                     "6" to { state.digit('6') },
-                    "*" to { state.operator(CalculatorOp.Multiply) },
-                    "%" to { state.percent() },
+                    "×" to { state.operator(CalculatorOp.Multiply) },
                 ),
                 listOf(
                     "1" to { state.digit('1') },
                     "2" to { state.digit('2') },
                     "3" to { state.digit('3') },
-                    "-" to { state.operator(CalculatorOp.Subtract) },
-                    "1/x" to { state.reciprocal() },
+                    "−" to { state.operator(CalculatorOp.Subtract) },
                 ),
                 listOf(
                     "0" to { state.digit('0') },
-                    "+/-" to { state.toggleSign() },
+                    "±" to { state.toggleSign() },
                     "." to { state.decimalPoint() },
                     "+" to { state.operator(CalculatorOp.Add) },
+                ),
+                listOf(
                     "C" to { state.clear() },
+                    "←" to { state.backspace() },
+                    "%" to { state.percent() },
                 ),
             )
         rows.forEachIndexed { rowIndex, specs ->
-            specs.forEachIndexed { colIndex, (label, op) ->
-                button(grid, rowIndex, colIndex, label, op)
+            specs.forEachIndexed { colIndex, (label, transform) ->
+                grid.addWidget(button(label, transform), rowIndex, colIndex)
             }
         }
-
-        val backButton = QPushButton("<-")
-        backButton.clicked.connect(QMetaObject.Slot1 { apply(state.backspace()) })
-        grid.addWidget(backButton, rows.size, 0, 1, BACK_COLUMN_SPAN)
-
         val okButton = QPushButton(Strings.CALCULATOR_OK)
+        okButton.setStyleSheet("color: ${accentTextColor()}; border: 1px solid ${accentBorderColor()};")
+        okButton.setFixedSize(BUTTON_SIZE, BUTTON_SIZE)
         okButton.clicked.connect(QMetaObject.Slot1 { onOk() })
-        grid.addWidget(okButton, rows.size, BACK_COLUMN_SPAN, 1, OK_COLUMN_SPAN)
-
+        grid.addWidget(okButton, rows.size - 1, rows.last().size)
         outer.addLayout(grid)
-        refreshDisplay()
+
+        display.setText(state.display)
+    }
+
+    /** The keyboard half of the mockup behavior: a key press is the same as a button press. */
+    override fun keyPressEvent(event: QKeyEvent?) {
+        val key = checkNotNull(event).key()
+        when (key) {
+            Qt.Key.Key_Escape.value() -> close()
+            Qt.Key.Key_Return.value(), Qt.Key.Key_Enter.value() -> onOk()
+            else ->
+                keyState(key, event.text())?.let(::apply) ?: run {
+                    super.keyPressEvent(event)
+                }
+        }
+    }
+
+    /** The state transition [key] stands for, or null when the calculator does not handle it. */
+    private fun keyState(
+        key: Int,
+        text: String?,
+    ): CalculatorState? =
+        when (key) {
+            Qt.Key.Key_Backspace.value() -> state.backspace()
+            Qt.Key.Key_Delete.value() -> state.clear()
+            else -> text?.takeIf { it.length == 1 }?.get(0)?.let(::charState)
+        }
+
+    private fun charState(c: Char): CalculatorState? =
+        when (c) {
+            in '0'..'9' -> state.digit(c)
+            '.', ',' -> state.decimalPoint()
+            '+' -> state.operator(CalculatorOp.Add)
+            '-' -> state.operator(CalculatorOp.Subtract)
+            '*' -> state.operator(CalculatorOp.Multiply)
+            '/' -> state.operator(CalculatorOp.Divide)
+            '%' -> state.percent()
+            'c', 'C' -> state.clear()
+            else -> null
+        }
+
+    /** A close without "Ok" — an outside click or Esc — lets the dialog restore the field. */
+    override fun hideEvent(event: QHideEvent?) {
+        super.hideEvent(event)
+        if (!accepted) onDismiss()
     }
 
     private fun button(
-        grid: QGridLayout,
-        row: Int,
-        col: Int,
         label: String,
         transform: () -> CalculatorState,
-    ) {
+    ): QPushButton {
         val btn = QPushButton(label)
+        if (label == CLEAR_LABEL) btn.setStyleSheet("color: ${dangerTextColor()};")
+        btn.setFixedSize(BUTTON_SIZE, BUTTON_SIZE)
         btn.clicked.connect(QMetaObject.Slot1 { apply(transform()) })
-        grid.addWidget(btn, row, col)
+        return btn
     }
 
     private fun apply(next: CalculatorState) {
         state = next
-        refreshDisplay()
-    }
-
-    private fun refreshDisplay() {
         display.setText(state.display)
+        onDisplay(state.display)
     }
 
     private fun onOk() {
+        accepted = true
         onAccept(state.evaluate().value)
         close()
     }
 
     private companion object {
-        const val BACK_COLUMN_SPAN = 3
-        const val OK_COLUMN_SPAN = 2
+        const val MARGIN = 8
+        const val GAP = 4
+        const val BUTTON_SIZE = 26
+        const val DISPLAY_HEIGHT = 28
+        const val DISPLAY_FONT_PT = 12
+        const val PADDING = 2
+        const val CLEAR_LABEL = "C"
     }
 }

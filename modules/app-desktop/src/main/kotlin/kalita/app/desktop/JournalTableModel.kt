@@ -8,7 +8,6 @@ import io.qt.core.QModelIndex
 import io.qt.core.Qt
 import io.qt.gui.QBrush
 import io.qt.gui.QColor
-import io.qt.gui.QGuiApplication
 import kalita.core.Aggregate
 import kalita.core.JournalColumn
 import kalita.core.JournalRow
@@ -28,8 +27,6 @@ private val INCOME_BG_DARK = QColor(38, 69, 38)
 private val TRANSFER_BG_LIGHT = QColor(230, 220, 250)
 private val TRANSFER_BG_DARK = QColor(62, 48, 82)
 private const val DELETED_GRAY = 160
-
-private fun isDarkColorScheme(): Boolean = QGuiApplication.styleHints()?.colorScheme() == Qt.ColorScheme.Dark
 
 /** Table model for the journal grid — one row per [JournalRow]. */
 internal class JournalTableModel : QAbstractTableModel() {

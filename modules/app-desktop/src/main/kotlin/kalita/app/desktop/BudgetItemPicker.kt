@@ -14,21 +14,37 @@ import kalita.core.BudgetTree
 import kalita.presentation.Strings
 
 /**
- * Budget item field for [OperationFormDialog]: a collapsible tree, same shape as the original
- * X-Cash "Добавление" dialog's statья panel (dev_plan.md §6.4 line 256 — "слева дерево статей по
- * ветке типа") instead of the flat breadcrumb-label [io.qt.widgets.QComboBox] this field used
- * before. Expand/collapse of a branch is [QTreeView]'s own built-in behavior — no custom work
- * needed for that part; this class only adds single-selection semantics on top (one статья per
- * operation) and a way to clear the pick, since the field is optional.
+ * Budget item tree field. In [OperationFormDialog] (the approved mockups of 2026-12-08) it shows
+ * every branch — «Приход», «Расход», «Перемещение» — from the moment the dialog opens, with
+ * "＋"/"−" expand boxes ([PlusMinusTreeStyle], the original X-Cash look), so a статья is picked
+ * first and the operation type follows it: picking a статья invokes [onTypeSuggested] with the
+ * type bound to the picked item's root branch (`TypeOper.GroupBudget_ID`), and the dialog
+ * switches its type combo — the mockups' "тип подставился автоматически по выбранной статье".
+ *
+ * [ReceiptReviewSupport]'s receipt-line picker passes [restrictToBranch] instead: a receipt line
+ * is always an expense, so there the tree stays scoped to the one branch it was narrowed to
+ * (the behavior this field had everywhere before 2026-12-08), with no type suggestions.
+ *
+ * Shared by both: single-selection semantics (one статья per operation), the «Без статьи» clear
+ * button, and the fixed статья of the transfer type ([setTypeRoot]'s [fixedId],
+ * `TypeOper.GroupBudget_ID` of a transfer — X-Cash stores it on the row itself).
  */
 class BudgetItemPicker(
     private val controller: AppController,
+    private val restrictToBranch: Boolean = false,
 ) : QWidget() {
     private val treeModel = BudgetTreeModel()
-    private val treeView = QTreeView()
+    internal val treeView = QTreeView()
     private val clearButton = QPushButton(Strings.BUDGET_ITEM_CLEAR)
+    private val expandStyle = PlusMinusTreeStyle()
     private var typeRootId: Long? = null
     private var fixedItemId: Long? = null
+
+    /** Suggests the operation type bound to the branch of the just-picked статья. */
+    var onTypeSuggested: ((Long) -> Unit)? = null
+
+    /** While true, programmatic selection changes must not count as the person's own pick. */
+    private var suppressSuggest = false
 
     var selectedId: Long?
         get() {
@@ -37,17 +53,22 @@ class BudgetItemPicker(
             return if (index.isValid) treeModel.itemAt(index)?.id else null
         }
         set(value) {
-            val itemId = fixedItemId ?: value
-            if (itemId == null) {
-                treeView.clearSelection()
-                treeView.setCurrentIndex(QModelIndex())
-                return
+            suppressSuggest = true
+            try {
+                val itemId = fixedItemId ?: value
+                if (itemId == null) {
+                    treeView.clearSelection()
+                    treeView.setCurrentIndex(QModelIndex())
+                    return
+                }
+                val path = treeModel.indexPath(itemId)
+                if (path.isEmpty()) return
+                for (index in path.dropLast(1)) treeView.expand(index)
+                treeView.setCurrentIndex(path.last())
+                treeView.scrollTo(path.last())
+            } finally {
+                suppressSuggest = false
             }
-            val path = treeModel.indexPath(itemId)
-            if (path.isEmpty()) return
-            for (index in path.dropLast(1)) treeView.expand(index)
-            treeView.setCurrentIndex(path.last())
-            treeView.scrollTo(path.last())
         }
 
     init {
@@ -58,35 +79,80 @@ class BudgetItemPicker(
         treeView.setHeaderHidden(true)
         treeView.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         treeView.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        treeView.setStyle(expandStyle)
         layout.addWidget(treeView, 1)
 
         clearButton.clicked.connect(QMetaObject.Slot1 { selectedId = null })
         layout.addWidget(clearButton)
 
+        treeView.selectionModel()?.currentChanged?.connect(
+            QMetaObject.Slot2 { current: QModelIndex, _: QModelIndex ->
+                if (!suppressSuggest && current.isValid) suggestTypeFor(current)
+            },
+        )
+
         treeModel.setTree(controller.dictionary.state.value.budgetTree, typeRootId)
     }
 
     /**
-     * Restricts the tree to [rootId]'s own subtree — the current operation type's branch
-     * (`TypeOper.GroupBudget_ID`, [kalita.core.OperationType.budgetRootId]) — or shows the whole
-     * tree when [rootId] is `null` (no type chosen yet). Resets the current pick when it falls
-     * outside the new branch, same as the original X-Cash dialog switching «Приход»/«Расход».
+     * The transfer type pins its own budget item ([fixedId]) — the field then shows and picks
+     * just that item, exactly as before. Otherwise, in the operation form's own mode the whole
+     * tree stays on screen and the picked статья survives a type switch, since branches are no
+     * longer hidden; with [restrictToBranch] the tree follows [rootId]'s subtree, resetting the
+     * pick when it falls outside the new branch, same as the original X-Cash dialog.
      */
     fun setTypeRoot(
         rootId: Long?,
         fixedId: Long? = null,
     ) {
-        if (rootId == typeRootId && fixedId == fixedItemId) return
+        when {
+            fixedId != null -> pinFixedItem(fixedId)
+            restrictToBranch -> rescopeBranch(rootId)
+            fixedItemId != null -> unpinFixedItem()
+        }
+    }
+
+    /** The transfer type: the whole field collapses to its single pinned статья. */
+    private fun pinFixedItem(fixedId: Long) {
+        if (fixedId == fixedItemId) return
+        val tree = controller.dictionary.state.value.budgetTree
+        fixedItemId = fixedId
+        treeModel.setTree(BudgetTree(listOfNotNull(tree.item(fixedId))))
+        clearButton.setVisible(false)
+        selectedId = fixedId
+    }
+
+    /** [restrictToBranch] mode: the tree follows the type's branch, keeping a pick that survives it. */
+    private fun rescopeBranch(rootId: Long?) {
+        if (rootId == typeRootId && fixedItemId == null) return
         val previous = selectedId.takeIf { fixedItemId == null }
         typeRootId = rootId
-        fixedItemId = fixedId
-        val tree = controller.dictionary.state.value.budgetTree
-        if (fixedId != null) {
-            treeModel.setTree(BudgetTree(listOfNotNull(tree.item(fixedId))))
-        } else {
-            treeModel.setTree(tree, rootId)
-        }
-        clearButton.setVisible(fixedId == null)
-        selectedId = fixedId ?: previous
+        fixedItemId = null
+        treeModel.setTree(controller.dictionary.state.value.budgetTree, rootId)
+        clearButton.setVisible(true)
+        selectedId = previous
+    }
+
+    /** Leaving the transfer type: back to the full tree, nothing picked. */
+    private fun unpinFixedItem() {
+        typeRootId = null
+        fixedItemId = null
+        clearButton.setVisible(true)
+        treeModel.setTree(controller.dictionary.state.value.budgetTree)
+        selectedId = null
+    }
+
+    /** The mockups' rule: a picked статья carries its branch's operation type with it. */
+    private fun suggestTypeFor(index: QModelIndex) {
+        val suggestedTypeId =
+            treeModel.itemAt(index)?.let { item ->
+                val tree = controller.dictionary.state.value.budgetTree
+                val rootId = tree.path(item.id).firstOrNull()?.id
+                val type =
+                    controller.dictionary.state.value.operationTypes
+                        .firstOrNull { !it.deleted && it.budgetRootId == rootId }
+                type?.id
+            }
+        if (suggestedTypeId != null) onTypeSuggested?.invoke(suggestedTypeId)
     }
 }

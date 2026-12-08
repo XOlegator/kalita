@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.0](https://github.com/XOlegator/kalita/compare/v0.23.0...v0.24.0) (2026-12-08)
+
+
+### Features
+
+* **desktop:** operation form per the approved 15-UX mockups ([#182](https://github.com/XOlegator/kalita/issues/182)) ([1548368](https://github.com/XOlegator/kalita/commit/1548368e0b063077a129923249e586eb4109f4be))
+
+
+### Build System
+
+* **deps:** update dependencies and raise the logback security floor (issue [#26](https://github.com/XOlegator/kalita/issues/26)) ([#181](https://github.com/XOlegator/kalita/issues/181)) ([717c81e](https://github.com/XOlegator/kalita/commit/717c81ef7f13f8acc6c799884ed42f5a609fe391))
+
 ## [0.23.0](https://github.com/XOlegator/kalita/compare/v0.22.0...v0.23.0) (2026-12-06)
 
 

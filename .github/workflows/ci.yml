@@ -38,11 +38,17 @@ jobs:
       # `build` runs `check` across all modules: compiler `-Werror -Wextra -progressive`,
       # `ktlintCheck`, type-resolved Detekt (`detektMain`/`detektTest`/Android debug variants),
       # Android Lint (`warningsAsErrors`), Konsist architecture tests, unit tests, and JaCoCo gates.
+      # `cyclonedxBom` rides along as the release pipeline's own gate: it resolves `.pom` files
+      # for license extraction that `build` never downloads (Gradle module metadata is enough for
+      # compile/test), so a dependency bump without the new poms' checksums in
+      # verification-metadata.xml otherwise surfaces only when the release workflow runs —
+      # v0.4.1's okio and v0.24.0's mordant-core both merged green before failing the release at
+      # this exact step (dev_plan.md §13.4 slices 7/17).
       - name: Build and verify quality gates
         env:
           LD_LIBRARY_PATH: ${{ runner.temp }}/qt/6.10.2/gcc_64/lib
           QT_PLUGIN_PATH: ${{ runner.temp }}/qt/6.10.2/gcc_64/plugins
-        run: ./gradlew build
+        run: ./gradlew build :modules:app-desktop:cyclonedxBom
 
       - name: Upload build and quality reports
         if: failure()

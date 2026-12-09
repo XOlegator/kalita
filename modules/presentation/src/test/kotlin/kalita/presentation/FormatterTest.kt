@@ -49,4 +49,17 @@ class FormatterTest {
         Formatter.amount(BigDecimal("-0.01"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "-1"
         Formatter.amount(BigDecimal.ZERO, scale = 0, roundingMode = RoundingMode.UP) shouldBe "0"
     }
+
+    @Test
+    fun `parseAmount reads back what amount wrote, including the non-breaking space`() {
+        Formatter.parseAmount(Formatter.amount(BigDecimal("1203.39"))) shouldBe BigDecimal("1203.39")
+        Formatter.parseAmount(Formatter.amount(BigDecimal("12345678.90"))) shouldBe BigDecimal("12345678.90")
+        Formatter.parseAmount("1\u00a0203,39") shouldBe BigDecimal("1203.39")
+        Formatter.parseAmount("1 203,39") shouldBe BigDecimal("1203.39")
+        Formatter.parseAmount("1203.39") shouldBe BigDecimal("1203.39")
+        Formatter.parseAmount("1203,39") shouldBe BigDecimal("1203.39")
+        Formatter.parseAmount("  350 ") shouldBe BigDecimal("350")
+        Formatter.parseAmount("") shouldBe null
+        Formatter.parseAmount("abc") shouldBe null
+    }
 }

@@ -115,7 +115,8 @@ object ToolCatalog {
             ),
             ToolDescriptor(
                 "update_operation",
-                "Replace an existing operation's fields wholesale. Write mode only, no draft fallback.",
+                "Update an existing operation: the draft's non-null fields change, the rest stay " +
+                    "as they are. Write mode only, no draft fallback.",
                 "write",
                 listOf("id", "draft (operation fields, ids already resolved)", "clientRequestId", "device"),
             ),

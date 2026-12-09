@@ -286,7 +286,9 @@ private fun registerOperationEditTools(
 
     server.addTool(
         name = "update_operation",
-        description = "Replace an existing operation's fields wholesale.",
+        description =
+            "Update an existing operation: only the fields present in the draft change, " +
+                "the rest keep their current values.",
         inputSchema =
             ToolSchema(
                 properties =

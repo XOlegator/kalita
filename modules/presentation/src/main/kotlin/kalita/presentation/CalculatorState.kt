@@ -46,10 +46,14 @@ data class CalculatorState(
                 },
         )
 
+    /**
+     * Deletes the last character of the display — even after a seeded value, an operator or an
+     * evaluation, when [justEvaluated] merely marks "a fresh digit starts a new number": the
+     * owner expects "←" to edit the shown text, never to wipe it in one press.
+     */
     fun backspace(): CalculatorState {
-        if (justEvaluated) return clear()
         val trimmed = display.dropLast(1).ifEmpty { "0" }
-        return copy(display = if (trimmed == "-") "0" else trimmed)
+        return copy(display = if (trimmed == "-") "0" else trimmed, justEvaluated = false)
     }
 
     fun clear(): CalculatorState = CalculatorState()

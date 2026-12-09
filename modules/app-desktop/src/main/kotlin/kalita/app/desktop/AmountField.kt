@@ -72,10 +72,5 @@ internal class AmountField : QLineEdit() {
         fresh.show()
     }
 
-    private fun parseAmount(text: String): BigDecimal? =
-        text
-            .replace(" ", "")
-            .replace(",", ".")
-            .trim()
-            .toBigDecimalOrNull()
+    private fun parseAmount(text: String): BigDecimal? = Formatter.parseAmount(text)
 }

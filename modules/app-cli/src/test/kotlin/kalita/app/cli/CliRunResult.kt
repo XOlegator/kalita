@@ -36,6 +36,7 @@ internal fun createCliFixture(dir: Path): String {
     val ops =
         listOf(
             Op.Insert(Table.Accounts, TempKey("card"), mapOf("Name" to "Карта", "del" to false)),
+            Op.Insert(Table.Accounts, TempKey("cash"), mapOf("Name" to "Кошелёк", "del" to false)),
             Op.Insert(Table.Currencies, TempKey("rub"), mapOf("Name" to "RUB", "del" to false)),
             Op.Insert(Table.Currencies, TempKey("eur"), mapOf("Name" to "EUR", "del" to false)),
             Op.Insert(Table.BudgetItems, TempKey("food"), mapOf("Name" to "Еда", "del" to false)),

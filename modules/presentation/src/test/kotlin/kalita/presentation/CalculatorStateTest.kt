@@ -104,6 +104,33 @@ class CalculatorStateTest {
     }
 
     @Test
+    fun `backspace on a seeded amount edits it, not clears it`() {
+        var s = CalculatorState.seeded(BigDecimal("1203.39"))
+        s = s.backspace()
+        s.display shouldBe "1203.3"
+        s = s.backspace()
+        s.display shouldBe "1203."
+    }
+
+    @Test
+    fun `backspace after an evaluation edits the result instead of wiping it`() {
+        val s =
+            CalculatorState()
+                .digit('2')
+                .digit('0')
+                .operator(CalculatorOp.Add)
+                .digit('3')
+                .evaluate()
+        s.backspace().display shouldBe "2" // "23" minus its last character, not "0"
+    }
+
+    @Test
+    fun `backspace after typing an operator keeps editing the entry`() {
+        val s = CalculatorState().digit('1').digit('2').operator(CalculatorOp.Add)
+        s.backspace().display shouldBe "1" // "12" minus one character, not "0"
+    }
+
+    @Test
     fun `clear resets display and any pending operator`() {
         val s =
             CalculatorState()

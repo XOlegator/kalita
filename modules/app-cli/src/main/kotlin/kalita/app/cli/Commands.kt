@@ -39,6 +39,7 @@ import kalita.agent.api.UpdateOperationTool
 import kalita.agent.api.WriteLimits
 import kalita.agent.api.WriteMode
 import kalita.core.CurrencyCatalog
+import kalita.core.OperationKind
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
 import kotlinx.serialization.json.Json
@@ -340,22 +341,25 @@ internal class OpAddCommand(
     }
 }
 
-/** `kalita op update <id> --type ... --amount ... --category ... --account ... [--account-to]
- * --date ... [--comment] --request-id ... --json [--db <path>]`. Write mode only (dev_plan.md
- * §12.14: "только если включено пользователем") — unlike `op add`, there is no `--mode` flag. */
+/** `kalita op update <id> [--type ...] [--amount ...] [--category ...] [--account ...]
+ * [--account-to ...] [--date ...] [--comment ...] --request-id ... --json [--db <path>]`.
+ * Write mode only (dev_plan.md §12.14: "только если включено пользователем") — unlike `op add`,
+ * there is no `--mode` flag. Every field flag is optional: an omitted one keeps the operation's
+ * current value (the underlying tool merges with the stored row), so changing just the account
+ * needs only `--account`. */
 internal class OpUpdateCommand(
     private val out: PrintStream,
     private val err: PrintStream,
 ) : CliktCommand(name = "update") {
     private val id by argument().long()
     private val dbPath by option("--db").required()
-    private val type by option("--type").required()
-    private val amount by option("--amount").required()
-    private val category by option("--category").required()
-    private val account by option("--account").required()
+    private val type by option("--type")
+    private val amount by option("--amount")
+    private val category by option("--category")
+    private val account by option("--account")
     private val accountTo by option("--account-to")
     private val currency by option("--currency")
-    private val date by option("--date").required()
+    private val date by option("--date")
     private val comment by option("--comment")
     private val requestId by option("--request-id").required()
     private val asJson by option("--json").flag()
@@ -366,7 +370,8 @@ internal class OpUpdateCommand(
             val dataset = session.dataset
             val resolveTool = ResolveTool(dataset)
             val today = LocalDate.now()
-            val params = OpAddParams(type, BigDecimal(amount), category, account, accountTo, date, comment, currency)
+            val current = requireEditableOperation(dataset)
+            val params = completeParamsFromOperation(dataset, current)
             val draft = buildDraft(dataset, resolveTool, params, today, CliOutput(asJson, out, err))
             val result =
                 UpdateOperationTool(session).execute(
@@ -383,6 +388,66 @@ internal class OpUpdateCommand(
             ) { r -> if (r.ok()) "Изменено: $id" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
             throw ProgramResult(exitCodeFor(result))
         }
+    }
+
+    /** Both preconditions of the command: at least one field flag, and the id names a live row. */
+    private fun requireEditableOperation(dataset: kalita.core.Dataset): kalita.core.Operation {
+        val anyFieldGiven =
+            listOf(type, amount, category, account, accountTo, currency, date, comment).any { it != null }
+        if (!anyFieldGiven) {
+            err.println("nothing to update: pass at least one field flag")
+            throw ProgramResult(2)
+        }
+        val current = dataset.operations.firstOrNull { it.id == id && !it.deleted }
+        if (current == null) {
+            val notFound =
+                buildJsonObject {
+                    put("ok", false)
+                    put("error", "no such operation: $id")
+                }
+            printResult(notFound, asJson, out) { r -> "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+            throw ProgramResult(1)
+        }
+        return current
+    }
+
+    /**
+     * The full parameter set the add path expects, with the omitted flags backfilled from the
+     * operation being edited, so the same resolve-and-build code validates the result.
+     */
+    private fun completeParamsFromOperation(
+        dataset: kalita.core.Dataset,
+        current: kalita.core.Operation,
+    ): OpAddParams =
+        OpAddParams(
+            type = type ?: currentTypeWord(dataset, current),
+            amount = amount?.let(::BigDecimal) ?: requireCurrent(current.amount, "amount"),
+            category = category ?: requireCurrent(dataset.budgetItem(current.budgetItemId)?.name, "category"),
+            account = account ?: requireCurrent(dataset.account(current.accountFrom)?.name, "account"),
+            accountTo = accountTo ?: dataset.account(current.accountTo)?.name,
+            date = date ?: requireCurrent(current.date?.toString(), "date"),
+            comment = comment ?: current.comment,
+            currency = currency ?: dataset.currency(current.currencyId)?.name,
+        )
+
+    private fun currentTypeWord(
+        dataset: kalita.core.Dataset,
+        current: kalita.core.Operation,
+    ): String =
+        when (dataset.operationType(current.typeId)?.kind) {
+            OperationKind.Income -> "income"
+            OperationKind.Transfer -> "transfer"
+            else -> "expense"
+        }
+
+    private fun <T> requireCurrent(
+        value: T?,
+        field: String,
+    ): T = value ?: resolveFailure(field)
+
+    private fun resolveFailure(field: String): Nothing {
+        err.println("cannot resolve current $field of operation $id")
+        throw ProgramResult(1)
     }
 }
 

@@ -351,6 +351,61 @@ class CliTest {
     }
 
     @Test
+    fun `op update with only some flags keeps the rest of the operation intact`(
+        @TempDir dir: Path,
+    ) {
+        val db = fixture(dir)
+        cli(
+            "op",
+            "add",
+            "--db",
+            db,
+            "--type",
+            "expense",
+            "--amount",
+            "350",
+            "--category",
+            "Кафе",
+            "--account",
+            "Карта",
+            "--date",
+            "2026-01-05",
+            "--comment",
+            "coffee",
+            "--mode",
+            "write",
+            "--request-id",
+            UUID.randomUUID().toString(),
+            "--json",
+        ).code shouldBe 0
+        val listed = cli("op", "list", "--db", db, "--json")
+        val id = Regex(""""id": (\d+)""").find(listed.out)!!.groupValues[1]
+
+        // Only the account changes; no --type/--amount/--category/--date/--comment passed.
+        val updated =
+            cli(
+                "op",
+                "update",
+                id,
+                "--db",
+                db,
+                "--account",
+                "Кошелёк",
+                "--request-id",
+                UUID.randomUUID().toString(),
+                "--json",
+            )
+        updated.code shouldBe 0
+
+        val after = cli("op", "list", "--db", db, "--json")
+        after.out shouldContain "Кошелёк"
+        after.out shouldContain "coffee"
+        after.out shouldContain "350"
+        after.out shouldContain "2026-01-05"
+        after.out shouldContain "Кафе"
+    }
+
+    @Test
     fun `undo reverses an op add by changeSetId, scoped to the device that made it`(
         @TempDir dir: Path,
     ) {

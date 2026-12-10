@@ -201,13 +201,7 @@ class OperationFormDialog(
         val typeIdx = typeCombo.currentIndex() - 1
         val typeId = types.getOrNull(typeIdx)?.id
 
-        val amountText =
-            amountField
-                .text()
-                .replace(" ", "")
-                .replace(",", ".")
-                .trim()
-        val amount = amountText.toBigDecimalOrNull()
+        val amount = Formatter.parseAmount(amountField.text())
 
         val currIdx = currencyCombo.currentIndex()
         val currencyId = currencies.getOrNull(currIdx)?.id

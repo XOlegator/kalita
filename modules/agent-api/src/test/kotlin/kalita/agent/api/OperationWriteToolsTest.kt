@@ -96,6 +96,33 @@ class OperationWriteToolsTest {
     }
 
     @Test
+    fun `update_operation keeps the fields the draft leaves null`(
+        @TempDir dir: Path,
+    ) {
+        val file = dir.resolve("a.mdb").toFile()
+        val ids = buildDemoFixture(file)
+        val id = AgentSession.open(file).use { session -> addOperation(session, ids) }
+        AgentSession.open(file).use { session ->
+            val result =
+                UpdateOperationTool(session).execute(
+                    id = id,
+                    draft = draft(ids).copy(amount = null, date = null, comment = null, accountFrom = ids.accountCash),
+                    mode = WriteMode.Write,
+                    clientRequestId = UUID.randomUUID().toString(),
+                    device = "agent:test",
+                )
+            result.getValue("ok").jsonPrimitive.boolean shouldBe true
+        }
+        AgentSession.open(file).use { session ->
+            val op = session.dataset.operations.single()
+            op.amount shouldBe BigDecimal("350.0000")
+            op.date shouldBe LocalDate.of(2026, 1, 5)
+            op.comment shouldBe "coffee"
+            op.accountFrom shouldBe ids.accountCash
+        }
+    }
+
+    @Test
     fun `update_operation on an unknown id is a clean error`(
         @TempDir dir: Path,
     ) {
@@ -115,7 +142,7 @@ class OperationWriteToolsTest {
     }
 
     @Test
-    fun `update_operation rejects an invalid draft without writing`(
+    fun `update_operation rejects a draft invalid after the merge without writing`(
         @TempDir dir: Path,
     ) {
         val file = dir.resolve("a.mdb").toFile()
@@ -125,7 +152,8 @@ class OperationWriteToolsTest {
             val result =
                 UpdateOperationTool(session).execute(
                     id = id,
-                    draft = draft(ids).copy(amount = null),
+                    // Everything else merges from the stored row; an amount of zero stays invalid.
+                    draft = draft(ids).copy(amount = BigDecimal.ZERO),
                     mode = WriteMode.Write,
                     clientRequestId = UUID.randomUUID().toString(),
                     device = "agent:test",

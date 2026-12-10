@@ -46,4 +46,18 @@ object Formatter {
         fmt.roundingMode = RoundingMode.HALF_UP
         return fmt.format(value)
     }
+
+    /**
+     * The inverse of [amount]: accepts what the form fields hold — [amount]'s output with its
+     * non-breaking-space grouping, but also a plain space, a comma or a dot as the decimal
+     * separator, and stray whitespace — and returns null when the text is not a number. Both
+     * shells must parse through here so the round-trip amount() → field → parseAmount() works.
+     */
+    fun parseAmount(text: String): BigDecimal? =
+        text
+            .replace("\u00A0", "")
+            .replace(" ", "")
+            .replace(",", ".")
+            .trim()
+            .toBigDecimalOrNull()
 }

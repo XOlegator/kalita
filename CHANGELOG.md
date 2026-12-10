@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.24.1](https://github.com/XOlegator/kalita/compare/v0.24.0...v0.24.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* operation edit could not save a formatted amount; op update wiped unset fields; calculator backspace cleared the display ([#185](https://github.com/XOlegator/kalita/issues/185)) ([8c8cb21](https://github.com/XOlegator/kalita/commit/8c8cb2171616db7b960ea38a4ac50b8f09e586f7))
+
+
+### Build System
+
+* **release:** add missing SBOM pom checksums and run the SBOM task in CI ([#184](https://github.com/XOlegator/kalita/issues/184)) ([162012c](https://github.com/XOlegator/kalita/commit/162012c870d7633beb99f641a17f1ee18b80f898))
+
 ## [0.24.0](https://github.com/XOlegator/kalita/compare/v0.23.0...v0.24.0) (2026-12-08)
 
 

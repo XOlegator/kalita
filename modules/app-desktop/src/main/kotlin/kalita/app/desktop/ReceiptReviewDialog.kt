@@ -11,7 +11,7 @@ import io.qt.widgets.QCheckBox
 import io.qt.widgets.QComboBox
 import io.qt.widgets.QDateEdit
 import io.qt.widgets.QDialog
-import io.qt.widgets.QFormLayout
+import io.qt.widgets.QGridLayout
 import io.qt.widgets.QHBoxLayout
 import io.qt.widgets.QInputDialog
 import io.qt.widgets.QLabel
@@ -89,10 +89,14 @@ class ReceiptReviewDialog(
             outer.addWidget(noteLabel)
         }
 
-        val form = QFormLayout()
+        // The approved mockup of 2026-12-11: «Магазин» full width, then «Дата», «Оплачено со
+        // счёта» and «Валюта» share one row — the labels «Магазин»/«Дата» are the first column,
+        // so both fields start at the same left edge (the grid aligns the columns itself).
+        val form = QGridLayout()
         merchantField.setText(model.merchant.orEmpty())
         merchantField.textChanged.connect(QMetaObject.Slot1<String> { model.merchant = it })
-        form.addRow(Strings.RECEIPT_MERCHANT, merchantField)
+        form.addWidget(QLabel(Strings.RECEIPT_MERCHANT), MERCHANT_ROW, LABEL_COLUMN)
+        form.addWidget(merchantField, MERCHANT_ROW, LABEL_COLUMN, 1, FIELD_SPAN)
 
         dateEdit.setCalendarPopup(true)
         val d = model.date ?: LocalDate.now()
@@ -105,7 +109,8 @@ class ReceiptReviewDialog(
                 ; refresh()
             },
         )
-        form.addRow(Strings.RECEIPT_DATE, dateEdit)
+        form.addWidget(QLabel(Strings.RECEIPT_DATE), FIELDS_ROW, LABEL_COLUMN)
+        form.addWidget(dateEdit, FIELDS_ROW, DATE_COLUMN)
 
         accountCombo.addItem("—")
         for (a in accounts) accountCombo.addItem(a.name ?: "id:${a.id}")
@@ -121,7 +126,8 @@ class ReceiptReviewDialog(
                 ; refresh()
             },
         )
-        form.addRow(Strings.RECEIPT_ACCOUNT, accountCombo)
+        form.addWidget(QLabel(Strings.RECEIPT_ACCOUNT), FIELDS_ROW, ACCOUNT_LABEL_COLUMN)
+        form.addWidget(accountCombo, FIELDS_ROW, ACCOUNT_COLUMN)
 
         for (c in currencies) currencyCombo.addItem(c.name ?: "id:${c.id}")
         currencies.indexOfFirst { it.id == model.currencyId }.takeIf { it >= 0 }?.let {
@@ -137,7 +143,11 @@ class ReceiptReviewDialog(
                 ; refresh()
             },
         )
-        form.addRow(Strings.RECEIPT_CURRENCY, currencyCombo)
+        form.addWidget(QLabel(Strings.RECEIPT_CURRENCY), FIELDS_ROW, CURRENCY_LABEL_COLUMN)
+        form.addWidget(currencyCombo, FIELDS_ROW, CURRENCY_COLUMN)
+        form.setColumnStretch(DATE_COLUMN, DATE_STRETCH)
+        form.setColumnStretch(ACCOUNT_COLUMN, ACCOUNT_STRETCH)
+        form.setColumnStretch(CURRENCY_COLUMN, CURRENCY_STRETCH)
         outer.addLayout(form)
 
         table.setHorizontalHeaderLabels(
@@ -205,15 +215,17 @@ class ReceiptReviewDialog(
         check.clicked.connect(QMetaObject.Slot1<Boolean> { onCheckDuplicates() })
         buttons.addWidget(check)
         buttons.addStretch(1)
+        // The approved mockup of 2026-12-11: «Сохранить в базу» first and accent-emphasized
+        // (same native palette scheme as the operation form's «Сохранить»), then «Позже»/«Отклонить».
+        saveButton.applyAccentButtonStyle(defaultButton = true)
+        saveButton.clicked.connect(QMetaObject.Slot1<Boolean> { onSave() })
+        buttons.addWidget(saveButton)
         val later = QPushButton(Strings.RECEIPT_LATER)
         later.clicked.connect(QMetaObject.Slot1<Boolean> { reject() })
         buttons.addWidget(later)
         val rejectButton = QPushButton(Strings.RECEIPT_REJECT)
         rejectButton.clicked.connect(QMetaObject.Slot1<Boolean> { onReject() })
         buttons.addWidget(rejectButton)
-        saveButton.setDefault(true)
-        saveButton.clicked.connect(QMetaObject.Slot1<Boolean> { onSave() })
-        buttons.addWidget(saveButton)
         outer.addLayout(buttons)
 
         rebuildTable()
@@ -402,6 +414,18 @@ class ReceiptReviewDialog(
         }
 
     private companion object {
+        const val MERCHANT_ROW = 0
+        const val FIELDS_ROW = 1
+        const val LABEL_COLUMN = 0
+        const val DATE_COLUMN = 1
+        const val ACCOUNT_LABEL_COLUMN = 2
+        const val ACCOUNT_COLUMN = 3
+        const val CURRENCY_LABEL_COLUMN = 4
+        const val CURRENCY_COLUMN = 5
+        const val FIELD_SPAN = 5
+        const val DATE_STRETCH = 2
+        const val ACCOUNT_STRETCH = 2
+        const val CURRENCY_STRETCH = 1
         const val RECEIPT_DIALOG_WIDTH = 900
         const val RECEIPT_DIALOG_HEIGHT = 560
         const val COL_TEXT_WIDTH = 300

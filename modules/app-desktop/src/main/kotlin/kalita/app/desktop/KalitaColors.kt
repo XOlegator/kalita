@@ -4,7 +4,10 @@
 package kalita.app.desktop
 
 import io.qt.core.Qt
+import io.qt.gui.QColor
 import io.qt.gui.QGuiApplication
+import io.qt.gui.QPalette
+import io.qt.widgets.QPushButton
 
 /**
  * Theme-aware colors shared by the desktop widgets ([JournalTableModel] rows, the operation
@@ -22,3 +25,27 @@ internal fun accentBorderColor(): String = if (isDarkColorScheme()) "#4EA8A6" el
 
 /** Danger red — the calculator's "C". */
 internal fun dangerTextColor(): String = if (isDarkColorScheme()) "#E06C75" else "#B00020"
+
+/** Text on an accent-filled button (the 2026-12-11 mockups: dark teal button, near-black label). */
+internal fun accentButtonTextColor(): String = if (isDarkColorScheme()) "#1E2030" else "#FFFFFF"
+
+/**
+ * Native emphasis for the success buttons («Сохранить», «Сохранить и выйти», «Сохранить в базу»),
+ * the approved mockups of 2026-12-11: the button keeps being drawn by the platform style — only
+ * the palette roles the style uses for the button face, its text and the default-button highlight
+ * switch to Kalita's teal. No stylesheets, so shape, paddings, hover and keyboard behaviour stay
+ * the system theme's own, in dark and light themes alike; styles that ignore the palette roles
+ * simply render a normal system button, and [defaultButton] still marks the primary action.
+ */
+internal fun QPushButton.applyAccentButtonStyle(defaultButton: Boolean) {
+    val accent = QColor(accentBorderColor())
+    setPalette(
+        palette().also { pal ->
+            pal.setColor(QPalette.ColorRole.Button, accent)
+            pal.setColor(QPalette.ColorRole.ButtonText, QColor(accentButtonTextColor()))
+            pal.setColor(QPalette.ColorRole.Highlight, accent)
+            pal.setColor(QPalette.ColorRole.Accent, accent)
+        },
+    )
+    setDefault(defaultButton)
+}

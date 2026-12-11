@@ -151,12 +151,14 @@ class OperationFormDialog(
         // Buttons: Save, Save and Close, Check duplicates, Cancel
         val buttonLayout = QHBoxLayout()
         val saveBtn = QPushButton(Strings.SAVE)
-        // The primary action carries Kalita's teal accent (the approved mockups of 2026-12-08).
-        saveBtn.setStyleSheet("color: ${accentTextColor()}; border: 1px solid ${accentBorderColor()};")
+        // Both success actions carry Kalita's teal accent through the palette and look the same
+        // (the approved mockups of 2026-12-11); «Сохранить» stays the dialog's default button.
+        saveBtn.applyAccentButtonStyle(defaultButton = true)
         saveBtn.clicked.connect(QMetaObject.Slot1<Boolean> { saveOperation(closeAfter = false) })
         buttonLayout.addWidget(saveBtn)
 
         val saveCloseBtn = QPushButton(Strings.SAVE_AND_CLOSE)
+        saveCloseBtn.applyAccentButtonStyle(defaultButton = false)
         saveCloseBtn.clicked.connect(QMetaObject.Slot1<Boolean> { saveOperation(closeAfter = true) })
         buttonLayout.addWidget(saveCloseBtn)
 

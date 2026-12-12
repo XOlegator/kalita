@@ -7,6 +7,7 @@ import io.qt.core.QMetaObject
 import io.qt.core.QSize
 import io.qt.core.Qt
 import io.qt.gui.QAction
+import io.qt.gui.QColor
 import io.qt.gui.QKeySequence
 import io.qt.widgets.QLabel
 import io.qt.widgets.QMainWindow
@@ -65,6 +66,9 @@ private fun buildOpsToolbar(grid: JournalGrid): QToolBar {
         grid.controller.operationForm.newOperation()
         val dialog = OperationFormDialog(grid, grid.controller, Strings.NEW_OPERATION)
         if (dialog.exec() != 0) grid.refreshData(selectOperationId = dialog.savedOperationId)
+    }?.let { addAction ->
+        addAction.setIcon(MaterialIcons.icon("add_circle", QColor(accentButtonTextColor())))
+        (toolbar.widgetForAction(addAction) as? QToolButton)?.applyAccentButtonStyle()
     }
     addOpsAction(toolbar, "edit_document", Strings.EDIT, "Ctrl+Return") {
         editSelectedJournalRow(grid, isCopy = false)

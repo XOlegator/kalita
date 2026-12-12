@@ -7,7 +7,9 @@ import io.qt.core.Qt
 import io.qt.gui.QColor
 import io.qt.gui.QGuiApplication
 import io.qt.gui.QPalette
+import io.qt.widgets.QAbstractButton
 import io.qt.widgets.QPushButton
+import io.qt.widgets.QToolButton
 
 /**
  * Theme-aware colors shared by the desktop widgets ([JournalTableModel] rows, the operation
@@ -44,14 +46,17 @@ internal fun duplicatesBoxBorderColor(): String = if (isDarkColorScheme()) "#363
 internal fun accentButtonTextColor(): String = if (isDarkColorScheme()) "#1E2030" else "#FFFFFF"
 
 /**
- * Native emphasis for the success buttons («Сохранить», «Сохранить и выйти», «Сохранить в базу»),
- * the approved mockups of 2026-12-11: the button keeps being drawn by the platform style — only
- * the palette roles the style uses for the button face, its text and the default-button highlight
- * switch to Kalita's teal. No stylesheets, so shape, paddings, hover and keyboard behaviour stay
- * the system theme's own, in dark and light themes alike; styles that ignore the palette roles
- * simply render a normal system button, and [defaultButton] still marks the primary action.
+ * Native emphasis for primary action buttons («Сохранить», «Сохранить и выйти», «Сохранить в базу»,
+ * and «Добавить» on the journal toolbar), the approved mockups of 2026-12-11: the button keeps
+ * being drawn by the platform style — only the palette roles the style uses for the button face,
+ * its text/icon and the default-button highlight switch to Kalita's teal. No stylesheets, so
+ * shape, paddings, hover and keyboard behaviour stay the system theme's own, in dark and light
+ * themes alike; styles that ignore the palette roles simply render a normal system button.
+ *
+ * For a [QPushButton], [defaultButton] marks the primary dialog action; for a [QToolButton],
+ * auto-raise is disabled so the toolbar paints its accent fill at rest.
  */
-internal fun QPushButton.applyAccentButtonStyle(defaultButton: Boolean) {
+internal fun QAbstractButton.applyAccentButtonStyle(defaultButton: Boolean = false) {
     val accent = QColor(accentBorderColor())
     setPalette(
         palette().also { pal ->
@@ -61,5 +66,8 @@ internal fun QPushButton.applyAccentButtonStyle(defaultButton: Boolean) {
             pal.setColor(QPalette.ColorRole.Accent, accent)
         },
     )
-    setDefault(defaultButton)
+    when (this) {
+        is QPushButton -> setDefault(defaultButton)
+        is QToolButton -> setAutoRaise(false)
+    }
 }

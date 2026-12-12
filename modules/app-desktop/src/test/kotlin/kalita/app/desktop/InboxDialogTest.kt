@@ -4,8 +4,11 @@
 package kalita.app.desktop
 
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.qt.core.QDate
 import io.qt.core.QItemSelectionModel
 import io.qt.core.QMetaObject
+import io.qt.core.QModelIndex
 import io.qt.core.QSettings
 import io.qt.core.QTimer
 import io.qt.widgets.QApplication
@@ -22,7 +25,10 @@ import kalita.core.OperationDraft
 import kalita.core.OperationKind
 import kalita.presentation.Strings
 import kalita.storage.mdb.createDemoFixture
+import kalita.storage.mdb.createOperationFormFixture
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -106,6 +112,11 @@ class InboxDialogTest {
     private fun triggerAndConfirm(
         button: QPushButton,
         onModal: (QDialog) -> Unit,
+    ): Int = runWithModal({ button.click() }, onModal)
+
+    private fun runWithModal(
+        action: () -> Unit,
+        onModal: (QDialog) -> Unit,
     ): Int {
         var modalCount = 0
         val timedOut = AtomicBoolean(false)
@@ -132,7 +143,7 @@ class InboxDialogTest {
         )
         poller.start(10)
         try {
-            button.click()
+            action()
         } finally {
             poller.stop()
             watchdog.stop()
@@ -256,6 +267,216 @@ class InboxDialogTest {
             }
             QApplication.setOrganizationName(prevOrg)
             QApplication.setApplicationName(prevApp)
+        }
+    }
+
+    private fun openRichDraftController(dir: Path): Pair<AppController, String> {
+        val file = createOperationFormFixture(dir.resolve("Data.mdb").toFile())
+        val ctrl = AppController(AppSettings(dir.resolve("config")))
+        ctrl.openDatabase(file)
+        ctrl.addCurrency("Евро", "EUR")
+        ctrl.addAccount("Наличные")
+        ctrl.addCounterparty("Олег")
+        ctrl.addCounterparty("Магазин")
+        val dataset = (ctrl.state.value as AppState.Ready).dataset
+        val expenseType = dataset.operationTypes.first { it.kind == OperationKind.Expense }
+        val expenseItem = dataset.budgetItems.first { it.parentId == expenseType.budgetRootId }
+        val draft =
+            OperationDraft(
+                date = LocalDate.of(2026, 11, 10),
+                amount = BigDecimal("150.00"),
+                currencyId = dataset.currencies.first().id,
+                budgetItemId = expenseItem.id,
+                typeId = expenseType.id,
+                comment = "initial comment",
+                counterpartyId = dataset.counterparties.first { it.name == "Олег" }.id,
+                accountFrom = dataset.accounts.first().id,
+                accountTo = null,
+            )
+        val draftId =
+            AgentSession.open(file).use { agent ->
+                AddOperationsTool(agent)
+                    .execute(
+                        AddOperationsRequest(
+                            drafts = listOf(draft),
+                            mode = WriteMode.Draft,
+                            clientRequestId = "edit-ui",
+                            device = "agent:test",
+                        ),
+                    ).getValue("inbox")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+                    .getValue("id")
+                    .jsonPrimitive.content
+            }
+        return ctrl to draftId
+    }
+
+    private fun editDraftIntoIncomeAndSave(
+        form: OperationFormDialog,
+        ctrl: AppController,
+        draftId: String,
+    ): Boolean {
+        val dataset = (ctrl.state.value as AppState.Ready).dataset
+        val eur = dataset.currencies.first { it.name == "Евро" }
+        val cash = dataset.accounts.first { it.name == "Наличные" }
+        val shop = dataset.counterparties.first { it.name == "Магазин" }
+        val incomeType = dataset.operationTypes.first { it.kind == OperationKind.Income }
+        val incomeItem = dataset.budgetItems.first { it.parentId == incomeType.budgetRootId }
+
+        form.amountField.text() shouldBe "150,00"
+        form.commentField.toPlainText() shouldBe "initial comment"
+        form.dateEdit.setDate(QDate(2026, 11, 16))
+        form.amountField.setText("500,25")
+        form.currencyCombo.setCurrentText(eur.name!!)
+        val treeModel = checkNotNull(form.budgetItemPicker.treeView.model())
+        val incomeBranch = treeModel.index(0, 0, QModelIndex())
+        form.budgetItemPicker.treeView.setCurrentIndex(treeModel.index(0, 0, incomeBranch))
+        form.typeCombo.currentText() shouldBe incomeType.name
+        form.accountFromCombo.isEnabled shouldBe false
+        form.accountToCombo.isEnabled shouldBe true
+        form.counterpartyCombo.setCurrentText(shop.name!!)
+        form.accountToCombo.setCurrentText(cash.name!!)
+        form.commentField.setPlainText("income draft")
+        form.saveButton.click()
+
+        val savedVisible = form.isVisible
+        val midDraft = checkNotNull(ctrl.agentInboxDraft(draftId))
+        midDraft.date shouldBe LocalDate.of(2026, 11, 16)
+        midDraft.amount shouldBe BigDecimal("500.25")
+        midDraft.currencyId shouldBe eur.id
+        midDraft.typeId shouldBe incomeType.id
+        midDraft.budgetItemId shouldBe incomeItem.id
+        midDraft.counterpartyId shouldBe shop.id
+        midDraft.accountFrom shouldBe null
+        midDraft.accountTo shouldBe cash.id
+        midDraft.comment shouldBe "income draft"
+        (ctrl.state.value as AppState.Ready).dataset.operations.size shouldBe 0
+        return savedVisible
+    }
+
+    @Test
+    fun `double clicking an agent draft edits all fields and saves only to the inbox`(
+        @TempDir dir: Path,
+    ) {
+        val (ctrl, draftId) = openRichDraftController(dir)
+        try {
+            val dialog = InboxDialog(null, ctrl)
+            val model = checkNotNull(dialog.agents.model())
+            val dataset = (ctrl.state.value as AppState.Ready).dataset
+            val eur = dataset.currencies.first { it.name == "Евро" }
+            val cash = dataset.accounts.first { it.name == "Наличные" }
+            val card = dataset.accounts.first { it.id != cash.id }
+            val shop = dataset.counterparties.first { it.name == "Магазин" }
+            val transferType = dataset.operationTypes.first { it.kind == OperationKind.Transfer }
+
+            var savedVisibleAfterSave = false
+            val modals =
+                runWithModal(action = { dialog.agents.doubleClicked.emit(model.index(0, 0)) }) { modal ->
+                    val form = modal as OperationFormDialog
+                    savedVisibleAfterSave = editDraftIntoIncomeAndSave(form, ctrl, draftId)
+                    form.typeCombo.setCurrentText(transferType.name!!)
+                    form.accountFromCombo.isEnabled shouldBe true
+                    form.accountToCombo.isEnabled shouldBe true
+                    form.accountFromCombo.setCurrentText(card.name!!)
+                    form.accountToCombo.setCurrentText(cash.name!!)
+                    form.amountField.setText("777,00")
+                    form.commentField.setPlainText("transfer draft")
+                    form.saveCloseButton.click()
+                }
+
+            modals shouldBe 1
+            savedVisibleAfterSave shouldBe true
+            (ctrl.state.value as AppState.Ready).dataset.operations.size shouldBe 0
+            val finalDraft = checkNotNull(ctrl.agentInboxDraft(draftId))
+            finalDraft.typeId shouldBe transferType.id
+            finalDraft.accountFrom shouldBe card.id
+            finalDraft.accountTo shouldBe cash.id
+            finalDraft.amount shouldBe BigDecimal("777.00")
+            finalDraft.comment shouldBe "transfer draft"
+
+            val row =
+                (0 until agentHeaders.size).map { col ->
+                    dialog.agents
+                        .item(0, col)
+                        ?.text()
+                        .orEmpty()
+                }
+            row[agentHeaders.indexOf("Сумма")] shouldBe "777.00"
+            row[agentHeaders.indexOf("Валюта")] shouldBe eur.name
+            row[agentHeaders.indexOf("Тип")] shouldBe transferType.name
+            row[agentHeaders.indexOf("Статья")] shouldBe dataset.budgetItem(transferType.budgetRootId)?.name.orEmpty()
+            row[agentHeaders.indexOf("Контрагент")] shouldBe shop.name
+            row[agentHeaders.indexOf("Со счёта")] shouldBe card.name
+            row[agentHeaders.indexOf("На счёт")] shouldBe cash.name
+            row[agentHeaders.indexOf("Комментарий")] shouldBe "transfer draft"
+        } finally {
+            ctrl.closeDatabase()
+        }
+    }
+
+    @Test
+    fun `check duplicates in draft edit dialog checks the currently edited draft against the main database`(
+        @TempDir dir: Path,
+    ) {
+        val (ctrl, _) = openRichDraftController(dir)
+        try {
+            val dataset = (ctrl.state.value as AppState.Ready).dataset
+            val expenseType = dataset.operationTypes.first { it.kind == OperationKind.Expense }
+            val expenseItem = dataset.budgetItems.first { it.parentId == expenseType.budgetRootId }
+            ctrl.addOperation(
+                OperationDraft(
+                    date = LocalDate.of(2026, 11, 10),
+                    amount = BigDecimal("420.00"),
+                    currencyId = dataset.currencies.first().id,
+                    budgetItemId = expenseItem.id,
+                    typeId = expenseType.id,
+                    comment = "existing purchase",
+                    counterpartyId = null,
+                    accountFrom = dataset.accounts.first().id,
+                    accountTo = null,
+                ),
+            )
+            val journalId =
+                (ctrl.state.value as AppState.Ready)
+                    .dataset.operations
+                    .single()
+                    .id
+
+            val dialog = InboxDialog(null, ctrl)
+            val model = checkNotNull(dialog.agents.model())
+            var duplicateReportText = ""
+            var activeForm: OperationFormDialog? = null
+
+            val modals =
+                runWithModal(
+                    action = { dialog.agents.doubleClicked.emit(model.index(0, 0)) },
+                ) { modal ->
+                    when (modal) {
+                        is OperationFormDialog -> {
+                            activeForm = modal
+                            // Change amount to match the journal row before saving, then check duplicates.
+                            modal.amountField.setText("420,00")
+                            QTimer().apply {
+                                setSingleShot(true)
+                                timeout.connect(QMetaObject.Slot0 { modal.checkDuplicatesButton.click() })
+                                start(10)
+                            }
+                        }
+                        is QMessageBox -> {
+                            duplicateReportText = modal.text()
+                            checkNotNull(modal.button(QMessageBox.StandardButton.Ok)).click()
+                            activeForm?.cancelButton?.click()
+                        }
+                    }
+                }
+
+            modals shouldBe 2
+            duplicateReportText shouldContain "#$journalId"
+            duplicateReportText shouldContain "420,00"
+        } finally {
+            ctrl.closeDatabase()
         }
     }
 }

@@ -6,16 +6,21 @@ package kalita.app.desktop
 import io.kotest.matchers.ints.shouldBeInRange
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.qt.core.QEvent
 import io.qt.core.QItemSelectionModel
+import io.qt.core.QMetaObject
 import io.qt.core.QModelIndex
 import io.qt.core.QPoint
+import io.qt.core.QTimer
 import io.qt.core.Qt
 import io.qt.gui.QKeyEvent
 import io.qt.widgets.QApplication
 import io.qt.widgets.QLabel
+import io.qt.widgets.QMessageBox
 import io.qt.widgets.QPushButton
 import kalita.core.OperationDraft
+import kalita.core.OperationKind
 import kalita.storage.mdb.createOperationFormFixture
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -213,5 +218,59 @@ class OperationFormDialogTest {
         dialog.amountField.openCalculator()
         val reopened = dialog.amountField.findChildren(CalculatorPopup::class.java).single()
         reopened.isVisible shouldBe true
+    }
+
+    @Test
+    fun `check duplicates uses the current edited fields before saving`() {
+        val ctrl = controller()
+        val dataset = (ctrl.state.value as AppState.Ready).dataset
+        val expense = dataset.operationTypes.first { it.kind == OperationKind.Expense }
+        val expenseItem = dataset.budgetItems.first { it.parentId == expense.budgetRootId }
+        ctrl.addOperation(
+            OperationDraft(
+                date = LocalDate.of(2026, 11, 10),
+                amount = BigDecimal("350.00"),
+                currencyId = dataset.currencies.first().id,
+                budgetItemId = expenseItem.id,
+                typeId = expense.id,
+                accountFrom = dataset.accounts.first().id,
+            ),
+        )
+        val journalId =
+            (ctrl.state.value as AppState.Ready)
+                .dataset.operations
+                .single()
+                .id
+        ctrl.operationForm.editOperation(
+            OperationDraft(
+                date = LocalDate.of(2026, 11, 10),
+                amount = BigDecimal("100.00"),
+                currencyId = dataset.currencies.first().id,
+                budgetItemId = expenseItem.id,
+                typeId = expense.id,
+                accountFrom = dataset.accounts.first().id,
+            ),
+        )
+        val dialog = OperationFormDialog(null, ctrl, "Изменение операции — Kalita")
+        dialog.amountField.setText("350,00")
+
+        var shownText = ""
+        val poller = QTimer()
+        poller.timeout.connect(
+            QMetaObject.Slot0 {
+                val box = QApplication.activeModalWidget() as? QMessageBox ?: return@Slot0
+                shownText = box.text()
+                checkNotNull(box.button(QMessageBox.StandardButton.Ok)).click()
+            },
+        )
+        poller.start(10)
+        try {
+            dialog.checkDuplicatesButton.click()
+        } finally {
+            poller.stop()
+        }
+
+        shownText shouldContain "#$journalId"
+        shownText shouldContain "350,00"
     }
 }

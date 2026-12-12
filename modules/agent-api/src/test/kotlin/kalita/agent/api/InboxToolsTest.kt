@@ -5,6 +5,7 @@ package kalita.agent.api
 
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import kalita.core.OperationDraft
 import kalita.storage.api.DbLocation
 import kalita.storage.local.LocalStorageProvider
 import kalita.storage.local.defaultDataDirectory
@@ -392,6 +393,58 @@ class InboxToolsTest {
                 entry.containsKey(WHOLE_RECEIPT) shouldBe false
             }
             inboxDuplicatesHint(entries[1]) shouldBe "#${second.id} 05.01.2026 · 200,00"
+        }
+    }
+
+    @Test
+    fun `update_inbox edits a pending draft in inbox without writing to the database`(
+        @TempDir dir: Path,
+    ) {
+        withInboxSession(dir, "update") { session, ids ->
+            val store = InboxStore(session.dataDirectory)
+            val entry = store.add(inboxDraft(ids), "agent:test", "req-edit")
+            val updated =
+                OperationDraft(
+                    date = LocalDate.of(2026, 2, 10),
+                    amount = BigDecimal("499.50"),
+                    currencyId = ids.currencyRub,
+                    budgetItemId = ids.budgetTransport,
+                    typeId = ids.typeTransfer,
+                    comment = "transfer updated",
+                    counterpartyId = ids.counterpartyIvan,
+                    accountFrom = ids.accountCard,
+                    accountTo = ids.accountCash,
+                )
+
+            val ok = UpdateInboxTool(session).execute(entry.id, updated)
+            ok.getValue("ok").jsonPrimitive.boolean shouldBe true
+            ok.getValue("id").jsonPrimitive.content shouldBe entry.id
+            session.liveCount() shouldBe 0
+
+            val stored = store.readAll().single()
+            stored.id shouldBe entry.id
+            stored.createdAt shouldBe entry.createdAt
+            stored.device shouldBe "agent:test"
+            stored.clientRequestId shouldBe "req-edit"
+            stored.status shouldBe INBOX_STATUS_PENDING
+            stored.draft shouldBe updated
+
+            // Invalid draft (missing amount) or missing/non-pending entry is rejected cleanly.
+            val invalid = UpdateInboxTool(session).execute(entry.id, updated.copy(amount = null))
+            invalid.getValue("ok").jsonPrimitive.boolean shouldBe false
+            invalid.getValue("error").jsonPrimitive.content shouldBe "validation_failed"
+
+            val missing = UpdateInboxTool(session).execute("missing", updated)
+            missing.getValue("ok").jsonPrimitive.boolean shouldBe false
+
+            RejectInboxTool(session)
+                .execute(entry.id)
+                .getValue("ok")
+                .jsonPrimitive.boolean shouldBe true
+            UpdateInboxTool(session)
+                .execute(entry.id, updated)
+                .getValue("ok")
+                .jsonPrimitive.boolean shouldBe false
         }
     }
 }

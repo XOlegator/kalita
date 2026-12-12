@@ -114,6 +114,13 @@ internal class InboxStore(
             writeAll(readAll().map { if (it.id in target) it.copy(status = status) else it })
         }
 
+        fun updateDraft(
+            id: String,
+            draft: OperationDraft,
+        ) {
+            writeAll(readAll().map { if (it.id == id) it.copy(draft = draft) else it })
+        }
+
         private fun writeAll(entries: List<InboxEntry>) {
             val text = entries.joinToString("") { encode(it).toString() + "\n" }
             val temp = Files.createTempFile(directory.toPath(), "inbox-", ".tmp")

@@ -426,6 +426,8 @@ object Strings {
     const val DUPLICATES_ALL_REVIEWED = "Все похожие записи просмотрены."
 
     // Agent drafts in «Входящие» (FR-AG4) and the duplicate control over them
+    const val INBOX_TITLE = "Входящие"
+    const val EDIT_INBOX_DRAFT = "Изменение черновика"
     const val INBOX_POSSIBLE_DUPLICATES = "Похожие записи"
     const val INBOX_DRAFT = "Черновик агента"
     const val INBOX_WHOLE_RECEIPT = "Чек целиком"

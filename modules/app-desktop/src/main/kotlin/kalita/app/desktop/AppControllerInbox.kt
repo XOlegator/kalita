@@ -6,6 +6,7 @@ package kalita.app.desktop
 import kalita.agent.api.ApproveInboxTool
 import kalita.agent.api.ListInboxTool
 import kalita.agent.api.RejectInboxTool
+import kalita.agent.api.UpdateInboxTool
 import kalita.core.DuplicatePlan
 import kalita.core.DuplicateReport
 import kalita.core.OperationDraft
@@ -58,6 +59,12 @@ fun AppController.approveAgentInbox(
             }
         }
     }
+
+/** Updates a pending «Входящие» draft [id] in `inbox.jsonl` without touching `Data.mdb`. */
+fun AppController.updateAgentInboxDraft(
+    id: String,
+    draft: OperationDraft,
+): JsonObject = withAgentSession { UpdateInboxTool(it).execute(id, draft) }
 
 fun AppController.rejectAgentInbox(id: String): JsonObject = withAgentSession { RejectInboxTool(it).execute(id) }
 

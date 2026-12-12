@@ -4,6 +4,7 @@
 package kalita.android
 
 import kalita.agent.api.ReceiptReviewModel
+import kalita.agent.api.receiptTotalDraft
 import kalita.core.Dataset
 import kalita.core.DuplicateCandidate
 import kalita.core.DuplicateCheckOptions
@@ -11,6 +12,7 @@ import kalita.core.DuplicateControl
 import kalita.core.DuplicateReport
 import kalita.core.DuplicateScan
 import kalita.core.OperationDraft
+import kalita.core.ReceiptDuplicateCheck
 import kalita.plugin.reconcile.Decision
 import kalita.presentation.Strings
 import kalita.storage.local.DatabaseSettings
@@ -26,13 +28,16 @@ fun AndroidAppController.setDuplicateOptions(options: DuplicateCheckOptions) {
 }
 
 /** What the duplicate control would ask about a receipt the person is reviewing. */
-fun AndroidAppController.receiptDuplicateReport(model: ReceiptReviewModel): DuplicateReport {
+fun AndroidAppController.receiptDuplicateReport(
+    model: ReceiptReviewModel,
+    includeIncompleteTotal: Boolean = false,
+): DuplicateReport {
     val dataset = (state.value as? AndroidAppState.Ready)?.dataset ?: Dataset.EMPTY
-    return DuplicateControl.check(
+    return ReceiptDuplicateCheck.check(
         dataset,
         model.duplicateCandidates(),
         options = duplicateOptions(),
-        sumTotal = true,
+        totalDraftOverride = if (includeIncompleteTotal) model.receiptTotalDraft() else null,
     )
 }
 

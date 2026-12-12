@@ -12,7 +12,7 @@ import kalita.agent.api.ReceiptProposalStore
 import kalita.agent.api.ReceiptReviewModel
 import kalita.core.Dataset
 import kalita.core.DuplicatePlan
-import kalita.presentation.DuplicateTexts
+import kalita.presentation.ReceiptDuplicateTexts
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
 import kalita.storage.api.toOperationColumns
@@ -85,12 +85,12 @@ fun AndroidAppController.saveReceipt(
 fun AndroidAppController.deferReceipt(model: ReceiptReviewModel): Result<Unit> =
     runCatching {
         val dataset = (state.value as? AndroidAppState.Ready)?.dataset ?: error("Нет открытой базы")
-        val report = receiptDuplicateReport(model)
+        val report = receiptDuplicateReport(model, includeIncompleteTotal = true)
         val warning =
             if (report.clean) {
                 null
             } else {
-                DuplicateTexts.report(dataset, model.duplicateCandidates(), report)
+                ReceiptDuplicateTexts.report(dataset, report, model.rows.size)
             }
         receiptStore().saveReviewDraft(model.proposal.id, model.reviewDraft().copy(duplicateWarning = warning))
     }.map { }

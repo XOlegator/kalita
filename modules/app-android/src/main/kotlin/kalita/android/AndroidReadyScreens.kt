@@ -78,6 +78,7 @@ internal fun ReadyReceiptReview(
             ReceiptReviewCallbacks(
                 onDeleteFrames = { controller.deleteReceiptFrames(receipt) },
                 onCheck = { model -> controller.receiptDuplicateReport(model) },
+                onPreview = { model -> controller.receiptDuplicateReport(model, includeIncompleteTotal = true) },
                 onSave = { model, plan -> controller.saveReceipt(model, plan) },
                 onReject = { model, reason ->
                     controller.deferReceipt(model).mapCatching { _ ->

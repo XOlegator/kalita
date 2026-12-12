@@ -531,15 +531,16 @@ class DuplicateSession(
 
     fun actions(finding: DuplicateFinding): List<DuplicateAction> {
         val rows = finding.rows.map { it.operation.id }
+        val allMerged =
+            finding.candidates.isNotEmpty() && finding.candidates.all { slots[it].outcome is Outcome.Merge }
+        if (allMerged) return emptyList()
         val unclaimed = finding.candidates.count { slots[it].outcome == null }
         val whole = rows.size > 1 || rows.size == finding.candidates.size
         val canKeepOld = unclaimed > 0 && whole && source != DuplicateSource.EDIT && rows.none { it in replaced }
         return buildList {
             if (rows.none { it in kept }) add(DuplicateAction.REPLACE)
             if (canKeepOld) add(DuplicateAction.KEEP_OLD)
-            if (unclaimed > 0 || finding.candidates.any { slots[it].outcome is Outcome.Merge }) {
-                add(DuplicateAction.KEEP_BOTH)
-            }
+            add(DuplicateAction.KEEP_BOTH)
             if (source == DuplicateSource.RECEIPT ||
                 source == DuplicateSource.IMPORT ||
                 source == DuplicateSource.INBOX

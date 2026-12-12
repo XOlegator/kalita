@@ -26,6 +26,20 @@ internal fun accentBorderColor(): String = if (isDarkColorScheme()) "#4EA8A6" el
 /** Danger red — the calculator's "C". */
 internal fun dangerTextColor(): String = if (isDarkColorScheme()) "#E06C75" else "#B00020"
 
+/** Positive green — matching totals and receipt-expansion hints. */
+internal fun successTextColor(): String = if (isDarkColorScheme()) "#72C987" else "#2E7D32"
+
+/** Coral/red label for repeated itemized receipts («Повтор:»). */
+internal fun repeatLabelColor(): String = if (isDarkColorScheme()) "#E78284" else "#B00020"
+
+/** Muted secondary label color. */
+internal fun mutedTextColor(): String = if (isDarkColorScheme()) "#9090AB" else "#5C6370"
+
+/** Duplicate summary container colors in the receipt review dialog (2026-12-12 mockup). */
+internal fun duplicatesBoxBackgroundColor(): String = if (isDarkColorScheme()) "#181926" else "#F4F5F7"
+
+internal fun duplicatesBoxBorderColor(): String = if (isDarkColorScheme()) "#363A4F" else "#D0D7DE"
+
 /** Text on an accent-filled button (the 2026-12-11 mockups: dark teal button, near-black label). */
 internal fun accentButtonTextColor(): String = if (isDarkColorScheme()) "#1E2030" else "#FFFFFF"
 

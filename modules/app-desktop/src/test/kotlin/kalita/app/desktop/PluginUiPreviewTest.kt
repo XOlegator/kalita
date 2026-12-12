@@ -10,10 +10,10 @@ import kalita.agent.api.AddOperationsTool
 import kalita.agent.api.AgentSession
 import kalita.agent.api.WriteMode
 import kalita.core.DuplicateCandidate
-import kalita.core.DuplicateControl
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
 import kalita.core.OperationDraft
+import kalita.core.ReceiptDuplicateCheck
 import kalita.platform.NoopSecretStore
 import kalita.presentation.Strings
 import kalita.storage.mdb.createDemoFixture
@@ -98,10 +98,7 @@ class PluginUiPreviewTest {
     ) {
         val receiptDate = LocalDate.of(2026, 11, 9)
         ctrl.addOperation(
-            OperationDraft(receiptDate, BigDecimal("160.00"), ctx.rsd, food, ctx.expense, null, null, ctx.card, null),
-        )
-        ctrl.addOperation(
-            OperationDraft(receiptDate, BigDecimal("90.00"), ctx.rsd, food, ctx.expense, "Хлеб", null, ctx.card, null),
+            OperationDraft(receiptDate, BigDecimal("1550.00"), ctx.rsd, food, ctx.expense, null, null, ctx.card, null),
         )
         val dataset = (ctrl.state.value as AppState.Ready).dataset
         val receiptModel =
@@ -114,7 +111,7 @@ class PluginUiPreviewTest {
         val receiptSession =
             DuplicateSession(
                 receiptCandidates,
-                DuplicateControl.check(dataset, receiptCandidates, sumTotal = true),
+                ReceiptDuplicateCheck.check(dataset, receiptCandidates),
                 DuplicateSource.RECEIPT,
             )
         render(DuplicateConflictDialog(null, dataset, receiptSession), outDir, "duplicate-conflict-receipt.png")

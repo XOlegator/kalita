@@ -3,6 +3,7 @@
 
 package kalita.android
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,8 +29,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kalita.agent.api.ReceiptProposal
 import kalita.agent.api.ReceiptReviewModel
@@ -37,8 +43,14 @@ import kalita.core.BudgetItem
 import kalita.core.Dataset
 import kalita.core.DuplicateSession
 import kalita.presentation.Formatter
+import kalita.presentation.ReceiptDuplicateKind
+import kalita.presentation.ReceiptDuplicateLine
 import kalita.presentation.Strings
 import java.io.File
+
+private const val DARK_REPEAT_HEX = 0xFFE78284
+private const val DARK_EXPAND_HEX = 0xFF72C987
+private const val LIGHT_EXPAND_HEX = 0xFF2E7D32
 
 internal data class ReceiptReviewBodyModel(
     val dataset: Dataset,
@@ -51,6 +63,8 @@ internal data class ReceiptReviewBodyModel(
     val readOnly: Boolean,
     val saveError: String?,
     val problems: List<String>,
+    val duplicateLines: List<ReceiptDuplicateLine>,
+    val duplicateTruncated: Boolean,
 )
 
 internal data class DecisionDialogsState(
@@ -107,8 +121,48 @@ internal fun ReceiptReviewBodyContent(
         if (review.readOnly) {
             Text("База открыта только для чтения — сохранить нельзя", color = MaterialTheme.colorScheme.error)
         }
+        if (review.duplicateLines.isNotEmpty()) {
+            ReceiptDuplicateBanner(review.duplicateLines, review.duplicateTruncated)
+        }
         OutlinedButton(onClick = cb.onCheckDuplicates, modifier = Modifier.fillMaxWidth()) {
             Text(Strings.DUPLICATES_CHECK_BUTTON)
+        }
+    }
+}
+
+@Composable
+private fun ReceiptDuplicateBanner(
+    lines: List<ReceiptDuplicateLine>,
+    truncated: Boolean,
+) {
+    val dark = isSystemInDarkTheme()
+    val repeatColor = if (dark) Color(DARK_REPEAT_HEX) else MaterialTheme.colorScheme.error
+    val expandColor = Color(if (dark) DARK_EXPAND_HEX else LIGHT_EXPAND_HEX)
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                Strings.DUPLICATES_RECEIPT_HEADER,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            for (line in lines) {
+                val labelColor = if (line.kind == ReceiptDuplicateKind.REPEAT) repeatColor else expandColor
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = labelColor)) { append(line.label) }
+                        append(" ")
+                        append(line.text)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (truncated) {
+                Text(
+                    Strings.DUPLICATES_TRUNCATED,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

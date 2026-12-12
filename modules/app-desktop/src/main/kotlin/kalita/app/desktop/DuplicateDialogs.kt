@@ -28,6 +28,7 @@ import kalita.core.DuplicateCheckMode
 import kalita.core.DuplicateCheckOptions
 import kalita.core.DuplicateFinding
 import kalita.core.DuplicateSession
+import kalita.core.DuplicateSource
 import kalita.core.EnrichChange
 import kalita.presentation.DuplicateStrings
 import kalita.presentation.DuplicateTexts
@@ -146,10 +147,17 @@ internal class DuplicateConflictDialog(
         info.setText(DuplicateTexts.finding(dataset, session.candidates, finding))
         val actions = session.actions(finding).filterNot { it == DuplicateAction.DISCARD }
         clearLayout(actionsLayout)
-        // «Оставить и дополнить» is the cautious answer — nothing new reaches the journal — so it is the default.
+        // «Оставить и дополнить» is the cautious answer for repeats; expanding one sparse row into
+        // a receipt's lines defaults to «Заменить» (so the sparse row is replaced by the breakdown).
+        val expandReceipt =
+            session.source == DuplicateSource.RECEIPT &&
+                finding.rows.size == 1 &&
+                finding.candidates.size > 1
         val default =
-            actions.firstOrNull { it == DuplicateAction.KEEP_OLD }
-                ?: actions.firstOrNull { it == DuplicateAction.KEEP_BOTH }
+            when {
+                expandReceipt -> actions.firstOrNull { it == DuplicateAction.REPLACE }
+                else -> actions.firstOrNull { it == DuplicateAction.KEEP_OLD }
+            } ?: actions.firstOrNull { it == DuplicateAction.KEEP_BOTH }
                 ?: actions.firstOrNull()
         radios =
             actions.map { action ->

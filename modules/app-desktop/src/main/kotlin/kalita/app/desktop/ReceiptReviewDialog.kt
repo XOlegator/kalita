@@ -25,15 +25,16 @@ import kalita.agent.api.ReceiptProposal
 import kalita.agent.api.ReceiptReviewModel
 import kalita.agent.api.budgetPath
 import kalita.agent.api.receiptImageAvailable
+import kalita.agent.api.receiptTotalDraft
 import kalita.core.Dataset
 import kalita.core.DuplicateCheckMode
-import kalita.core.DuplicateControl
 import kalita.core.DuplicatePlan
 import kalita.core.DuplicateReport
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
-import kalita.presentation.DuplicateTexts
+import kalita.core.ReceiptDuplicateCheck
 import kalita.presentation.Formatter
+import kalita.presentation.ReceiptDuplicateTexts
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import java.time.LocalDate
@@ -70,7 +71,7 @@ class ReceiptReviewDialog(
     private val table = QTableWidget(0, 4)
     private val totalLabel = QLabel()
     private val problemsLabel = QLabel()
-    private val duplicatesLabel = QLabel()
+    private val duplicatesBox = ReceiptDuplicatesBox()
     private val saveButton = QPushButton(Strings.RECEIPT_SAVE)
 
     private val accounts = dataset.accounts.filter { !it.deleted }
@@ -198,12 +199,10 @@ class ReceiptReviewDialog(
 
         totalLabel.setTextFormat(Qt.TextFormat.RichText)
         outer.addWidget(totalLabel)
-        problemsLabel.setStyleSheet("color: #b00020;")
+        problemsLabel.setStyleSheet("color: ${dangerTextColor()};")
         problemsLabel.setWordWrap(true)
         outer.addWidget(problemsLabel)
-        duplicatesLabel.setWordWrap(true)
-        duplicatesLabel.setTextFormat(Qt.TextFormat.PlainText)
-        outer.addWidget(duplicatesLabel)
+        outer.addWidget(duplicatesBox.widget)
 
         val buttons = QHBoxLayout()
         if (receiptImageAvailable(proposal.imagePath)) {
@@ -282,8 +281,10 @@ class ReceiptReviewDialog(
         val diffText =
             when {
                 diff == null -> ""
-                diff.signum() == 0 -> " &nbsp;<span style=\"color:#2e7d32;\">✓ сходится</span>"
-                else -> " &nbsp;<span style=\"color:#b00020;\">расхождение ${Formatter.amount(diff)}</span>"
+                diff.signum() == 0 -> " &nbsp;<span style=\"color:${successTextColor()};\">✓ сходится</span>"
+                else ->
+                    " &nbsp;<span style=\"color:${dangerTextColor()};\">" +
+                        "расхождение ${Formatter.amount(diff)}</span>"
             }
         totalLabel.setText(sumText + receiptText + diffText)
         model.rows.forEachIndexed { i, row ->
@@ -292,19 +293,18 @@ class ReceiptReviewDialog(
         }
         val problems = model.problems()
         problemsLabel.setText(problems.joinToString("\n"))
+        problemsLabel.setVisible(problems.isNotEmpty())
         saveButton.setEnabled(problems.isEmpty())
-        duplicatesLabel.setText(
-            currentReport()?.let { DuplicateTexts.report(dataset, model.duplicateCandidates(), it) }.orEmpty(),
-        )
+        duplicatesBox.render(dataset, currentReport(includeIncompleteTotal = true), model.rows.size)
     }
 
-    private fun currentReport(): DuplicateReport? =
+    private fun currentReport(includeIncompleteTotal: Boolean = false): DuplicateReport? =
         try {
-            DuplicateControl.check(
+            ReceiptDuplicateCheck.check(
                 dataset,
                 model.duplicateCandidates(),
                 options = controller.duplicateOptions(),
-                sumTotal = true,
+                totalDraftOverride = if (includeIncompleteTotal) model.receiptTotalDraft() else null,
             )
         } catch (_: IllegalArgumentException) {
             null
@@ -348,7 +348,7 @@ class ReceiptReviewDialog(
         return when (DuplicateConflictDialog(this, dataset, session).run()) {
             DuplicateConflictDialog.Result.Applied -> session.plan()
             DuplicateConflictDialog.Result.Later -> {
-                model.duplicateWarning = DuplicateTexts.report(dataset, model.duplicateCandidates(), report)
+                model.duplicateWarning = ReceiptDuplicateTexts.report(dataset, report, model.rows.size)
                 saveReviewDraft()
                 outcome = Outcome.Later
                 accept()
@@ -397,8 +397,8 @@ class ReceiptReviewDialog(
     private fun saveReviewDraft(): Boolean =
         try {
             model.duplicateWarning =
-                currentReport()
-                    ?.let { DuplicateTexts.report(dataset, model.duplicateCandidates(), it) }
+                currentReport(includeIncompleteTotal = true)
+                    ?.let { ReceiptDuplicateTexts.report(dataset, it, model.rows.size) }
                     ?.ifEmpty { null }
             controller.saveReceiptReviewDraft(model)
             true

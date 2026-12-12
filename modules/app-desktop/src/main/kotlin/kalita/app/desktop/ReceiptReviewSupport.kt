@@ -4,10 +4,13 @@
 package kalita.app.desktop
 
 import io.qt.core.QMetaObject
+import io.qt.core.Qt
 import io.qt.gui.QPixmap
 import io.qt.widgets.QDialog
+import io.qt.widgets.QFrame
 import io.qt.widgets.QHBoxLayout
 import io.qt.widgets.QLabel
+import io.qt.widgets.QLayout
 import io.qt.widgets.QPushButton
 import io.qt.widgets.QScrollArea
 import io.qt.widgets.QVBoxLayout
@@ -15,7 +18,10 @@ import io.qt.widgets.QWidget
 import kalita.agent.api.ReceiptReviewModel
 import kalita.agent.api.budgetPath
 import kalita.core.Dataset
+import kalita.core.DuplicateReport
 import kalita.core.OperationKind
+import kalita.presentation.ReceiptDuplicateKind
+import kalita.presentation.ReceiptDuplicateTexts
 import kalita.presentation.Strings
 import java.math.BigDecimal
 
@@ -23,6 +29,8 @@ private const val ITEM_PICKER_WIDTH = 400
 private const val ITEM_PICKER_HEIGHT = 500
 private const val IMAGE_VIEWER_WIDTH = 700
 private const val IMAGE_VIEWER_HEIGHT = 800
+private const val DUPLICATES_BOX_PADDING = 8
+private const val DUPLICATES_BOX_SPACING = 4
 
 internal fun parseReceiptAmount(s: String): BigDecimal? =
     s
@@ -90,3 +98,104 @@ internal fun agentOriginText(
     } else {
         budgetPath(dataset, origin.budgetItemId) ?: "—"
     }
+
+/**
+ * Styled summary box at the bottom of the receipt review dialog showing whole-receipt duplicate
+ * findings («Повтор:» / «Раскрытие:»), matching the 2026-12-12 dark/light theme mockup.
+ */
+internal class ReceiptDuplicatesBox {
+    val widget =
+        QFrame().apply {
+            setObjectName("receiptDuplicatesBox")
+            setVisible(false)
+        }
+    private val layout =
+        QVBoxLayout(widget).apply {
+            setContentsMargins(
+                DUPLICATES_BOX_PADDING,
+                DUPLICATES_BOX_PADDING,
+                DUPLICATES_BOX_PADDING,
+                DUPLICATES_BOX_PADDING,
+            )
+            setSpacing(DUPLICATES_BOX_SPACING)
+        }
+    private val header =
+        QLabel(Strings.DUPLICATES_RECEIPT_HEADER).apply {
+            setWordWrap(true)
+        }
+    private val linesLayout = QVBoxLayout().apply { setSpacing(DUPLICATES_BOX_SPACING) }
+
+    init {
+        layout.addWidget(header)
+        layout.addLayout(linesLayout)
+    }
+
+    fun render(
+        dataset: Dataset,
+        report: DuplicateReport?,
+        receiptLineCount: Int,
+    ) {
+        clearLayout(linesLayout)
+        val lines = report?.let { ReceiptDuplicateTexts.lines(dataset, it, receiptLineCount) }.orEmpty()
+        if (lines.isEmpty()) {
+            widget.setVisible(false)
+            return
+        }
+        widget.setStyleSheet(
+            "#receiptDuplicatesBox { " +
+                "background-color: ${duplicatesBoxBackgroundColor()}; " +
+                "border: 1px solid ${duplicatesBoxBorderColor()}; " +
+                "border-radius: 3px; " +
+                "}",
+        )
+        header.setStyleSheet("color: ${mutedTextColor()};")
+        for (line in lines) {
+            val labelColor =
+                when (line.kind) {
+                    ReceiptDuplicateKind.REPEAT -> repeatLabelColor()
+                    ReceiptDuplicateKind.EXPAND -> successTextColor()
+                }
+            val row =
+                QLabel(
+                    "<span style=\"color:$labelColor;\">${escapeHtml(line.label)}</span>" +
+                        "&nbsp; ${escapeHtml(line.text)}",
+                ).apply {
+                    setTextFormat(Qt.TextFormat.RichText)
+                    setWordWrap(true)
+                    setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                }
+            linesLayout.addWidget(row)
+        }
+        if (report?.truncated == true) {
+            val truncated =
+                QLabel(Strings.DUPLICATES_TRUNCATED).apply {
+                    setWordWrap(true)
+                    setStyleSheet("color: ${mutedTextColor()};")
+                }
+            linesLayout.addWidget(truncated)
+        }
+        widget.setVisible(true)
+    }
+
+    internal fun renderedTexts(): List<String> =
+        (0 until linesLayout.count()).mapNotNull { index ->
+            (linesLayout.itemAt(index)?.widget() as? QLabel)?.text()
+        }
+
+    private fun clearLayout(target: QLayout) {
+        while (target.count() > 0) {
+            val child = target.takeAt(0)?.widget()
+            if (child != null) {
+                child.setVisible(false)
+                child.setParent(null)
+            }
+        }
+    }
+
+    private fun escapeHtml(text: String): String =
+        text
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+}

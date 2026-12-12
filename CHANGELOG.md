@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.1](https://github.com/XOlegator/kalita/compare/v0.25.0...v0.25.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **receipts:** check whole receipt for duplicates and desktop UX refinements ([#189](https://github.com/XOlegator/kalita/issues/189)) ([506b9da](https://github.com/XOlegator/kalita/commit/506b9da4046daccdf1c10803960926e1bef5a7b8))
+
 ## [0.25.0](https://github.com/XOlegator/kalita/compare/v0.24.1...v0.25.0) (2026-12-12)
 
 

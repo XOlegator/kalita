@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/XOlegator/kalita/compare/v0.24.1...v0.25.0) (2026-12-12)
+
+
+### Features
+
+* **desktop:** native accent for success buttons; receipt dialog layout per the 2026-12-11 mockups ([#187](https://github.com/XOlegator/kalita/issues/187)) ([6c1eb14](https://github.com/XOlegator/kalita/commit/6c1eb14d89c875e13fb28c6e302c68a15488ff0c))
+
 ## [0.24.1](https://github.com/XOlegator/kalita/compare/v0.24.0...v0.24.1) (2026-12-10)
 
 

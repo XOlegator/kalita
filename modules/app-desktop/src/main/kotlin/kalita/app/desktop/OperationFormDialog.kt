@@ -31,30 +31,41 @@ import kalita.presentation.DuplicateTexts
 import kalita.presentation.Formatter
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.LocalDate
 
 /**
- * Dialog for adding, editing, or copying an operation (dev_plan.md §6.4, FR-21).
- * Uses [OperationFormPresenter][kalita.presentation.OperationFormPresenter] for validation.
+ * Dialog for adding, editing, or copying an operation (dev_plan.md §6.4, FR-21), or editing a
+ * pending agent draft from «Входящие». Uses
+ * [OperationFormPresenter][kalita.presentation.OperationFormPresenter] for validation.
  *
  * @param editId if non-null, the dialog updates this operation instead of creating a new one.
+ * @param inboxId if non-null, the dialog updates this pending «Входящие» draft instead of writing
+ *   to the main database.
  */
 class OperationFormDialog(
     parent: QWidget?,
     private val controller: AppController,
     title: String,
     private val editId: Long? = null,
+    private val inboxId: String? = null,
 ) : QDialog(parent) {
     internal val typeCombo = QComboBox()
     internal val amountField = AmountField()
     internal val currencyCombo = QComboBox()
-    private val dateEdit = QDateEdit()
-    private val counterpartyCombo = QComboBox()
-    private val accountFromCombo = QComboBox()
-    private val accountToCombo = QComboBox()
+    internal val dateEdit = QDateEdit()
+    internal val counterpartyCombo = QComboBox()
+    internal val accountFromCombo = QComboBox()
+    internal val accountToCombo = QComboBox()
     internal val budgetItemPicker = BudgetItemPicker(controller)
-    private val commentField = QTextEdit()
-    private val errorLabel = QLabel()
+    internal val commentField = QTextEdit()
+    internal val errorLabel = QLabel()
+    internal val saveButton = QPushButton(Strings.SAVE)
+    internal val saveCloseButton = QPushButton(Strings.SAVE_AND_CLOSE)
+    internal val checkDuplicatesButton = QPushButton(Strings.DUPLICATES_CHECK_BUTTON)
+    internal val cancelButton = QPushButton(Strings.CANCEL)
 
     private val types =
         controller.dictionary.state.value.operationTypes
@@ -76,6 +87,7 @@ class OperationFormDialog(
         private set
 
     init {
+        require(editId == null || inboxId == null) { "editId and inboxId are mutually exclusive" }
         setWindowTitle(title)
         resize(FORM_WIDTH, FORM_HEIGHT)
         val outerLayout = QVBoxLayout(this)
@@ -150,25 +162,21 @@ class OperationFormDialog(
 
         // Buttons: Save, Save and Close, Check duplicates, Cancel
         val buttonLayout = QHBoxLayout()
-        val saveBtn = QPushButton(Strings.SAVE)
         // Both success actions carry Kalita's teal accent through the palette and look the same
         // (the approved mockups of 2026-12-11); «Сохранить» stays the dialog's default button.
-        saveBtn.applyAccentButtonStyle(defaultButton = true)
-        saveBtn.clicked.connect(QMetaObject.Slot1<Boolean> { saveOperation(closeAfter = false) })
-        buttonLayout.addWidget(saveBtn)
+        saveButton.applyAccentButtonStyle(defaultButton = true)
+        saveButton.clicked.connect(QMetaObject.Slot1<Boolean> { saveOperation(closeAfter = false) })
+        buttonLayout.addWidget(saveButton)
 
-        val saveCloseBtn = QPushButton(Strings.SAVE_AND_CLOSE)
-        saveCloseBtn.applyAccentButtonStyle(defaultButton = false)
-        saveCloseBtn.clicked.connect(QMetaObject.Slot1<Boolean> { saveOperation(closeAfter = true) })
-        buttonLayout.addWidget(saveCloseBtn)
+        saveCloseButton.applyAccentButtonStyle(defaultButton = false)
+        saveCloseButton.clicked.connect(QMetaObject.Slot1<Boolean> { saveOperation(closeAfter = true) })
+        buttonLayout.addWidget(saveCloseButton)
 
-        val checkBtn = QPushButton(Strings.DUPLICATES_CHECK_BUTTON)
-        checkBtn.clicked.connect(QMetaObject.Slot1<Boolean> { onCheckDuplicates() })
-        buttonLayout.addWidget(checkBtn)
+        checkDuplicatesButton.clicked.connect(QMetaObject.Slot1<Boolean> { onCheckDuplicates() })
+        buttonLayout.addWidget(checkDuplicatesButton)
 
-        val cancelBtn = QPushButton(Strings.CANCEL)
-        cancelBtn.clicked.connect(this::reject)
-        buttonLayout.addWidget(cancelBtn)
+        cancelButton.clicked.connect(this::reject)
+        buttonLayout.addWidget(cancelButton)
         outerLayout.addLayout(buttonLayout)
 
         loadDraftToForm()
@@ -181,13 +189,17 @@ class OperationFormDialog(
         offset: Int = 1,
     ) {
         val idx = targetId?.let { id -> ids.indexOfFirst { it == id } }
-        if (idx != null && idx >= 0) combo.setCurrentIndex(idx + offset)
+        if (idx != null && idx >= 0) {
+            combo.setCurrentIndex(idx + offset)
+        } else if (offset > 0) {
+            combo.setCurrentIndex(0)
+        }
     }
 
     private fun loadDraftToForm() {
         val draft = controller.operationForm.state.value.draft
         selectId(typeCombo, types.map { it.id }, draft.typeId)
-        draft.amount?.let { amountField.setText(Formatter.amount(it)) }
+        draft.amount?.let { amountField.setText(Formatter.amount(it)) } ?: amountField.clear()
         selectId(currencyCombo, currencies.map { it.id }, draft.currencyId, offset = 0)
         val d = draft.date ?: LocalDate.now()
         dateEdit.setDate(QDate(d.year, d.monthValue, d.dayOfMonth))
@@ -195,7 +207,7 @@ class OperationFormDialog(
         selectId(accountFromCombo, accounts.map { it.id }, draft.accountFrom)
         selectId(accountToCombo, accounts.map { it.id }, draft.accountTo)
         budgetItemPicker.selectedId = draft.budgetItemId
-        draft.comment?.let(commentField::setPlainText)
+        commentField.setPlainText(draft.comment.orEmpty())
         updateAccountFieldsEnabled()
     }
 
@@ -215,10 +227,10 @@ class OperationFormDialog(
         val counterpartyId = counterparties.getOrNull(cpIdx)?.id
 
         val afIdx = accountFromCombo.currentIndex() - 1
-        val accountFrom = accounts.getOrNull(afIdx)?.id
+        val accountFrom = if (accountFromCombo.isEnabled) accounts.getOrNull(afIdx)?.id else null
 
         val atIdx = accountToCombo.currentIndex() - 1
-        val accountTo = accounts.getOrNull(atIdx)?.id
+        val accountTo = if (accountToCombo.isEnabled) accounts.getOrNull(atIdx)?.id else null
 
         val budgetItemId = budgetItemPicker.selectedId
 
@@ -251,13 +263,17 @@ class OperationFormDialog(
 
     /** «Проверить дубли» — the on-demand preview, without deciding or saving. */
     private fun onCheckDuplicates() {
-        val (dataset, report) = checkDraftDuplicates(controller, editId) ?: return
+        val enteredDraft = buildDraft()
+        controller.operationForm.updateField { enteredDraft }
+        val draft = controller.operationForm.state.value.draft
+        val (dataset, report) = checkDraftDuplicates(controller, editId, draft) ?: return
+        val candidateLabel = if (inboxId != null) Strings.INBOX_DRAFT else Strings.OPERATION_TITLE
         val text =
             report
                 ?.let {
                     DuplicateTexts.report(
                         dataset,
-                        listOf(DuplicateCandidate(Strings.OPERATION_TITLE, controller.operationForm.state.value.draft)),
+                        listOf(DuplicateCandidate(candidateLabel, draft)),
                         it,
                     )
                 }.orEmpty()
@@ -273,6 +289,18 @@ class OperationFormDialog(
             errorLabel.setText(formState.errors.joinToString("\n") { Strings.validationError(it) })
             return
         }
+        val targetInboxId = inboxId
+        if (targetInboxId != null) {
+            saveInboxDraft(targetInboxId, draft, closeAfter)
+        } else {
+            saveDatabaseOperation(draft, closeAfter)
+        }
+    }
+
+    private fun saveDatabaseOperation(
+        draft: OperationDraft,
+        closeAfter: Boolean,
+    ) {
         val dataset = (controller.state.value as? AppState.Ready)?.dataset ?: Dataset.EMPTY
         val plan = resolveOperationDuplicates(this, controller, editId, dataset, draft) ?: return
         val result =
@@ -304,6 +332,30 @@ class OperationFormDialog(
         }
     }
 
+    private fun saveInboxDraft(
+        targetInboxId: String,
+        draft: OperationDraft,
+        closeAfter: Boolean,
+    ) {
+        runCatching { controller.updateAgentInboxDraft(targetInboxId, draft) }
+            .onSuccess { result ->
+                if (result["ok"]?.jsonPrimitive?.booleanOrNull == true) {
+                    saved = true
+                    errorLabel.setText("")
+                    if (closeAfter) accept()
+                } else {
+                    val reason = result["error"]?.jsonPrimitive?.contentOrNull ?: result.toString()
+                    QMessageBox.warning(this, Strings.INBOX_TITLE, "Не удалось сохранить черновик: $reason")
+                }
+            }.onFailure { err ->
+                QMessageBox.warning(
+                    this,
+                    Strings.INBOX_TITLE,
+                    "Не удалось сохранить черновик: ${err.message ?: err}",
+                )
+            }
+    }
+
     override fun exec(): Int {
         super.exec()
         return if (saved) 1 else 0
@@ -320,9 +372,9 @@ class OperationFormDialog(
 private fun checkDraftDuplicates(
     controller: AppController,
     editId: Long?,
+    draft: OperationDraft,
 ): Pair<Dataset, DuplicateReport?>? {
     val dataset = (controller.state.value as? AppState.Ready)?.dataset ?: return null
-    val draft = controller.operationForm.state.value.draft
     val report =
         try {
             DuplicateControl.check(

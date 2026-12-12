@@ -3,9 +3,12 @@
 
 package kalita.app.desktop
 
+import io.qt.core.QItemSelectionModel
 import io.qt.core.QMetaObject
+import io.qt.core.QModelIndex
 import io.qt.widgets.QAbstractItemView
 import io.qt.widgets.QDialog
+import io.qt.widgets.QHBoxLayout
 import io.qt.widgets.QLabel
 import io.qt.widgets.QMessageBox
 import io.qt.widgets.QPushButton
@@ -114,32 +117,40 @@ internal class InboxDialog(
     internal val rejectButton = QPushButton("Отклонить")
 
     init {
-        setWindowTitle("Входящие")
+        setWindowTitle(Strings.INBOX_TITLE)
         resize(INBOX_DIALOG_WIDTH, INBOX_DIALOG_HEIGHT)
         val layout = QVBoxLayout(this)
         val tabs = QTabWidget()
         val agentPage = io.qt.widgets.QWidget()
         val agentLayout = QVBoxLayout(agentPage)
         agentLayout.addWidget(agentStatus)
+        agents.doubleClicked.connect(
+            QMetaObject.Slot1<QModelIndex> { index -> if (index.isValid) editAgentDraft(index.row()) },
+        )
         agentLayout.addWidget(agents, 1)
+        val agentButtons = QHBoxLayout()
+        approveButton.applyAccentButtonStyle(defaultButton = false)
         approveButton.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = true) })
-        agentLayout.addWidget(approveButton)
+        agentButtons.addWidget(approveButton)
         // The duplicate control on demand, whatever the check mode (dev_plan.md «Контроль дублей»).
         checkDuplicatesButton.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = true, checkDuplicates = true) })
-        agentLayout.addWidget(checkDuplicatesButton)
+        agentButtons.addWidget(checkDuplicatesButton)
         rejectButton.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = false) })
-        agentLayout.addWidget(rejectButton)
+        agentButtons.addWidget(rejectButton)
+        agentLayout.addLayout(agentButtons)
         tabs.addTab(agentPage, "Черновики агентов")
         val recoveryPage = io.qt.widgets.QWidget()
         val recoveryLayout = QVBoxLayout(recoveryPage)
         recoveryLayout.addWidget(recoveryStatus)
         recoveryLayout.addWidget(recovery, 1)
+        val recoveryButtons = QHBoxLayout()
         val committed = QPushButton("Операция записана")
         committed.clicked.connect(QMetaObject.Slot0 { resolveAgent(true) })
-        recoveryLayout.addWidget(committed)
+        recoveryButtons.addWidget(committed)
         val notCommitted = QPushButton("Операция не записана")
         notCommitted.clicked.connect(QMetaObject.Slot0 { resolveAgent(false) })
-        recoveryLayout.addWidget(notCommitted)
+        recoveryButtons.addWidget(notCommitted)
+        recoveryLayout.addLayout(recoveryButtons)
         tabs.addTab(recoveryPage, "Прерванные подтверждения")
         val bankPage = io.qt.widgets.QWidget()
         val bankLayout = QVBoxLayout(bankPage)
@@ -156,7 +167,7 @@ internal class InboxDialog(
         bankLayout.addWidget(process)
         tabs.addTab(bankPage, "Банковские строки")
         layout.addWidget(tabs, 1)
-        val refresh = QPushButton("Обновить")
+        val refresh = QPushButton(MaterialIcons.icon("refresh"), "Обновить")
         refresh.clicked.connect(QMetaObject.Slot0 { refresh() })
         layout.addWidget(refresh)
         refresh()
@@ -212,6 +223,35 @@ internal class InboxDialog(
                 ?.sorted()
                 .orEmpty()
         return rows.mapNotNull { row -> agents.item(row, agentIdColumn)?.text()?.takeIf { it.isNotEmpty() } }
+    }
+
+    private fun selectAgentRowById(id: String) {
+        val row = (0 until agents.rowCount()).firstOrNull { agents.item(it, agentIdColumn)?.text() == id }
+        val model = agents.model()
+        val selection = agents.selectionModel()
+        if (row != null && model != null && selection != null) {
+            val flags =
+                QItemSelectionModel.SelectionFlag.ClearAndSelect.value() or
+                    QItemSelectionModel.SelectionFlag.Rows.value()
+            selection.select(model.index(row, 0), QItemSelectionModel.SelectionFlags(flags))
+            agents.setCurrentCell(row, 0)
+        }
+    }
+
+    internal fun editAgentDraft(row: Int) {
+        val id = agents.item(row, agentIdColumn)?.text()?.takeIf { it.isNotEmpty() } ?: return
+        val draft = controller.agentInboxDraft(id)
+        if (draft == null) {
+            QMessageBox.information(this, Strings.INBOX_TITLE, "Черновик больше не ожидает подтверждения.")
+            refresh()
+            return
+        }
+        controller.operationForm.editOperation(draft)
+        val dialog = OperationFormDialog(this, controller, Strings.EDIT_INBOX_DRAFT, inboxId = id)
+        if (dialog.exec() != 0) {
+            refresh()
+            selectAgentRowById(id)
+        }
     }
 
     private fun decideAgent(

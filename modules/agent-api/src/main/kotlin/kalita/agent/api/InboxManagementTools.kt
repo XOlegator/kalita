@@ -3,6 +3,8 @@
 
 package kalita.agent.api
 
+import kalita.core.OperationDraft
+import kalita.core.OperationRules
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -89,6 +91,38 @@ class InboxRecovery(
                 put("id", inboxId)
             }
         }
+}
+
+/** Updates a pending draft's fields inside «Входящие» without touching the database. */
+class UpdateInboxTool(
+    private val session: AgentSession,
+) {
+    fun execute(
+        inboxId: String,
+        draft: OperationDraft,
+    ): JsonObject {
+        val dataset = session.dataset
+        val errors = OperationRules(dataset).validate(draft)
+        if (errors.isNotEmpty()) {
+            return buildJsonObject {
+                put("ok", false)
+                put("error", "validation_failed")
+                put("errors", JsonArray(errors.map { JsonPrimitive(it.name) }))
+            }
+        }
+        return InboxStore(session.dataDirectory).locked {
+            val entry = find(inboxId) ?: return@locked errorResult("no such inbox entry: $inboxId")
+            if (entry.status != INBOX_STATUS_PENDING) {
+                return@locked errorResult("inbox entry $inboxId is already ${entry.status}")
+            }
+            updateDraft(inboxId, draft)
+            buildJsonObject {
+                put("ok", true)
+                put("id", inboxId)
+                put("preview", previewOf(dataset, draft))
+            }
+        }
+    }
 }
 
 internal fun validateInboxIdList(inboxIds: List<String>): JsonObject? =

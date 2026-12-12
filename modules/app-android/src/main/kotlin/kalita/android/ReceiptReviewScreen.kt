@@ -41,6 +41,7 @@ import kalita.core.DuplicatePlan
 import kalita.core.DuplicateReport
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
+import kalita.presentation.ReceiptDuplicateTexts
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kotlinx.coroutines.withContext
@@ -61,15 +62,14 @@ data class ReceiptReviewOptions(
 data class ReceiptReviewCallbacks(
     val onDeleteFrames: () -> Result<Unit>,
     val onCheck: (ReceiptReviewModel) -> DuplicateReport,
+    val onPreview: (ReceiptReviewModel) -> DuplicateReport = onCheck,
     val onSave: (ReceiptReviewModel, DuplicatePlan) -> SubmitResult,
     val onReject: (ReceiptReviewModel, String?) -> Result<Unit>,
     val onLater: (ReceiptReviewModel) -> Result<Unit>,
 )
 
-private class ReviewDialogState(
-    initialError: String?,
-) {
-    var saveError by mutableStateOf(initialError)
+private class ReviewDialogState {
+    var saveError by mutableStateOf<String?>(null)
     var pickingDate by mutableStateOf(false)
     var rejecting by mutableStateOf(false)
     var duplicateSession by mutableStateOf<DuplicateSession?>(null)
@@ -86,6 +86,15 @@ private data class ReviewDialogContext(
     val model: ReceiptReviewModel,
     val options: ReceiptReviewOptions,
     val ui: ReviewDialogState,
+)
+
+private data class ReviewBodyInput(
+    val dataset: Dataset,
+    val proposal: ReceiptProposal,
+    val model: ReceiptReviewModel,
+    val options: ReceiptReviewOptions,
+    val ui: ReviewDialogState,
+    val duplicateReport: DuplicateReport,
 )
 
 /**
@@ -107,8 +116,9 @@ fun ReceiptReviewScreen(
     var tick by remember(proposal.id) { mutableIntStateOf(0) }
     val touch: () -> Unit = { tick++ }
     check(tick >= 0)
-    val ui = remember(proposal.id) { ReviewDialogState(proposal.reviewDraft?.duplicateWarning) }
+    val ui = remember(proposal.id) { ReviewDialogState() }
     val problems = model.problems()
+    val previewDuplicates = callbacks.onPreview(model)
 
     Column(modifier = Modifier.fillMaxSize()) {
         ReceiptReviewTopBar {
@@ -116,7 +126,7 @@ fun ReceiptReviewScreen(
         }
         HorizontalDivider()
         ReceiptReviewBodyContent(
-            review = buildReviewBodyModel(dataset, proposal, model, options, ui),
+            review = buildReviewBodyModel(ReviewBodyInput(dataset, proposal, model, options, ui, previewDuplicates)),
             cb =
                 ReceiptReviewBodyCallbacks(
                     onTouch = touch,
@@ -153,26 +163,23 @@ fun ReceiptReviewScreen(
     ReceiptReviewDialogs(ReviewDialogContext(dataset, model, options, ui), touch, callbacks)
 }
 
-private fun buildReviewBodyModel(
-    dataset: Dataset,
-    proposal: ReceiptProposal,
-    model: ReceiptReviewModel,
-    options: ReceiptReviewOptions,
-    ui: ReviewDialogState,
-): ReceiptReviewBodyModel {
-    val choices = model.itemChoices()
-    val choiceItems = choices.mapTo(HashSet()) { it.first }.let { ids -> dataset.budgetItems.filter { it.id in ids } }
+private fun buildReviewBodyModel(input: ReviewBodyInput): ReceiptReviewBodyModel {
+    val choices = input.model.itemChoices()
+    val choiceItems =
+        choices.mapTo(HashSet()) { it.first }.let { ids -> input.dataset.budgetItems.filter { it.id in ids } }
     return ReceiptReviewBodyModel(
-        dataset = dataset,
-        proposal = proposal,
-        model = model,
-        frames = if (ui.framesRemoved) emptyList() else options.frames,
-        frameError = ui.frameError,
+        dataset = input.dataset,
+        proposal = input.proposal,
+        model = input.model,
+        frames = if (input.ui.framesRemoved) emptyList() else input.options.frames,
+        frameError = input.ui.frameError,
         choices = choices,
         choiceItems = choiceItems,
-        readOnly = options.readOnly,
-        saveError = ui.saveError,
-        problems = model.problems(),
+        readOnly = input.options.readOnly,
+        saveError = input.ui.saveError,
+        problems = input.model.problems(),
+        duplicateLines = ReceiptDuplicateTexts.lines(input.dataset, input.duplicateReport, input.model.rows.size),
+        duplicateTruncated = input.duplicateReport.truncated,
     )
 }
 

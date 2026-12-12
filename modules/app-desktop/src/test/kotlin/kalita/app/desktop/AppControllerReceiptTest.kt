@@ -15,11 +15,11 @@ import kalita.agent.api.ReceiptProposalStore
 import kalita.agent.api.ReceiptReviewModel
 import kalita.core.Dataset
 import kalita.core.DuplicateAction
-import kalita.core.DuplicateControl
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
 import kalita.core.EnrichField
-import kalita.presentation.DuplicateTexts
+import kalita.core.ReceiptDuplicateCheck
+import kalita.presentation.ReceiptDuplicateTexts
 import kalita.storage.api.SubmitResult
 import kalita.storage.local.defaultDataDirectory
 import kalita.storage.mdb.createDemoFixture
@@ -117,7 +117,7 @@ class AppControllerReceiptTest {
     }
 
     @Test
-    fun `draft survives postponement and the check covers operations and total`() {
+    fun `draft survives postponement and the check covers the whole receipt only`() {
         val (ctrl, store) = open()
         val p = proposal(ctrl, store)
         val dataset = ctrl.currentDatabase()!!
@@ -128,8 +128,8 @@ class AppControllerReceiptTest {
         val restored = ReceiptReviewModel(store.find(p.id)!!, dataset)
         restored.reviewDraft() shouldBe model.reviewDraft()
 
-        // A bank-style single line on another account that the receipt's lines add up to, and a
-        // verbatim twin of the first line.
+        // A bank-style single line on another account matching the receipt total (300), and an
+        // unrelated row matching only the first line (100) — only the whole receipt counts.
         val draft = restored.drafts().first()
         ctrl
             .addOperation(
@@ -143,90 +143,63 @@ class AppControllerReceiptTest {
         val before = live.operations.size
 
         val candidates = restored.duplicateCandidates()
-        val report = DuplicateControl.check(live, candidates, sumTotal = true)
+        val report = ReceiptDuplicateCheck.check(live, candidates)
         report.clean shouldBe false
-        report.findings.any { it.candidates == listOf(0) } shouldBe true
-        report.findings.any { it.candidates == listOf(0, 1) } shouldBe true
-        val text = DuplicateTexts.report(live, candidates, report)
-        text.contains("счета отличаются") shouldBe true
-        text.contains("#") shouldBe true
-        DuplicateControl.check(Dataset.EMPTY, candidates, sumTotal = true).clean shouldBe true
+        report.findings shouldHaveSize 1
+        report.findings.single().candidates shouldBe listOf(0, 1)
+        val text = ReceiptDuplicateTexts.report(live, report, restored.rows.size)
+        text.contains("Раскрытие:") shouldBe true
+        text.contains("будет раскрыта на отдельные строки этого чека") shouldBe true
+        ReceiptDuplicateCheck.check(Dataset.EMPTY, candidates).clean shouldBe true
         ctrl.currentDatabase()!!.operations.size shouldBe before
     }
 
     @Test
-    fun `keeping the old row fills it in and skips the new line`() {
+    fun `keeping an already itemized receipt enriches it and skips writing the new receipt`() {
         val (ctrl, store) = open()
         val p = proposal(ctrl, store)
         val model = ReceiptReviewModel(p, ctrl.currentDatabase()!!).also { it.mergeByItem = false }
-        val draft = model.drafts().first()
-        // A twin of the receipt's first line, entered by hand with no comment.
-        val twinDraft = draft.copy(comment = null)
-        ctrl.addOperation(twinDraft).shouldBeInstanceOf<SubmitResult.Applied>()
-        val twinId =
+        val drafts = model.drafts()
+        // Same itemized receipt already saved earlier without comments.
+        for (d in drafts) {
             ctrl
-                .currentDatabase()!!
-                .operations
-                .first {
-                    it.comment == null &&
-                        it.amount?.compareTo(BigDecimal("100")) == 0
-                }.id
-        val report =
-            DuplicateControl.check(
-                ctrl.currentDatabase()!!,
-                model.duplicateCandidates(),
-                sumTotal = true,
-            )
+                .addOperation(d.copy(comment = null, counterpartyId = null))
+                .shouldBeInstanceOf<SubmitResult.Applied>()
+        }
+        val report = ReceiptDuplicateCheck.check(ctrl.currentDatabase()!!, model.duplicateCandidates())
         val session = DuplicateSession(model.duplicateCandidates(), report, DuplicateSource.RECEIPT)
         val finding = session.next()!!
-        finding.rows
-            .single()
-            .operation.id shouldBe twinId
+        finding.rows shouldHaveSize 2
 
-        // «Оставить и дополнить»: the blank comment is filled from the receipt and the matched
-        // line is not written; the untouched second line still is.
         session.decide(finding, DuplicateAction.KEEP_OLD)
         val plan = session.plan()
-        plan.inserts shouldBe setOf(1)
-        plan.updates
-            .getValue(twinId)[EnrichField.COMMENT]
-            .let { it as String }
-            .contains("Хлеб") shouldBe true
+        plan.inserts shouldBe emptySet()
+        plan.updates.values.any { EnrichField.COMMENT in it || EnrichField.COUNTERPARTY in it } shouldBe true
         val before = ctrl.currentDatabase()!!.operations.size
         ctrl.saveReceipt(model, plan).shouldBeInstanceOf<SubmitResult.Applied>()
-        val after = ctrl.currentDatabase()!!
-        after.operations.size shouldBe before + 1
-        after.operations
-            .first { it.id == twinId }
-            .comment
-            .orEmpty()
-            .contains("Хлеб") shouldBe true
-        after.operations.first { it.id == twinId }.deleted shouldBe false
+        ctrl.currentDatabase()!!.operations.size shouldBe before
         ctrl.pendingReceipts() shouldHaveSize 0
     }
 
     @Test
-    fun `replace deletes the rows it names and writes the receipt's lines`() {
+    fun `replace deletes the single summary row it expands and writes the receipt lines`() {
         val (ctrl, store) = open()
         val p = proposal(ctrl, store)
         val model = ReceiptReviewModel(p, ctrl.currentDatabase()!!).also { it.mergeByItem = false }
         val draft = model.drafts().first()
-        ctrl.addOperation(draft.copy(comment = null)).shouldBeInstanceOf<SubmitResult.Applied>()
-        val twinId =
+        ctrl
+            .addOperation(draft.copy(amount = BigDecimal("300"), budgetItemId = null, comment = null))
+            .shouldBeInstanceOf<SubmitResult.Applied>()
+        val summaryId =
             ctrl
                 .currentDatabase()!!
                 .operations
                 .first {
                     it.comment == null &&
-                        it.amount?.compareTo(BigDecimal("100")) == 0
+                        it.amount?.compareTo(BigDecimal("300")) == 0
                 }.id
 
-        val report =
-            DuplicateControl.check(
-                ctrl.currentDatabase()!!,
-                model.duplicateCandidates(),
-                sumTotal = true,
-            )
+        val report = ReceiptDuplicateCheck.check(ctrl.currentDatabase()!!, model.duplicateCandidates())
         val session = DuplicateSession(model.duplicateCandidates(), report, DuplicateSource.RECEIPT)
         while (true) {
             val finding = session.next() ?: break
@@ -234,13 +207,13 @@ class AppControllerReceiptTest {
         }
         val plan = session.plan()
         plan.inserts shouldBe setOf(0, 1)
-        plan.softDeletes shouldBe setOf(twinId)
+        plan.softDeletes shouldBe setOf(summaryId)
 
         val size = ctrl.currentDatabase()!!.operations.size
         ctrl.saveReceipt(model, plan).shouldBeInstanceOf<SubmitResult.Applied>()
         val after = ctrl.currentDatabase()!!
         after.operations.size shouldBe size + 2
-        after.operations.first { it.id == twinId }.deleted shouldBe true
+        after.operations.first { it.id == summaryId }.deleted shouldBe true
         ctrl.pendingReceipts() shouldHaveSize 0
     }
 }

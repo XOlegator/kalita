@@ -11,7 +11,10 @@ import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.qt.core.QSettings
 import io.qt.core.Qt
+import io.qt.gui.QColor
+import io.qt.gui.QPalette
 import io.qt.widgets.QApplication
+import io.qt.widgets.QToolButton
 import kalita.core.JournalFilter
 import kalita.core.JournalFilterJson
 import kalita.core.TextCondition
@@ -97,6 +100,21 @@ class JournalToolbarsAndViewMenuTest {
                 ?.isEnabled
                 ?.shouldBeFalse()
             (grid.minimumSizeHint().width() < 700).shouldBeTrue()
+
+            val addBtn = grid.opsToolbar.widgetForAction(opsActions.first()) as QToolButton
+            addBtn.autoRaise().shouldBeFalse()
+            addBtn.palette().color(QPalette.ColorRole.Button) shouldBe QColor(accentBorderColor())
+            addBtn.palette().color(QPalette.ColorRole.ButtonText) shouldBe QColor(accentButtonTextColor())
+            addBtn.palette().color(QPalette.ColorRole.Highlight) shouldBe QColor(accentBorderColor())
+            addBtn.palette().color(QPalette.ColorRole.Accent) shouldBe QColor(accentBorderColor())
+            opsActions.drop(1).forEach { action ->
+                (grid.opsToolbar.widgetForAction(action) as QToolButton).autoRaise().shouldBeTrue()
+            }
+            val iconImage = checkNotNull(opsActions.first()).icon().pixmap(32, 32).toImage()
+            val expectedIconColor = QColor(accentButtonTextColor())
+            (0 until iconImage.height())
+                .any { y -> (0 until iconImage.width()).any { x -> iconImage.pixelColor(x, y) == expectedIconColor } }
+                .shouldBeTrue()
         } finally {
             controller.closeDatabase()
         }

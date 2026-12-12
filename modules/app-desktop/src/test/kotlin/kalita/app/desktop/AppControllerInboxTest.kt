@@ -428,4 +428,34 @@ class AppControllerInboxTest {
             ctrl.closeDatabase()
         }
     }
+
+    @Test
+    fun `updateAgentInboxDraft updates inbox draft and duplicate hints without modifying the database`(
+        @TempDir dir: Path,
+    ) {
+        draftWithTwin(dir).use { (ctrl, draftId, twinId) ->
+            val initial = ctrl.agentInboxDraft(draftId)!!
+            val edited = initial.copy(amount = BigDecimal("999.00"), comment = "edited-draft")
+
+            val result = ctrl.updateAgentInboxDraft(draftId, edited)
+            result.getValue("ok").jsonPrimitive.boolean shouldBe true
+            ctrl.agentInboxDraft(draftId) shouldBe edited
+            // Main DB still only has the pre-existing twin row.
+            (ctrl.state.value as AppState.Ready).dataset.operations.map { it.id } shouldBe listOf(twinId)
+
+            val entry =
+                ctrl
+                    .agentInbox()
+                    .getValue("entries")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            entry.containsKey("possibleDuplicates") shouldBe false
+            entry
+                .getValue("preview")
+                .jsonObject
+                .getValue("comment")
+                .jsonPrimitive.content shouldBe "edited-draft"
+        }
+    }
 }

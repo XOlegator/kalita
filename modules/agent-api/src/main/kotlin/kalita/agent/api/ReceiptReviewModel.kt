@@ -19,7 +19,7 @@ import java.time.LocalDate
  */
 class ReceiptReviewModel(
     val proposal: ReceiptProposal,
-    private val dataset: Dataset,
+    internal val dataset: Dataset,
 ) {
     class Row(
         var text: String,
@@ -71,9 +71,8 @@ class ReceiptReviewModel(
         store.possibleDuplicates(proposal.copy(reviewDraft = reviewDraft()))
 
     /**
-     * The receipt's drafts as the duplicate control sees them ([kalita.core.DuplicateControl.check]
-     * with `sumTotal = true`, which also compares their grand total — the way a purchase entered
-     * earlier as one bank line meets the itemized new entries).
+     * The receipt's drafts as the duplicate control sees them ([kalita.core.ReceiptDuplicateCheck.check]
+     * compares the receipt's grand total as a whole against itemized documents and single summary rows).
      */
     fun duplicateCandidates(): List<DuplicateCandidate> =
         drafts().mapIndexedTo(ArrayList()) { i, d -> DuplicateCandidate("Операция ${i + 1}", d) }
@@ -188,6 +187,33 @@ class ReceiptReviewModel(
             changeSetId = changeSetId,
             reason = null,
         )
+}
+
+/**
+ * One synthetic draft representing the whole receipt (all lines with a positive amount, even
+ * when some rows still lack a budget item), so whole-receipt duplicate detection works live
+ * while the person is still assigning items.
+ */
+fun ReceiptReviewModel.receiptTotalDraft(): OperationDraft? {
+    val sum =
+        rows.fold(BigDecimal.ZERO) { acc, r ->
+            val amt = r.amount
+            if (amt != null && amt.signum() > 0) acc + amt else acc
+        }
+    return if (sum.signum() <= 0) {
+        null
+    } else {
+        OperationDraft(
+            date = date,
+            amount = sum,
+            currencyId = currencyId,
+            budgetItemId = null,
+            typeId = resolveExpenseTypeId(dataset),
+            comment = null,
+            counterpartyId = resolveCounterpartyId(dataset, merchant),
+            accountFrom = accountFromId,
+        )
+    }
 }
 
 private const val MAX_COMMENT = 250

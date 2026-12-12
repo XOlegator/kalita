@@ -3,7 +3,9 @@
 
 package kalita.app.desktop
 
+import io.qt.core.QLineF
 import io.qt.core.QRect
+import io.qt.core.QRectF
 import io.qt.core.Qt
 import io.qt.gui.QColor
 import io.qt.gui.QPainter
@@ -45,14 +47,20 @@ internal class PlusMinusTreeStyle : QProxyStyle() {
         // the amount field's calculator button — palette shades, so both themes stay native.
         canvas.setPen(Qt.PenStyle.NoPen)
         canvas.setBrush(fillColor())
-        canvas.drawRoundedRect(box, BOX_RADIUS.toDouble(), BOX_RADIUS.toDouble())
-        canvas.setPen(QPen(QColor(accentTextColor())).apply { setWidth(SIGN_PEN_WIDTH) })
-        val midX = box.center().x()
-        val midY = box.center().y()
-        val half = HALF_SIGN
-        canvas.drawLine(midX - half, midY, midX + half, midY)
+        canvas.drawRoundedRect(QRectF(box), BOX_RADIUS.toDouble(), BOX_RADIUS.toDouble())
+        // Odd box size + floating-point center + FlatCap keeps a 1 px stroke on one exact pixel
+        // row/column with equal margins on all sides (QRect.center() truncates on even boxes).
+        val signPen =
+            QPen(QColor(accentTextColor())).apply {
+                setWidthF(SIGN_PEN_WIDTH)
+                setCapStyle(Qt.PenCapStyle.FlatCap)
+            }
+        canvas.setPen(signPen)
+        val midX = box.x() + box.width() / 2.0
+        val midY = box.y() + box.height() / 2.0
+        canvas.drawLine(QLineF(midX - HALF_SIGN, midY, midX + HALF_SIGN, midY))
         if (!option.state().testFlag(QStyle.StateFlag.State_Open)) {
-            canvas.drawLine(midX, midY - half, midX, midY + half)
+            canvas.drawLine(QLineF(midX, midY - HALF_SIGN, midX, midY + HALF_SIGN))
         }
         canvas.restore()
     }
@@ -61,10 +69,10 @@ internal class PlusMinusTreeStyle : QProxyStyle() {
     private fun fillColor(): QColor = QColor(accentBorderColor()).apply { setAlpha(FILL_ALPHA) }
 
     private companion object {
-        const val BOX = 10
+        const val BOX = 11
         const val BOX_RADIUS = 2
-        const val HALF_SIGN = 2
-        const val SIGN_PEN_WIDTH = 1
+        const val HALF_SIGN = 2.5
+        const val SIGN_PEN_WIDTH = 1.0
         const val FILL_ALPHA = 50
     }
 }

@@ -412,6 +412,9 @@ object Strings {
     const val DUPLICATES_CHECK_BUTTON = "Проверить дубли"
     const val DUPLICATES_NONE = "Похожих операций в журнале не найдено."
     const val DUPLICATES_PREFIX = "Возможные дубли в журнале (не доказательство):"
+    const val DUPLICATES_RECEIPT_HEADER = "Возможные дубли в журнале — проверка по чеку целиком (не по позициям):"
+    const val DUPLICATES_REPEAT_LABEL = "Повтор:"
+    const val DUPLICATES_EXPAND_LABEL = "Раскрытие:"
     const val DUPLICATES_MATCHES = "Похожие записи журнала"
     const val DUPLICATES_ALTERNATIVE = "…или:"
     const val DUPLICATES_TRUNCATED = "Поиск был ограничен — часть похожих строк могла не попасть в проверку."
@@ -423,6 +426,8 @@ object Strings {
     const val DUPLICATES_ALL_REVIEWED = "Все похожие записи просмотрены."
 
     // Agent drafts in «Входящие» (FR-AG4) and the duplicate control over them
+    const val INBOX_TITLE = "Входящие"
+    const val EDIT_INBOX_DRAFT = "Изменение черновика"
     const val INBOX_POSSIBLE_DUPLICATES = "Похожие записи"
     const val INBOX_DRAFT = "Черновик агента"
     const val INBOX_WHOLE_RECEIPT = "Чек целиком"

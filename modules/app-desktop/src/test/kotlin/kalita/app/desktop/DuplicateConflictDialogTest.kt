@@ -7,7 +7,10 @@ import io.kotest.matchers.shouldBe
 import io.qt.core.QMetaObject
 import io.qt.core.QTimer
 import io.qt.widgets.QApplication
+import kalita.core.Account
+import kalita.core.BudgetItem
 import kalita.core.Dataset
+import kalita.core.Dictionaries
 import kalita.core.DuplicateAction
 import kalita.core.DuplicateCandidate
 import kalita.core.DuplicateFinding
@@ -19,6 +22,8 @@ import kalita.core.DuplicateSource
 import kalita.core.EnrichField
 import kalita.core.Operation
 import kalita.core.OperationDraft
+import kalita.core.OperationType
+import kalita.core.ReceiptDuplicateCheck
 import kalita.presentation.Strings
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -237,6 +242,71 @@ class DuplicateConflictDialogTest {
                 softDeletes = setOf(11L),
                 updates = mapOf(10L to mapOf(EnrichField.COMMENT to "coffee")),
             )
+    }
+
+    @Test
+    fun `expanding a single sparse journal row into receipt lines defaults to replace`() {
+        val drafts =
+            listOf(
+                DuplicateCandidate("Операция 1", draft.copy(amount = BigDecimal("70"))),
+                DuplicateCandidate("Операция 2", draft.copy(amount = BigDecimal("30"))),
+            )
+        val rows = listOf(DuplicateOperation(row(10, "100.00"), false, false))
+        val session =
+            DuplicateSession(
+                drafts,
+                DuplicateReport(listOf(DuplicateFinding(listOf(0, 1), rows, BigDecimal.ZERO)), false),
+                DuplicateSource.RECEIPT,
+            )
+        val dialog = DuplicateConflictDialog(null, Dataset(), session)
+        val result =
+            drive(
+                dialog,
+                {
+                    dialog.radios.single { it.first.isChecked }.second shouldBe DuplicateAction.REPLACE
+                    dialog.okButton.click()
+                },
+            )
+        result shouldBe DuplicateConflictDialog.Result.Applied
+        session.plan() shouldBe DuplicatePlan(inserts = setOf(0, 1), softDeletes = setOf(10L))
+    }
+
+    @Test
+    fun `receipt duplicates box stays hidden when clean and renders repeat and expand rows`() {
+        val ds =
+            Dataset(
+                operations =
+                    listOf(
+                        row(101, "40.00").copy(comment = "UNIVEREXPORT: a"),
+                        row(102, "60.00").copy(comment = "UNIVEREXPORT: b"),
+                        row(46408, "100.00").copy(budgetItemId = 10L),
+                    ),
+                dictionaries =
+                    Dictionaries(
+                        operationTypes = listOf(OperationType(2, "Расход", null, -1)),
+                        accounts = listOf(Account(3, "Муж")),
+                        budgetItems = listOf(BudgetItem(10L, null, "Молочные продукты", null)),
+                    ),
+            )
+        val drafts =
+            listOf(
+                DuplicateCandidate("Операция 1", draft.copy(amount = BigDecimal("70"), accountFrom = 3)),
+                DuplicateCandidate("Операция 2", draft.copy(amount = BigDecimal("30"), accountFrom = 3)),
+            )
+        val box = ReceiptDuplicatesBox()
+        box.render(ds, ReceiptDuplicateCheck.check(ds, emptyList()), receiptLineCount = 2)
+        box.widget.isHidden shouldBe true
+
+        val report = ReceiptDuplicateCheck.check(ds, drafts)
+        box.render(ds, report, receiptLineCount = 2)
+        box.widget.isHidden shouldBe false
+        val labels = box.renderedTexts()
+        labels.size shouldBe 2
+        labels[0].contains("Повтор:") shouldBe true
+        labels[0].contains("чек уже занесён по позициям, повторное сохранение нежелательно.") shouldBe true
+        labels[1].contains("Раскрытие:") shouldBe true
+        labels[1].contains("запись №46408") shouldBe true
+        labels[1].contains("будет раскрыта на отдельные строки этого чека.") shouldBe true
     }
 }
 

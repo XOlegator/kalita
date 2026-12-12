@@ -164,8 +164,8 @@ class AndroidAppControllerReceiptTest {
                 it.merchant = "Исправлено"
             }
         val drafts = model.drafts()
-        // The receipt's first line is already in the journal verbatim, and a bank-style single
-        // line on another account covers the whole receipt.
+        // An unrelated row matching only the receipt's first line (100) is ignored; a bank-style
+        // single line matching the whole receipt (300) is detected as an expansion candidate.
         controller.addOperation(drafts[0]).shouldBeInstanceOf<SubmitResult.Applied>()
         controller
             .addOperation(
@@ -180,9 +180,8 @@ class AndroidAppControllerReceiptTest {
 
         val report = controller.receiptDuplicateReport(model)
         report.clean shouldBe false
-        // The receipt's first line meets its twin, and the total meets the bank-style line.
-        report.findings.any { it.candidates == listOf(0) } shouldBe true
-        report.findings.any { it.candidates == listOf(0, 1) } shouldBe true
+        report.findings shouldHaveSize 1
+        report.findings.single().candidates shouldBe listOf(0, 1)
         val session = DuplicateSession(model.duplicateCandidates(), report, DuplicateSource.RECEIPT)
         while (true) {
             val finding = session.next() ?: break
@@ -191,7 +190,7 @@ class AndroidAppControllerReceiptTest {
 
         val plan = session.plan()
         plan.inserts shouldBe setOf(0, 1)
-        plan.softDeletes.isNotEmpty() shouldBe true
+        plan.softDeletes shouldHaveSize 1
         controller.saveReceipt(model, plan).shouldBeInstanceOf<SubmitResult.Applied>()
         val after = (controller.state.value as AndroidAppState.Ready).dataset
         after.operations.size shouldBe before + 2
@@ -211,7 +210,7 @@ class AndroidAppControllerReceiptTest {
         stored.reviewDraft!!
             .duplicateWarning
             .orEmpty()
-            .contains("Возможные дубли") shouldBe true
+            .contains("Возможные дубли в журнале — проверка по чеку целиком (не по позициям):") shouldBe true
         controller.rejectReceipt(stored, "дубль")
         controller.closeDatabase()
     }
@@ -248,17 +247,16 @@ class AndroidAppControllerReceiptTest {
                 operations = listOf(row(1, "20"), row(2, "40"), row(3, "40"), row(4, "200")),
             )
         val report =
-            kalita.core.DuplicateControl.check(
+            kalita.core.ReceiptDuplicateCheck.check(
                 searchDataset,
                 candidates,
-                sumTotal = true,
             )
         report.findings.any { it.candidates == listOf(0, 1) && it.rows.size == 4 } shouldBe true
         report.truncated shouldBe false
-        val text = kalita.presentation.DuplicateTexts.report(searchDataset, candidates, report)
-        text.contains("#1") shouldBe true
-        text.contains("счета отличаются") shouldBe false
-        // Parts of another receipt never add up to a line or to the total of the new one.
+        val text = kalita.presentation.ReceiptDuplicateTexts.report(searchDataset, report, model.rows.size)
+        text.contains("Повтор:") shouldBe true
+        text.contains("чек уже занесён по позициям") shouldBe true
+        // Parts of another receipt never add up to the total of the new one.
         val other =
             kalita.core.Dataset(
                 operations =
@@ -268,15 +266,14 @@ class AndroidAppControllerReceiptTest {
                         row(13, "250", "Другой магазин"),
                     ),
             )
-        kalita.core.DuplicateControl
-            .check(other, candidates, sumTotal = true)
+        kalita.core.ReceiptDuplicateCheck
+            .check(other, candidates)
             .clean shouldBe
             true
-        kalita.core.DuplicateControl
+        kalita.core.ReceiptDuplicateCheck
             .check(
                 kalita.core.Dataset(),
                 candidates,
-                sumTotal = true,
             ).clean shouldBe
             true
         controller.closeDatabase()

@@ -6,6 +6,7 @@ package kalita.agent.api
 import kalita.core.Dataset
 import kalita.core.OperationDraft
 import kalita.core.OperationRules
+import kalita.presentation.AgentHistoryStrings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
 import kotlinx.serialization.json.JsonArray
@@ -212,7 +213,7 @@ class AddOperationsTool(
                     text =
                         d.draft.comment
                             ?.trim()
-                            ?.takeIf { it.isNotEmpty() } ?: "Позиция",
+                            ?.takeIf { it.isNotEmpty() } ?: AgentHistoryStrings.RECEIPT_ITEM_FALLBACK,
                     amount = d.draft.amount ?: BigDecimal.ZERO,
                     budgetItemId = d.draft.budgetItemId,
                 )
@@ -236,7 +237,7 @@ class AddOperationsTool(
     }
 
     private fun applyWrite(ctx: ApplyContext): JsonObject {
-        val description = "Агент (${ctx.request.device}): добавлено ${ctx.accepted.size} операций"
+        val description = AgentHistoryStrings.addedOperations(ctx.request.device, ctx.accepted.size)
         val outcome =
             session.submit(description, ctx.request.device) { builder ->
                 for (decision in ctx.accepted) {

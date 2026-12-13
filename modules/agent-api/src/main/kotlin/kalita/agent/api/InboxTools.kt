@@ -164,10 +164,11 @@ private fun collectWholeReceiptMatches(
 }
 
 /**
- * The «похожие записи» cell of one `list_inbox` entry for a shell's list: the rows of the best
- * match as `#12 05.01.2026 · 350,00` — a receipt's rows as `#12 + #13 05.01.2026 · 350,00`, their
- * total, and «счета отличаются» when a row sits on another account than the draft; «Чек целиком:»
- * in front when it is the draft's whole receipt that matches — or empty when nothing looks alike.
+ * The "possible duplicates" cell of one `list_inbox` entry for a shell's list: the rows of the
+ * best match as `#12 05.01.2026 · 350.00` — a receipt's rows as `#12 + #13 05.01.2026 · 350.00`,
+ * their total, and "accounts differ" when a row sits on another account than the draft;
+ * "Whole receipt:" in front when it is the draft's whole receipt that matches — or empty when
+ * nothing looks alike.
  */
 fun inboxDuplicatesHint(entry: JsonObject): String {
     val rows = (entry[POSSIBLE_DUPLICATES] as? JsonArray)?.map { it.jsonObject }.orEmpty()

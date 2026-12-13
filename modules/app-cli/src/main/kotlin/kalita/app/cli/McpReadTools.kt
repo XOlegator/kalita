@@ -168,7 +168,7 @@ private fun registerBalancesAndSummaryTools(
 ) {
     server.addTool(
         name = "get_balances",
-        description = "Account balances per currency and the ИТОГО total in the reduction currency.",
+        description = "Account balances per currency and the total in the reduction currency.",
         inputSchema = ToolSchema(properties = buildJsonObject { put("reductionCurrencyId", typeSchema("integer")) }),
         toolAnnotations = ToolAnnotations(readOnlyHint = true),
     ) { request ->
@@ -216,7 +216,7 @@ private fun registerListInboxTool(
     server.addTool(
         name = "list_inbox",
         description =
-            "Pending drafts in unified «Входящие черновики» awaiting confirmation (with `groupId`, " +
+            "Pending drafts in Unified Inbox awaiting confirmation (with `groupId`, " +
                 "`receipt` metadata, `bankTx`, and `possibleDuplicates`). An entry's `possibleDuplicates` " +
                 "lists journal rows that may already be the same purchase — show them before confirming; " +
                 "with `wholeReceipt: true` those rows match the receipt group (`groupId` / " +

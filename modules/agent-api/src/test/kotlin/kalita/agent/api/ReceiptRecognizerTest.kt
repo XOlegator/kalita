@@ -7,10 +7,13 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import kalita.i18n.I18n
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.math.BigDecimal
@@ -18,6 +21,16 @@ import java.nio.file.Path
 import java.time.LocalDate
 
 class ReceiptRecognizerTest {
+    @BeforeEach
+    fun forceEnglish() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun resetLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
+    }
+
     @Test
     fun `dictionary fills missing items without overriding model or learned choices`(
         @TempDir dir: Path,
@@ -157,7 +170,7 @@ class ReceiptRecognizerTest {
             fake.url shouldBe "https://api.anthropic.com/v1/messages"
             fake.headers["x-api-key"] shouldBe "KEY"
             val body = Json.parseToJsonElement(fake.body).jsonObject
-            body["system"]!!.jsonPrimitive.content shouldContain "Статьи расходов"
+            body["system"]!!.jsonPrimitive.content shouldContain "Expense categories"
             val parts = body["messages"]!!.jsonArray[0].jsonObject["content"]!!.jsonArray
             parts.count { it.jsonObject["type"]!!.jsonPrimitive.content == "image" } shouldBe 2
 
@@ -285,10 +298,10 @@ class ReceiptRecognizerTest {
                 "размыто"
             shouldThrow<RecognitionException> { run(anthropicReply("простите, не могу")) }
             shouldThrow<RecognitionException> { run(anthropicReply("""{"lines":[]}""")) }.message!! shouldContain
-                "ни одной позиции"
+                "No receipt items"
             shouldThrow<RecognitionException> { run("not json") }
             shouldThrow<RecognitionException> { run("{}", config.copy(apiKey = "")) }.message!! shouldContain
-                "не настроено"
+                "not configured"
             shouldThrow<RecognitionException> { run("{}", images = emptyList()) }
             ReceiptProposalStore(session.dataDirectory).pending() shouldHaveSize 0
         }

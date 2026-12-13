@@ -7,6 +7,8 @@ import kalita.plugin.api.PluginDescriptor
 import kalita.plugin.api.RateSource
 import kalita.plugin.host.RateLoadResult
 import kalita.plugin.host.RateLoader
+import kalita.presentation.AppStrings
+import kalita.presentation.HistoryStrings
 import kalita.presentation.RateStrings
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
@@ -20,7 +22,7 @@ fun AppController.addRate(
     date: LocalDate,
     value: Double,
 ): SubmitResult =
-    submitChange("Добавить курс") { builder ->
+    submitChange(HistoryStrings.HIST_ADD_RATE) { builder ->
         builder.insert(
             Table.Rates,
             builder.nextTempKey(),
@@ -38,7 +40,7 @@ fun AppController.updateRate(
     date: LocalDate,
     value: Double,
 ): SubmitResult =
-    submitChange("Изменить курс") { builder ->
+    submitChange(HistoryStrings.HIST_EDIT_RATE) { builder ->
         builder.update(
             Table.Rates,
             id,
@@ -51,7 +53,7 @@ fun AppController.updateRate(
     }
 
 fun AppController.hardDeleteRate(id: Long): SubmitResult =
-    submitChange("Удалить курс") { builder ->
+    submitChange(HistoryStrings.HIST_DELETE_RATE) { builder ->
         builder.hardDelete(Table.Rates, id)
     }
 
@@ -68,7 +70,7 @@ fun AppController.planRateLoad(
     val dataset = currentDataset()
     return when {
         source == null -> RateLoadResult.Refused(Strings.RATE_LOAD_NO_SOURCE)
-        dataset == null -> RateLoadResult.Refused("Нет открытой базы")
+        dataset == null -> RateLoadResult.Refused(AppStrings.NO_DATABASE_OPEN)
         else ->
             try {
                 runBlocking { RateLoader.plan(source, plugins.hostFor(sourceId), dataset, from, to) }
@@ -84,4 +86,4 @@ fun AppController.planRateLoad(
 
 /** Writes a [planRateLoad] result as one change set — one entry in the history, undoable as one. */
 fun AppController.applyRateLoad(plan: RateLoadResult.Plan): SubmitResult =
-    submitChange("Загрузка курсов валют") { plan.applyTo(it) }
+    submitChange(HistoryStrings.HIST_LOAD_RATES) { plan.applyTo(it) }

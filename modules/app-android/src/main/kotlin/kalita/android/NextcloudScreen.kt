@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import kalita.presentation.AppStrings
 import kalita.presentation.Strings
 import kalita.sync.LoginFlowSession
 import kalita.sync.LoginFlowV2
@@ -101,9 +102,9 @@ fun NextcloudSetupDialog(
     error?.let { message ->
         AlertDialog(
             onDismissRequest = { error = null },
-            title = { Text("Ошибка") },
+            title = { Text(AppStrings.ERROR_TITLE) },
             text = { Text(message) },
-            confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } },
+            confirmButton = { TextButton(onClick = { error = null }) { Text(AppStrings.OK) } },
         )
     }
 }
@@ -136,12 +137,12 @@ private fun NextcloudServerStep(
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nextcloud") },
+        title = { Text(AppStrings.NEXTCLOUD_TITLE) },
         text = {
             OutlinedTextField(
                 value = server,
                 onValueChange = onServerChange,
-                label = { Text("Адрес сервера (например, https://cloud.example.com)") },
+                label = { Text("${AppStrings.NEXTCLOUD_SERVER_URL_LABEL} (https://cloud.example.com)") },
                 singleLine = true,
             )
         },
@@ -154,7 +155,7 @@ private fun NextcloudServerStep(
                             onStartSuccess(started)
                         }.onFailure { onError(it.message) }
                 }
-            }) { Text("Далее") }
+            }) { Text(AppStrings.NEXT) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
     )
@@ -181,8 +182,8 @@ private fun NextcloudPollStep(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Вход в Nextcloud") },
-        text = { Text("Завершите вход в открывшейся странице браузера…") },
+        title = { Text(AppStrings.NEXTCLOUD_LOGIN_TITLE) },
+        text = { Text(AppStrings.NEXTCLOUD_LOGIN_WAIT) },
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
     )
@@ -239,9 +240,11 @@ private fun NextcloudPathDialogBody(
     Column {
         Row { Text("/$currentFolder", modifier = Modifier.padding(bottom = 4.dp)) }
         if (currentFolder.isNotEmpty()) {
-            TextButton(onClick = { onSelectFolder(currentFolder.substringBeforeLast('/', "")) }) { Text("⬆ Вверх") }
+            TextButton(onClick = { onSelectFolder(currentFolder.substringBeforeLast('/', "")) }) {
+                Text(AppStrings.NEXTCLOUD_UP)
+            }
         }
-        listError?.let { Text("Не удалось получить список: $it") }
+        listError?.let { Text(AppStrings.nextcloudListFailed(it)) }
         LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) {
             items(entries) { entry ->
                 val name = entry.path.substringAfterLast('/')
@@ -259,7 +262,7 @@ private fun NextcloudPathDialogBody(
         OutlinedTextField(
             value = remotePath,
             onValueChange = onRemotePathChange,
-            label = { Text("Путь к файлу базы на сервере") },
+            label = { Text(AppStrings.NEXTCLOUD_REMOTE_PATH_LABEL) },
             singleLine = true,
         )
     }

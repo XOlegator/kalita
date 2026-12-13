@@ -4,6 +4,7 @@
 package kalita.agent.api
 
 import kalita.core.CurrencyCatalog
+import kalita.presentation.AgentHistoryStrings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
 import kalita.storage.api.TempKey
@@ -60,7 +61,7 @@ class AddDictionaryItemTool(
         var tempKey: TempKey? = null
         val outcome =
             session.submit(
-                "Агент (${request.device}): добавлен(а) ${nounFor(request.kind)} «${request.name}»",
+                AgentHistoryStrings.addedDictionaryItem(request.device, nounFor(request.kind), request.name),
                 request.device,
             ) { builder ->
                 val createdKey = builder.nextTempKey()
@@ -168,9 +169,9 @@ class AddDictionaryItemTool(
 
     private fun nounFor(kind: DictionaryKind): String =
         when (kind) {
-            DictionaryKind.Account -> "счёт"
-            DictionaryKind.BudgetItem -> "статья"
-            DictionaryKind.Counterparty -> "контрагент"
-            DictionaryKind.Currency -> "валюта"
+            DictionaryKind.Account -> AgentHistoryStrings.NOUN_ACCOUNT
+            DictionaryKind.BudgetItem -> AgentHistoryStrings.NOUN_CATEGORY
+            DictionaryKind.Counterparty -> AgentHistoryStrings.NOUN_COUNTERPARTY
+            DictionaryKind.Currency -> AgentHistoryStrings.NOUN_CURRENCY
         }
 }

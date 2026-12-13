@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kalita.core.CurrencyCatalog
+import kalita.i18n.I18n
 import kalita.plugin.host.RateLookup
 import kalita.presentation.Formatter
 import kalita.presentation.RateStrings
@@ -42,7 +43,7 @@ internal fun DictFormFields(
     var name by remember(initial) { mutableStateOf(initial.name) }
     var cbId by remember(initial) { mutableStateOf(initial.cbId) }
     var rate by remember(initial) { mutableStateOf("") }
-    var rateNote by remember(initial) { mutableStateOf(Strings.CURRENCY_RATE_HINT) }
+    var rateNote by remember(initial, I18n.activeLanguageCode) { mutableStateOf(Strings.CURRENCY_RATE_HINT) }
     var fetching by remember(initial) { mutableStateOf(false) }
     var confirmNoRate by remember(initial) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()

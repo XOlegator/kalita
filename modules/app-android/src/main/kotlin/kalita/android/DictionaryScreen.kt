@@ -35,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kalita.core.CurrencyCatalog
+import kalita.presentation.AndroidScreenStrings
+import kalita.presentation.DesktopStrings
 import kalita.presentation.DictionaryState
 import kalita.presentation.RateStrings
 import kalita.presentation.Strings
@@ -243,7 +245,7 @@ private fun DictionaryTopChrome(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Справочники", style = MaterialTheme.typography.titleLarge)
+        Text(AndroidScreenStrings.DICTIONARIES_TITLE, style = MaterialTheme.typography.titleLarge)
         TextButton(onClick = callbacks.onBack) { Text(Strings.CANCEL) }
     }
     SecondaryScrollableTabRow(selectedTabIndex = kind.ordinal) {
@@ -356,7 +358,7 @@ private fun DictRowItem(
         ) {
             Column {
                 Text(
-                    (row.name ?: "—") + if (row.deleted) " [удалён]" else "",
+                    (row.name ?: "—") + if (row.deleted) DesktopStrings.DELETED_BADGE else "",
                     style = MaterialTheme.typography.bodyLarge,
                 )
                 note?.let {

@@ -6,10 +6,23 @@ package kalita.app.desktop
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kalita.i18n.I18n
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /** The launcher's decision before Qt starts (dev_plan.md §12.12: one binary, CLI and GUI). */
 class LaunchTest {
+    @BeforeEach
+    fun forceEnglish() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun resetLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
+    }
+
     private fun launch(vararg args: String) = launchOf(args.toList()) { 7 }
 
     @Test
@@ -35,7 +48,7 @@ class LaunchTest {
         // Regression: before, `kalita --version` (or any other unknown `--option`) started the GUI,
         // which opened the last database and sat on a warning while the caller waited.
         val refused = launch("--verison").shouldBeInstanceOf<Launch.Refused>()
-        refused.message shouldContain "«--verison»"
+        refused.message shouldContain "\"--verison\""
         refused.message shouldContain "--help"
         launch("-platform", "offscreen", "--no-such-flag").shouldBeInstanceOf<Launch.Refused>()
     }

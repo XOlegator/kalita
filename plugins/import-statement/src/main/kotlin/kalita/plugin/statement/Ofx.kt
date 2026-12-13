@@ -3,6 +3,7 @@
 
 package kalita.plugin.statement
 
+import kalita.i18n.I18n
 import kalita.plugin.api.BankTransaction
 import java.nio.charset.Charset
 
@@ -31,7 +32,7 @@ internal fun parseOfxStatement(
 ): List<BankTransaction> {
     val text = decodeOfxText(bytes)
     require(text.contains("<OFX", ignoreCase = true) || text.contains("<STMTTRN", ignoreCase = true)) {
-        "OFX: нет раздела <OFX> — это не выписка в формате OFX/QFX"
+        I18n.t("plugin.import-statement.ofx_no_root", "OFX: <OFX> section not found — not an OFX/QFX statement")
     }
     val seen = HashMap<String, Int>()
     val blocks =
@@ -70,13 +71,23 @@ private fun parseOfxTransaction(
     blockCurrency: String,
     seen: MutableMap<String, Int>,
 ): BankTransaction {
-    val posted = requireNotNull(tag(txBlock, "DTPOSTED")) { "OFX: у операции нет DTPOSTED" }
+    val posted =
+        requireNotNull(tag(txBlock, "DTPOSTED")) {
+            I18n.t("plugin.import-statement.ofx_no_date", "OFX: transaction missing DTPOSTED")
+        }
     val dateToken = posted.take(OFX_DATE_PREFIX_LEN).substringBefore('[').substringBefore('.')
     val at =
         requireNotNull(parseDateTime(dateToken, DateOrder.DayFirst)) {
-            "OFX: непонятная дата «$posted»"
+            I18n.t(
+                "plugin.import-statement.ofx_bad_date",
+                "OFX: unrecognized date \"{value}\"",
+                mapOf("value" to posted),
+            )
         }
-    val amount = requireNotNull(tag(txBlock, "TRNAMT")?.let(::parseAmount)) { "OFX: у операции нет TRNAMT" }
+    val amount =
+        requireNotNull(tag(txBlock, "TRNAMT")?.let(::parseAmount)) {
+            I18n.t("plugin.import-statement.ofx_no_amount", "OFX: transaction missing TRNAMT")
+        }
     val name = tag(txBlock, "NAME")
     val memo = tag(txBlock, "MEMO")
     val description = listOfNotNull(name, memo).filter { it.isNotBlank() }.distinct().joinToString(", ")

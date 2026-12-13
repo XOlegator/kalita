@@ -3,6 +3,7 @@
 
 package kalita.presentation
 
+import kalita.i18n.I18n
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat
@@ -13,18 +14,34 @@ import java.util.Locale
 
 /**
  * Display formatting shared by both shells (dev_plan.md §9.8). All methods are pure and thread-safe.
- * The Russian locale is hardcoded — X-Cash's UI was Russian-only, and localization beyond string
- * resources is out of scope until the roadmap explicitly adds it.
+ * Number separators track the active [I18n.activeLanguageCode]; dates consistently use `dd.MM.yyyy`
+ * to match journal and X-Cash conventions.
  */
 object Formatter {
-    private val RU = Locale.forLanguageTag("ru")
     private val DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
-    private val amountSymbols =
-        DecimalFormatSymbols(RU).apply {
-            groupingSeparator = ' ' // non-breaking space
-            decimalSeparator = ','
+    private fun amountSymbols(): DecimalFormatSymbols {
+        val code = I18n.activeLanguageCode
+        val base = code.substringBefore('-')
+        return when (base) {
+            "ru" ->
+                DecimalFormatSymbols(Locale.forLanguageTag("ru")).apply {
+                    groupingSeparator = '\u00A0'
+                    decimalSeparator = ','
+                }
+            "sr" ->
+                DecimalFormatSymbols(Locale.forLanguageTag("sr")).apply {
+                    groupingSeparator = '.'
+                    decimalSeparator = ','
+                }
+            "en" ->
+                DecimalFormatSymbols(Locale.US).apply {
+                    groupingSeparator = ','
+                    decimalSeparator = '.'
+                }
+            else -> DecimalFormatSymbols.getInstance(I18n.currentLocale)
         }
+    }
 
     fun date(value: LocalDate): String = DATE_FMT.format(value)
 
@@ -35,29 +52,39 @@ object Formatter {
     ): String {
         val targetScale = scale.coerceAtLeast(0)
         val pattern = if (targetScale == 0) "#,##0" else "#,##0.${"0".repeat(targetScale)}"
-        val fmt = DecimalFormat(pattern, amountSymbols)
+        val fmt = DecimalFormat(pattern, amountSymbols())
         fmt.roundingMode = roundingMode
         // Round via BigDecimal first: DecimalFormat misrounds (-1, 0) under RoundingMode.UP into "-0".
         return fmt.format(value.setScale(targetScale, roundingMode))
     }
 
     fun rate(value: BigDecimal): String {
-        val fmt = DecimalFormat("#,##0.####", amountSymbols)
+        val fmt = DecimalFormat("#,##0.####", amountSymbols())
         fmt.roundingMode = RoundingMode.HALF_UP
         return fmt.format(value)
     }
 
     /**
      * The inverse of [amount]: accepts what the form fields hold — [amount]'s output with its
-     * non-breaking-space grouping, but also a plain space, a comma or a dot as the decimal
-     * separator, and stray whitespace — and returns null when the text is not a number. Both
-     * shells must parse through here so the round-trip amount() → field → parseAmount() works.
+     * non-breaking-space, space or dot grouping, and comma or dot as the decimal separator —
+     * and returns null when the text is not a number. Both shells must parse through here so the
+     * round-trip amount() -> field -> parseAmount() works.
      */
-    fun parseAmount(text: String): BigDecimal? =
-        text
-            .replace("\u00A0", "")
-            .replace(" ", "")
-            .replace(",", ".")
-            .trim()
-            .toBigDecimalOrNull()
+    fun parseAmount(text: String): BigDecimal? {
+        val cleaned = text.replace("\u00A0", "").replace(" ", "").trim()
+        val hasComma = ',' in cleaned
+        val hasDot = '.' in cleaned
+        val normalized =
+            when {
+                hasComma && hasDot ->
+                    if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+                        cleaned.replace(".", "").replace(',', '.')
+                    } else {
+                        cleaned.replace(",", "")
+                    }
+                hasComma -> cleaned.replace(',', '.')
+                else -> cleaned
+            }
+        return normalized.toBigDecimalOrNull()
+    }
 }

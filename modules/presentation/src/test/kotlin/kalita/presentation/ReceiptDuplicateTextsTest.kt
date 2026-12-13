@@ -13,11 +13,24 @@ import kalita.core.Operation
 import kalita.core.OperationDraft
 import kalita.core.OperationType
 import kalita.core.ReceiptDuplicateCheck
+import kalita.i18n.I18n
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.LocalDate
 
 class ReceiptDuplicateTextsTest {
+    @BeforeEach
+    fun forceEnglish() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun resetLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
+    }
+
     private val dataset =
         Dataset(
             operations =
@@ -87,25 +100,25 @@ class ReceiptDuplicateTextsTest {
             listOf(
                 ReceiptDuplicateLine(
                     kind = ReceiptDuplicateKind.REPEAT,
-                    label = "Повтор:",
+                    label = "Repeat:",
                     text =
-                        "операция от 07.12.2026 · $amount · со счёта Муж · UNIVEREXPORT, Tekerška 15" +
-                            " — чек уже занесён по позициям, повторное сохранение нежелательно.",
+                        "operation from 07.12.2026 · $amount · from account Муж · UNIVEREXPORT, Tekerška 15" +
+                            " — receipt already entered by line items, saving again is not recommended.",
                 ),
                 ReceiptDuplicateLine(
                     kind = ReceiptDuplicateKind.EXPAND,
-                    label = "Раскрытие:",
+                    label = "Expansion:",
                     text =
-                        "запись №46408 от 04.12.2026 · $amount · Молочные продукты · со счёта Муж" +
-                            " — будет раскрыта на отдельные строки этого чека.",
+                        "entry #46408 from 04.12.2026 · $amount · Молочные продукты · from account Муж" +
+                            " — will be expanded into individual lines of this receipt.",
                 ),
             )
 
         ReceiptDuplicateTexts.report(dataset, report, receiptLineCount = 2) shouldBe
-            "Возможные дубли в журнале — проверка по чеку целиком (не по позициям):\n" +
-            "Повтор: операция от 07.12.2026 · $amount · со счёта Муж · UNIVEREXPORT, Tekerška 15" +
-            " — чек уже занесён по позициям, повторное сохранение нежелательно.\n" +
-            "Раскрытие: запись №46408 от 04.12.2026 · $amount · Молочные продукты · со счёта Муж" +
-            " — будет раскрыта на отдельные строки этого чека."
+            "Possible duplicates in the journal — whole-receipt check (not per line):\n" +
+            "Repeat: operation from 07.12.2026 · $amount · from account Муж · UNIVEREXPORT, Tekerška 15" +
+            " — receipt already entered by line items, saving again is not recommended.\n" +
+            "Expansion: entry #46408 from 04.12.2026 · $amount · Молочные продукты · from account Муж" +
+            " — will be expanded into individual lines of this receipt."
     }
 }

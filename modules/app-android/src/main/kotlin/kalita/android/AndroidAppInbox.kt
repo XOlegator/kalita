@@ -12,13 +12,15 @@ import kalita.agent.api.UpdateInboxTool
 import kalita.core.DuplicatePlan
 import kalita.core.DuplicateReport
 import kalita.core.OperationDraft
+import kalita.presentation.AndroidWorkflowStrings
+import kalita.presentation.AppStrings
 import kalita.storage.api.SyncStatus
 import kotlinx.serialization.json.JsonObject
 
 private fun <T> AndroidAppController.withAgentSession(block: (AgentSession) -> T): T =
     synchronized(this) {
-        val sess = checkNotNull(session) { "Нет открытой базы" }
-        val directory = checkNotNull(agentDataDirectory) { "Нет каталога входящих" }
+        val sess = checkNotNull(session) { AppStrings.NO_DATABASE_OPEN }
+        val directory = checkNotNull(agentDataDirectory) { AndroidWorkflowStrings.INBOX_NO_DIR }
         AgentSession.borrow(sess, directory).use(block)
     }
 
@@ -63,8 +65,8 @@ fun AndroidAppController.processAgentInbox(
     ignoreBankTransactions: Boolean = false,
 ): JsonObject =
     synchronized(this) {
-        val sess = checkNotNull(session) { "Нет открытой базы" }
-        check(sess.status !is SyncStatus.ReadOnly) { "База открыта только для чтения" }
+        val sess = checkNotNull(session) { AppStrings.NO_DATABASE_OPEN }
+        check(sess.status !is SyncStatus.ReadOnly) { AppStrings.READ_ONLY_SESSION }
         try {
             withAgentSession { agent ->
                 when (action) {
@@ -79,7 +81,7 @@ fun AndroidAppController.processAgentInbox(
                     }
                     "committed" -> InboxRecovery(agent).resolve(ids.single(), true)
                     "notCommitted" -> InboxRecovery(agent).resolve(ids.single(), false)
-                    else -> error("Неизвестное действие")
+                    else -> error(AndroidWorkflowStrings.UNKNOWN_ACTION)
                 }
             }
         } finally {

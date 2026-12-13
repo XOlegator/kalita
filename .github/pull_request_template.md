@@ -12,6 +12,7 @@ SPDX-License-Identifier: GPL-3.0-only
 
 - [ ] Branch is based on the latest `main`
 - [ ] PR title follows Conventional Commits (see `docs/releasing.md`)
+- [ ] Commit/PR text and code comments are in English; all new or changed UI phrases use localization keys (no hardcoded UI text)
 - [ ] Commit type matches what the change actually affects (core vs. tooling/docs)
 - [ ] Local build and tests were run when relevant
 - [ ] `Data.mdb` compatibility with the original X-Cash is unaffected, or explicitly re-verified (AGENTS.md)

@@ -16,10 +16,13 @@ import kalita.core.JournalFilter
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
 import kalita.core.SortKey
+import kalita.i18n.I18n
 import kalita.storage.api.SubmitResult
 import kalita.storage.mdb.createDemoFixture
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
@@ -36,6 +39,16 @@ class JournalGridTest {
     @BeforeAll
     fun qt() {
         QApplication.initialize(arrayOf("test", "-platform", "offscreen"))
+    }
+
+    @BeforeEach
+    fun forceEnglish() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun resetLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
     }
 
     @AfterAll
@@ -137,7 +150,7 @@ class JournalGridTest {
             QApplication.processEvents()
 
             grid.selectedLabel.isVisible shouldBe true
-            grid.selectedLabel.text() shouldContain "Выделено: 2"
+            grid.selectedLabel.text() shouldContain "Selected: 2"
             val r0 =
                 ctrl.journal.state.value.rows[0]
                     .values.signedAmount!!

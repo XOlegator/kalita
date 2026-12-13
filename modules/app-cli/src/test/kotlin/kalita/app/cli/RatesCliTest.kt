@@ -10,6 +10,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kalita.agent.api.AgentSession
+import kalita.i18n.I18n
 import kalita.plugin.api.PluginHttpClient
 import kalita.plugin.host.RateLookup
 import kalita.storage.api.ChangeSet
@@ -19,6 +20,8 @@ import kalita.storage.api.TempKey
 import kalita.storage.mdb.AtomicCommit
 import kalita.storage.mdb.CommitResult
 import kalita.storage.mdb.createXCashSchemaFixture
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayOutputStream
@@ -35,6 +38,16 @@ import java.util.UUID
  * a canned HTTP client.
  */
 class RatesCliTest {
+    @BeforeEach
+    fun setUpLocale() {
+        I18n.setLanguage("en")
+    }
+
+    @AfterEach
+    fun tearDownLocale() {
+        I18n.setLanguage("system")
+    }
+
     private class Result(
         val code: Int,
         val out: String,
@@ -122,17 +135,17 @@ class RatesCliTest {
 
         val dry = cli({ dollar }, "load", "--db", db, "--dry-run")
         dry.code shouldBe 0
-        dry.out shouldContain "новых 1"
+        dry.out shouldContain "new 1"
         rates(db) shouldHaveSize 0
 
         val first = cli({ dollar }, "load", "--db", db)
         first.code shouldBe 0
-        first.out shouldContain "Доллар: 1 курс(ов), последний 2026-11-14 = 81.25"
-        first.out shouldContain "Записано в базу."
+        first.out shouldContain "Доллар: 1 rate(s), latest 2026-11-14 = 81.25"
+        first.out shouldContain "Saved to database."
         rates(db) shouldBe listOf(LocalDate.of(2026, 11, 14) to 81.25)
 
         val second = cli({ dollar }, "load", "--db", db, "--from", "2026-11-13", "--to", "2026-11-14")
-        second.out shouldContain "новых 1, изменённых 0, без изменений 1"
+        second.out shouldContain "new 1, updated 0, unchanged 1"
         rates(db) shouldHaveSize 2
     }
 
@@ -143,7 +156,7 @@ class RatesCliTest {
         val foreign = fixture(dir, base = "Тугрик")
         cli({ dollar }, "load", "--db", foreign).let {
             it.code shouldBe 1
-            it.err shouldContain "в справочнике валют такой нет"
+            it.err shouldContain "not in the Currencies dictionary"
         }
         val db = fixture(dir.resolve("b").also { it.toFile().mkdirs() })
         cli({ throw java.io.IOException("HTTP 503") }, "load", "--db", db).let {
@@ -153,7 +166,7 @@ class RatesCliTest {
         cli({ dollar }, "load", "--db", db, "--from", "вчера").code shouldBe 2
         cli({ dollar }, "load", "--db", db, "--source", "nope").code shouldBe 2
         cli({ dollar }, "load", "--db", db, "--currency", "Тугрик").code shouldBe 2
-        cli({ dollar }, "load", "--db", db, "--currency", "рубль").out shouldContain "новых 0"
+        cli({ dollar }, "load", "--db", db, "--currency", "рубль").out shouldContain "new 0"
         cli({ dollar }, "load", "--db", dir.resolve("missing.mdb").toString()).code shouldBe 2
         rates(db) shouldHaveSize 0
     }
@@ -195,14 +208,14 @@ class RatesCliTest {
 
         val added = addCurrency(db, found, "Сербский динар")
         added.code shouldBe 0
-        added.out shouldContain "код RSD"
-        added.out shouldContain "курс 0.772483 на 2026-11-14"
-        added.out shouldContain "Курс взят из источника «ЦБ РФ»"
+        added.out shouldContain "code RSD"
+        added.out shouldContain "rate 0.772483 on 2026-11-14"
+        added.out shouldContain "Rate fetched from \"ЦБ РФ\""
 
         // A failed lookup never blocks the add; an explicit rate needs no lookup at all.
         addCurrency(db, found, "Тугрик").out shouldContain "источник молчит"
         addCurrency(db, { _, _, _, _ -> error("no lookup expected") }, "Крона", "--rate", "8.2")
-            .out shouldContain "курс 8.2"
+            .out shouldContain "rate 8.2"
         addCurrency(db, { _, _, _, _ -> error("no lookup expected") }, "Лира", "--no-rate-lookup")
             .out shouldContain "No exchange rate"
 
@@ -260,7 +273,7 @@ class RatesCliTest {
             0
 
         dict(null, "set-code", "--db", db, "--currency", "белорусский рубль").out shouldContain "BYR → BYN"
-        dict(null, "set-code", "--db", db, "--currency", "Белорусский рубль").out shouldContain "код уже BYN"
+        dict(null, "set-code", "--db", db, "--currency", "Белорусский рубль").out shouldContain "code is already BYN"
         dict(null, "set-code", "--db", db, "--currency", "Доллар", "--cb-id", "USD").out shouldContain "R01235 → USD"
         dict(null, "set-code", "--db", db, "--currency", "Тугрик").code shouldBe 2
         AgentSession.open(File(db)).use { s ->

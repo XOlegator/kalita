@@ -10,6 +10,7 @@ import kalita.core.DuplicateCandidate
 import kalita.core.DuplicatePlan
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
+import kalita.i18n.I18n
 import kalita.presentation.Strings
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
@@ -17,6 +18,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.math.BigDecimal
@@ -24,6 +27,16 @@ import java.nio.file.Path
 import java.util.UUID
 
 class InboxDuplicateApprovalTest {
+    @BeforeEach
+    fun setUpLocale() {
+        I18n.setLanguage("en")
+    }
+
+    @AfterEach
+    fun tearDownLocale() {
+        I18n.setLanguage("system")
+    }
+
     @Test
     fun `approve replaces the rows the person gave way to the draft, in one change set`(
         @TempDir dir: Path,
@@ -68,7 +81,7 @@ class InboxDuplicateApprovalTest {
             val change = session.historyEntries().last().changeSet
             result.getValue("changeSetId").jsonPrimitive.content shouldBe change.id.toString()
             change.ops.size shouldBe 2
-            change.description shouldBe "Агент (agent:test): подтверждена операция из «Входящих»; заменено записей 1"
+            change.description shouldBe "Agent (agent:test): confirmed operation from Inbox; replaced 1 entry"
             session.dataset.operations
                 .single { it.id == twin.id }
                 .deleted shouldBe true

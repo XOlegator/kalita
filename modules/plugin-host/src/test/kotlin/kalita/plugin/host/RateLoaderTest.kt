@@ -140,7 +140,7 @@ class RateLoaderTest {
             RateLoader
                 .plan(source, host, Dataset(dictionaries = Dictionaries(currencies = listOf(dollar, dinar))), d10, d11)
                 .shouldBeInstanceOf<RateLoadResult.Refused>()
-                .reason shouldContain "в справочнике валют такой нет"
+                .reason shouldContain "not in the Currencies dictionary"
             // The rouble itself has rates: something else is the base.
             RateLoader
                 .plan(
@@ -153,7 +153,7 @@ class RateLoaderTest {
                     d10,
                     d11,
                 ).shouldBeInstanceOf<RateLoadResult.Refused>()
-                .reason shouldContain "базовая валюта этой базы другая"
+                .reason shouldContain "another base currency"
             // The only currency without rates is the dollar.
             RateLoader
                 .plan(
@@ -169,7 +169,7 @@ class RateLoaderTest {
             RateLoader
                 .plan(source, host, Dataset(dictionaries = Dictionaries(currencies = listOf(ruble, dollar))), d11, d10)
                 .shouldBeInstanceOf<RateLoadResult.Refused>()
-                .reason shouldContain "позже"
+                .reason shouldContain "after end date"
             source.asked shouldBe null
         }
 
@@ -244,13 +244,13 @@ class RateLoaderTest {
                 .quoteForNewCurrency(unknown, host, dataset, NewCurrencyQuery("Тугрик", null, d11))
                 .shouldBeInstanceOf<RateLookup.Unavailable>()
                 .reason shouldContain
-                "не знает валюту"
+                "does not recognize currency"
             val silent = Source { RateFetchResult(emptyList()) }
             RateLoader
                 .quoteForNewCurrency(silent, host, dataset, NewCurrencyQuery("Евро", "EUR", d11))
                 .shouldBeInstanceOf<RateLookup.Unavailable>()
                 .reason shouldContain
-                "курса нет"
+                "no rate available"
             val broken = Source { throw java.io.IOException("HTTP 503") }
             RateLoader
                 .quoteForNewCurrency(broken, host, dataset, NewCurrencyQuery("Евро", "EUR", d11))

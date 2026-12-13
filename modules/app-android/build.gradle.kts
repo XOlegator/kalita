@@ -52,6 +52,7 @@ dependencies {
     // presentation for the same JournalPresenter/JournalRowFormatter the desktop grid itself uses.
     implementation(project(":modules:storage-local"))
     implementation(project(":modules:sync"))
+    implementation(project(":modules:i18n"))
     implementation(project(":modules:presentation"))
     implementation(project(":modules:platform"))
     // The receipt review window (dev_plan.md §12.19): ReceiptReviewModel/ReceiptProposalStore are the

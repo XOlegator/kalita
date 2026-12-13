@@ -26,6 +26,8 @@ import kalita.core.DuplicateAction
 import kalita.core.DuplicateCheckMode
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
+import kalita.i18n.I18n
+import kalita.presentation.DesktopStrings
 import kalita.presentation.Strings
 import kalita.storage.mdb.createDemoFixture
 import kalita.storage.mdb.createOperationFormFixture
@@ -33,7 +35,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
@@ -56,6 +60,16 @@ class InboxDialogTest {
     @AfterAll
     fun done() {
         QApplication.shutdown()
+    }
+
+    @BeforeEach
+    fun pinSourceLanguage() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun restoreLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
     }
 
     private fun openControllerWithDrafts(
@@ -381,7 +395,7 @@ class InboxDialogTest {
         val incomeType = dataset.operationTypes.first { it.kind == OperationKind.Income }
         val incomeItem = dataset.budgetItems.first { it.parentId == incomeType.budgetRootId }
 
-        form.amountField.text() shouldBe "150,00"
+        form.amountField.text() shouldBe "150.00"
         form.commentField.toPlainText() shouldBe "initial comment"
         form.dateEdit.setDate(QDate(2026, 11, 16))
         form.amountField.setText("500,25")
@@ -389,7 +403,7 @@ class InboxDialogTest {
         val treeModel = checkNotNull(form.budgetItemPicker.treeView.model())
         val incomeBranch = treeModel.index(0, 0, QModelIndex())
         form.budgetItemPicker.treeView.setCurrentIndex(treeModel.index(0, 0, incomeBranch))
-        form.typeCombo.currentText() shouldBe incomeType.name
+        form.typeCombo.currentText() shouldBe Strings.operationTypeName(incomeType)
         form.accountFromCombo.isEnabled shouldBe false
         form.accountToCombo.isEnabled shouldBe true
         form.counterpartyCombo.setCurrentText(shop.name!!)
@@ -432,7 +446,7 @@ class InboxDialogTest {
                 runWithModal(action = { dialog.agents.doubleClicked.emit(model.index(0, 0, QModelIndex())) }) { modal ->
                     val form = modal as OperationFormDialog
                     savedVisibleAfterSave = editDraftIntoIncomeAndSave(form, ctrl, draftId)
-                    form.typeCombo.setCurrentText(transferType.name!!)
+                    form.typeCombo.setCurrentText(Strings.operationTypeName(transferType))
                     form.accountFromCombo.isEnabled shouldBe true
                     form.accountToCombo.isEnabled shouldBe true
                     form.accountFromCombo.setCurrentText(card.name!!)
@@ -461,14 +475,15 @@ class InboxDialogTest {
                         )?.toString()
                         .orEmpty()
                 }
-            row[agentHeaders.indexOf("Сумма")] shouldBe "777.00"
-            row[agentHeaders.indexOf("Валюта")] shouldBe eur.name
-            row[agentHeaders.indexOf("Тип")] shouldBe transferType.name
-            row[agentHeaders.indexOf("Статья")] shouldBe dataset.budgetItem(transferType.budgetRootId)?.name.orEmpty()
-            row[agentHeaders.indexOf("Контрагент")] shouldBe shop.name
-            row[agentHeaders.indexOf("Со счёта")] shouldBe card.name
-            row[agentHeaders.indexOf("На счёт")] shouldBe cash.name
-            row[agentHeaders.indexOf("Комментарий")] shouldBe "transfer draft"
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_AMOUNT)] shouldBe "777.00"
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_CURRENCY)] shouldBe eur.name
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_TYPE)] shouldBe Strings.operationTypeName(transferType)
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_CATEGORY)] shouldBe
+                Strings.budgetItemName(dataset.operationTypes, dataset.budgetItem(transferType.budgetRootId))
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_COUNTERPARTY)] shouldBe shop.name
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_ACCOUNT_FROM)] shouldBe card.name
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_ACCOUNT_TO)] shouldBe cash.name
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_COMMENT)] shouldBe "transfer draft"
         } finally {
             ctrl.closeDatabase()
         }
@@ -531,7 +546,7 @@ class InboxDialogTest {
 
             modals shouldBe 2
             duplicateReportText shouldContain "#$journalId"
-            duplicateReportText shouldContain "420,00"
+            duplicateReportText shouldContain "420.00"
         } finally {
             ctrl.closeDatabase()
         }

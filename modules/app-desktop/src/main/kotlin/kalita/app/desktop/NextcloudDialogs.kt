@@ -17,6 +17,7 @@ import io.qt.widgets.QMessageBox
 import io.qt.widgets.QPushButton
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
+import kalita.presentation.AppStrings
 import kalita.sync.LoginFlowSession
 import kalita.sync.LoginFlowV2
 import kalita.sync.NextcloudClient
@@ -37,8 +38,8 @@ fun promptNextcloudLogin(
     val serverInput =
         QInputDialog.getText(
             parent,
-            "Nextcloud",
-            "Адрес сервера (например, https://cloud.example.com):",
+            AppStrings.NEXTCLOUD_TITLE,
+            "${AppStrings.NEXTCLOUD_SERVER_URL_LABEL} (https://cloud.example.com):",
             QLineEdit.EchoMode.Normal,
             lastServer.orEmpty(),
         )
@@ -50,13 +51,13 @@ fun promptNextcloudLogin(
             try {
                 LoginFlowV2().start(server)
             } catch (e: java.io.IOException) {
-                QMessageBox.critical(parent, "Nextcloud", "Не удалось начать вход: ${e.message}")
+                QMessageBox.critical(parent, AppStrings.NEXTCLOUD_TITLE, AppStrings.nextcloudStartFailed(e.message))
                 null
             } catch (e: IllegalStateException) {
-                QMessageBox.critical(parent, "Nextcloud", "Не удалось начать вход: ${e.message}")
+                QMessageBox.critical(parent, AppStrings.NEXTCLOUD_TITLE, AppStrings.nextcloudStartFailed(e.message))
                 null
             } catch (e: IllegalArgumentException) {
-                QMessageBox.critical(parent, "Nextcloud", "Не удалось начать вход: ${e.message}")
+                QMessageBox.critical(parent, AppStrings.NEXTCLOUD_TITLE, AppStrings.nextcloudStartFailed(e.message))
                 null
             }
         } ?: return null
@@ -93,10 +94,12 @@ private class WaitForLoginDialog(
         private set
 
     init {
-        setWindowTitle("Вход в Nextcloud")
+        setWindowTitle(AppStrings.NEXTCLOUD_LOGIN_TITLE)
         val layout = QVBoxLayout(this)
-        layout.addWidget(QLabel("Завершите вход в открывшейся странице браузера…"))
-        val buttons = QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Cancel))
+        layout.addWidget(QLabel(AppStrings.NEXTCLOUD_LOGIN_WAIT))
+        val buttons =
+            QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Cancel))
+                .localizeStandardButtons()
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
 
@@ -128,7 +131,7 @@ private class WaitForLoginDialog(
 
     private fun failPoll(e: Throwable) {
         timer.stop()
-        QMessageBox.critical(this, "Nextcloud", "Ошибка при проверке входа: ${e.message}")
+        QMessageBox.critical(this, AppStrings.NEXTCLOUD_TITLE, AppStrings.nextcloudPollFailed(e.message))
         reject()
     }
 }
@@ -155,7 +158,7 @@ private class NextcloudBrowserDialog(
         private set
 
     init {
-        setWindowTitle("Nextcloud")
+        setWindowTitle(AppStrings.NEXTCLOUD_TITLE)
         resize(BROWSER_WIDTH, BROWSER_HEIGHT)
         val trimmed = initialPath.trim('/')
         currentFolder = trimmed.substringBeforeLast('/', "")
@@ -166,10 +169,10 @@ private class NextcloudBrowserDialog(
         list.itemClicked.connect(this::onItemClicked)
         list.itemDoubleClicked.connect(this::onItemDoubleClicked)
         layout.addWidget(list, 1)
-        val upButton = QPushButton("⬆ Вверх")
+        val upButton = QPushButton(AppStrings.NEXTCLOUD_UP)
         upButton.clicked.connect(this::onUp)
         layout.addWidget(upButton)
-        layout.addWidget(QLabel("Путь к файлу базы на сервере:"))
+        layout.addWidget(QLabel(AppStrings.NEXTCLOUD_REMOTE_PATH_LABEL))
         layout.addWidget(pathField)
         val buttons =
             QDialogButtonBox(
@@ -177,7 +180,7 @@ private class NextcloudBrowserDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
+            ).localizeStandardButtons()
         buttons.accepted.connect(this::onOk)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
@@ -192,13 +195,13 @@ private class NextcloudBrowserDialog(
             try {
                 client.list(currentFolder).sortedWith(compareBy({ !it.isFolder }, { it.path.lowercase() }))
             } catch (e: java.io.IOException) {
-                list.addItem("Не удалось получить список: ${e.message}")
+                list.addItem(AppStrings.nextcloudListFailed(e.message))
                 emptyList()
             } catch (e: IllegalStateException) {
-                list.addItem("Не удалось получить список: ${e.message}")
+                list.addItem(AppStrings.nextcloudListFailed(e.message))
                 emptyList()
             } catch (e: IllegalArgumentException) {
-                list.addItem("Не удалось получить список: ${e.message}")
+                list.addItem(AppStrings.nextcloudListFailed(e.message))
                 emptyList()
             }
         for (entry in entries) {

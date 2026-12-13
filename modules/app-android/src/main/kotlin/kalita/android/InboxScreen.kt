@@ -41,6 +41,7 @@ import kalita.core.DuplicatePlan
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
 import kalita.core.OperationKind
+import kalita.presentation.AndroidWorkflowStrings
 import kalita.presentation.Strings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -223,7 +224,7 @@ private fun InboxListBody(
                 }
             }
         } else if (ui.nodes.isEmpty() && ui.agentError == null) {
-            item { Text("Нет черновиков") }
+            item { Text(kalita.presentation.InboxUiStrings.INBOX_EMPTY) }
         } else {
             items(ui.nodes, key = { it.id }) { node ->
                 when (node) {
@@ -277,7 +278,10 @@ private fun InboxEditorPane(
             }
         null ->
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text("Выберите черновик для проверки.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    kalita.presentation.InboxUiStrings.INBOX_SELECT_PROMPT,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
     }
 }
@@ -294,7 +298,7 @@ private fun InboxDialogs(
         var ignoreBankTx by remember(modal) { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { ui.modal = null },
-            title = { Text("Проверка операции") },
+            title = { Text(AndroidWorkflowStrings.INBOX_VERIFY_OP_TITLE) },
             text = { InboxModalBody(modal, ignoreBankTx) { ignoreBankTx = it } },
             confirmButton = {
                 TextButton(onClick = {
@@ -321,7 +325,7 @@ private fun InboxDialogs(
                             runAction { controller.processAgentInbox(modal.entryId, action) }
                         }
                     }
-                }) { Text("Подтвердить") }
+                }) { Text(kalita.presentation.InboxUiStrings.INBOX_APPROVE) }
             },
             dismissButton = { TextButton(onClick = { ui.modal = null }) { Text(Strings.CANCEL) } },
         )
@@ -352,22 +356,23 @@ private fun InboxModalBody(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             when (modal) {
-                is InboxActionModal.ConfirmRecovery ->
-                    "Проверьте журнал базы перед восстановлением. " +
-                        "Неверный выбор может привести к повторной операции. Вы уверены?"
+                is InboxActionModal.ConfirmRecovery -> AndroidWorkflowStrings.INBOX_RECOVERY_CONFIRM
                 is InboxActionModal.ConfirmApprove ->
                     if (modal.node.entryIds.size > 1) {
-                        "Подтвердить все позиции чека (${modal.node.entryIds.size})?"
+                        AndroidWorkflowStrings.inboxApproveReceipt(modal.node.entryIds.size)
                     } else {
-                        "Подтвердить выбранный черновик?"
+                        AndroidWorkflowStrings.INBOX_APPROVE_SELECTED
                     }
-                is InboxActionModal.ConfirmReject -> "Отклонить выбранный черновик?"
+                is InboxActionModal.ConfirmReject -> AndroidWorkflowStrings.INBOX_REJECT_SELECTED
             },
         )
         if (modal is InboxActionModal.ConfirmReject && modal.node.hasBankTx) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = ignoreBankTx, onCheckedChange = onIgnoreChange)
-                Text("Пометить банковскую строку как игнорируемую", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    kalita.presentation.InboxUiStrings.RECEIPT_IGNORE_BANK_PROMPT,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }
@@ -437,7 +442,7 @@ private suspend fun approveInboxNode(
         }
     if (incomplete) {
         ui.busy = false
-        ui.notice = "Заполните недостающие поля перед подтверждением"
+        ui.notice = AndroidWorkflowStrings.INBOX_FILL_REQUIRED
         openInboxNode(controller, node, ui, forceOperation = false)
         return
     }

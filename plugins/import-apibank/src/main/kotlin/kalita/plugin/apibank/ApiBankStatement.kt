@@ -3,6 +3,7 @@
 
 package kalita.plugin.apibank
 
+import kalita.i18n.I18n
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -66,14 +67,24 @@ internal object ApiBankStatementParser {
         val headerRow =
             (0 until sheet.rowCount).firstOrNull { r ->
                 sheet.row(r).any { (_, v) -> v.toString().trim().equals("Value date", ignoreCase = true) }
-            } ?: error("не найдена строка заголовков таблицы («Value date»)")
+            } ?: error(
+                I18n.t("plugin.import-apibank.no_header", "Table header row (\"Value date\") not found"),
+            )
         val columns = sheet.row(headerRow).associate { (c, v) -> v.toString().trim().lowercase() to c }
         val cols = mapColumns(columns)
         val header = parseHeaderMetadata(sheet, headerRow)
         val lines = parseStatementRows(sheet, headerRow, cols, header.accountCurrency)
         return Statement(
-            clientName = header.clientName?.takeIf { it.isNotEmpty() } ?: error("в шапке выписки нет «Client name»"),
-            accountNumber = header.accountNumber ?: error("в шапке выписки не найден номер счёта"),
+            clientName =
+                header.clientName?.takeIf { it.isNotEmpty() }
+                    ?: error(
+                        I18n.t("plugin.import-apibank.no_client", "\"Client name\" missing in statement header"),
+                    ),
+            accountNumber =
+                header.accountNumber
+                    ?: error(
+                        I18n.t("plugin.import-apibank.no_account", "Account number not found in statement header"),
+                    ),
             accountCurrency = header.accountCurrency,
             from = header.from,
             to = header.to,
@@ -82,7 +93,15 @@ internal object ApiBankStatementParser {
     }
 
     private fun mapColumns(columns: Map<String, Int>): ColumnMap {
-        fun col(name: String) = columns[name.lowercase()] ?: error("в заголовке таблицы нет колонки «$name»")
+        fun col(name: String) =
+            columns[name.lowercase()]
+                ?: error(
+                    I18n.t(
+                        "plugin.import-apibank.no_column",
+                        "Column \"{name}\" missing in table header",
+                        mapOf("name" to name),
+                    ),
+                )
         return ColumnMap(
             date = col("Value date"),
             description = col("Description"),

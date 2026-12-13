@@ -46,6 +46,11 @@ import kalita.plugin.reconcile.ReconcileConfig
 import kalita.plugin.reconcile.ReconciliationReport
 import kalita.plugin.statement.CsvPreview
 import kalita.plugin.statement.StatementFilePlugin
+import kalita.presentation.AndroidStatementStrings
+import kalita.presentation.AppStrings
+import kalita.presentation.DesktopStrings
+import kalita.presentation.StatementUiStrings
+import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
@@ -136,10 +141,10 @@ internal fun StatementImportScreen(
     val picker = rememberStatementDocumentPicker(importer, controller, ui)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Импорт выписки")
-        TextButton(onClick = onBack) { Text("Назад") }
-        Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Выбрать CSV / OFX / QFX / XLS") }
-        Button(onClick = { loadPending() }) { Text("Продолжить ожидающие выписки") }
+        Text(Strings.IMPORT_TITLE)
+        TextButton(onClick = onBack) { Text(AppStrings.BACK) }
+        Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text(AndroidStatementStrings.STATEMENT_PICK_FILE) }
+        Button(onClick = { loadPending() }) { Text(StatementUiStrings.STATEMENT_PENDING_MENU) }
         ui.error?.let { Text(it) }
         val csv = ui.preview
         val rawBytes = ui.bytes
@@ -234,11 +239,13 @@ private fun StatementGroupStep(
             transactions.groupBy { it.bankAccount to it.currency.uppercase() }.entries.toList()
         }
     if (groupIndex >= groups.size) {
-        Text(if (groups.isEmpty()) "В выписке нет операций" else "Импорт завершён")
+        Text(
+            if (groups.isEmpty()) AndroidStatementStrings.STATEMENT_EMPTY else AndroidStatementStrings.STATEMENT_DONE,
+        )
         return
     }
     val group = groups[groupIndex]
-    val mappings = controller.bankMappings() ?: return Text("Соответствия недоступны")
+    val mappings = controller.bankMappings() ?: return Text(AndroidStatementStrings.STATEMENT_MAPPINGS_UNAVAILABLE)
     val savedMappings = readSavedGroupMappings(groupIndex, transactions, mappings)
     val (defaultAccount, defaultCurrency) =
         remember(groupIndex, transactions, savedMappings) {
@@ -308,14 +315,14 @@ private fun StatementReconcileForm(
     var amountTolerance by remember { mutableStateOf("0") }
 
     PickerField(
-        label = "Счёт",
+        label = Strings.ACCOUNT,
         selectedText = dataset.account(binding.account)?.name ?: "—",
         items = dataset.accounts.filter { !it.deleted },
         itemText = { it.name ?: "id:${it.id}" },
         onSelect = { binding.onAccountChange(it.id) },
     )
     PickerField(
-        label = "Валюта",
+        label = Strings.CURRENCY,
         selectedText = dataset.currency(binding.currency)?.name ?: "—",
         items = dataset.currencies.filter { !it.deleted },
         itemText = { it.name ?: "id:${it.id}" },
@@ -323,14 +330,14 @@ private fun StatementReconcileForm(
     )
     Row {
         Checkbox(checked = matchForeign, onCheckedChange = { matchForeign = it })
-        Text("Сопоставлять операции в другой валюте")
+        Text(DesktopStrings.RECON_CROSS_CURRENCY)
     }
     val rateTolerance = if (matchForeign) rateTolerancePercent(tolerance) else -1.0
     if (matchForeign) {
         OutlinedTextField(
             value = tolerance,
             onValueChange = { tolerance = it },
-            label = { Text("Допуск по курсу, % (0–100)") },
+            label = { Text(AndroidStatementStrings.STATEMENT_RATE_TOLERANCE_LABEL) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             isError = rateTolerance == null,
             singleLine = true,
@@ -340,7 +347,7 @@ private fun StatementReconcileForm(
     OutlinedTextField(
         value = amountTolerance,
         onValueChange = { amountTolerance = it },
-        label = { Text("Допуск суммы (ед. валюты)") },
+        label = { Text(AndroidStatementStrings.STATEMENT_AMOUNT_TOLERANCE_LABEL) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         isError = amountTol == null,
         singleLine = true,
@@ -350,7 +357,7 @@ private fun StatementReconcileForm(
     Button(
         enabled = selection != null,
         onClick = { selection?.let { valid -> scope.launch { onReconcile(valid) } } },
-    ) { Text("Сверить") }
+    ) { Text(AndroidStatementStrings.STATEMENT_RECONCILE_BUTTON) }
 }
 
 private fun buildReconcileSelection(
@@ -393,7 +400,7 @@ private fun StatementReconcileResult(
                         callbacks.onErrorChange(ruleError?.let { it.message ?: it.toString() })
                     }
                     is SubmitResult.Failed -> callbacks.onErrorChange(result.reason)
-                    is SubmitResult.Conflicts -> callbacks.onErrorChange("Данные изменились, повторите импорт")
+                    is SubmitResult.Conflicts -> callbacks.onErrorChange(AndroidStatementStrings.STATEMENT_CONFLICTS)
                 }
             }.onFailure {
                 callbacks.onReportChange(null)

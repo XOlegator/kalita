@@ -28,6 +28,7 @@ rootProject.name = "kalita"
 // Domain and infrastructure (dev_plan.md §9.2) — filled in across stages 1, 2, 7a and 9.
 include(
     ":modules:core",
+    ":modules:i18n",
     ":modules:storage-api",
     ":modules:storage-mdb",
     ":modules:storage-local",

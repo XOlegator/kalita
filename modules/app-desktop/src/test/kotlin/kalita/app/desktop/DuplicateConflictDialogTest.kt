@@ -24,9 +24,12 @@ import kalita.core.Operation
 import kalita.core.OperationDraft
 import kalita.core.OperationType
 import kalita.core.ReceiptDuplicateCheck
+import kalita.i18n.I18n
 import kalita.presentation.Strings
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import java.math.BigDecimal
@@ -63,6 +66,16 @@ class DuplicateConflictDialogTest {
     @BeforeAll
     fun qt() {
         QApplication.initialize(arrayOf("test", "-platform", "offscreen"))
+    }
+
+    @BeforeEach
+    fun forceEnglish() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun resetLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
     }
 
     @AfterAll
@@ -162,7 +175,7 @@ class DuplicateConflictDialogTest {
                             DuplicateAction.LATER,
                         )
                     dialog.radios.single { it.first.isChecked }.second shouldBe DuplicateAction.KEEP_OLD
-                    dialog.checks.map { it.first.text() } shouldBe listOf("Комментарий: coffee", "Комментарий: coffee")
+                    dialog.checks.map { it.first.text() } shouldBe listOf("Comment: coffee", "Comment: coffee")
                     // The person wants only one of the two rows filled in.
                     dialog.checks[0].first.setChecked(false)
                     keptRow =
@@ -235,7 +248,7 @@ class DuplicateConflictDialogTest {
             )
 
         result shouldBe DuplicateConflictDialog.Result.Applied
-        asked shouldBe listOf("Вопрос 1 из 2", "Вопрос 2 из 2")
+        asked shouldBe listOf("Question 1 of 2", "Question 2 of 2")
         session.plan() shouldBe
             DuplicatePlan(
                 inserts = setOf(1),
@@ -302,11 +315,11 @@ class DuplicateConflictDialogTest {
         box.widget.isHidden shouldBe false
         val labels = box.renderedTexts()
         labels.size shouldBe 2
-        labels[0].contains("Повтор:") shouldBe true
-        labels[0].contains("чек уже занесён по позициям, повторное сохранение нежелательно.") shouldBe true
-        labels[1].contains("Раскрытие:") shouldBe true
-        labels[1].contains("запись №46408") shouldBe true
-        labels[1].contains("будет раскрыта на отдельные строки этого чека.") shouldBe true
+        labels[0].contains(Strings.DUPLICATES_REPEAT_LABEL) shouldBe true
+        labels[0].contains("receipt already entered by line items, saving again is not recommended.") shouldBe true
+        labels[1].contains(Strings.DUPLICATES_EXPAND_LABEL) shouldBe true
+        labels[1].contains("entry #46408") shouldBe true
+        labels[1].contains("will be expanded into individual lines of this receipt.") shouldBe true
     }
 }
 

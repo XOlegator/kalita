@@ -14,7 +14,7 @@ data class FilterState(
 )
 
 /**
- * Drives the «Фильтр» panel (dev_plan.md §6.3, §9.8). Manages the set of active conditions;
+ * Drives the Filter panel (dev_plan.md §6.3, §9.8). Manages the set of active conditions;
  * the shell applies the resulting [JournalFilter] to [JournalPresenter.applyFilter].
  */
 class FilterPresenter {

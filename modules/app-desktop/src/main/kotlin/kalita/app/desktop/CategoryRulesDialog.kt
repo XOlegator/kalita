@@ -95,8 +95,7 @@ class CategoryRulesDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
-        buttons.button(QDialogButtonBox.StandardButton.Cancel)?.setText(Strings.CANCEL)
+            ).localizeStandardButtons()
         buttons.accepted.connect(QMetaObject.Slot0 { onOk() })
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
@@ -218,7 +217,7 @@ class CategoryRulesDialog(
         ) {
             val ready =
                 controller.state.value as? AppState.Ready ?: run {
-                    QMessageBox.information(parent, Strings.RULES_TITLE, "Сначала откройте базу.")
+                    QMessageBox.information(parent, Strings.RULES_TITLE, Strings.RECEIPT_NO_DATABASE)
                     return
                 }
             val store = controller.categoryRules() ?: return

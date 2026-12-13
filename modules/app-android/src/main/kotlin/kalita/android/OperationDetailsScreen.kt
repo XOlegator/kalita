@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import kalita.core.Dataset
 import kalita.core.JournalColumn
 import kalita.core.JournalRow
+import kalita.presentation.AndroidUiStrings
+import kalita.presentation.AppStrings
 import kalita.presentation.JournalRowFormatter
 import kalita.presentation.Strings
 
@@ -38,8 +40,8 @@ internal fun OperationDetailsScreen(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("Операция", style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = onBack) { Text("Назад") }
+            Text(Strings.OPERATION_TITLE, style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onBack) { Text(AppStrings.BACK) }
         }
         HorizontalDivider()
         Column(
@@ -48,17 +50,17 @@ internal fun OperationDetailsScreen(
         ) {
             val fields =
                 listOf(
-                    "Тип" to JournalColumn.OperationType,
-                    "Сумма" to JournalColumn.Amount,
-                    "Валюта" to JournalColumn.Currency,
-                    "Дата" to JournalColumn.Date,
-                    "Статья бюджета" to JournalColumn.BudgetItem,
-                    "Счёт-Откуда" to JournalColumn.AccountFrom,
-                    "Счёт-Куда" to JournalColumn.AccountTo,
-                    "Кто/Кому" to JournalColumn.Counterparty,
-                    "Комментарий" to JournalColumn.Comment,
-                    "Сумма в пересчёте" to JournalColumn.ConvertedAmount,
-                    "Курс" to JournalColumn.Rate,
+                    Strings.columnName(JournalColumn.OperationType) to JournalColumn.OperationType,
+                    Strings.columnName(JournalColumn.Amount) to JournalColumn.Amount,
+                    Strings.columnName(JournalColumn.Currency) to JournalColumn.Currency,
+                    Strings.columnName(JournalColumn.Date) to JournalColumn.Date,
+                    Strings.columnName(JournalColumn.BudgetItem) to JournalColumn.BudgetItem,
+                    Strings.columnName(JournalColumn.AccountFrom) to JournalColumn.AccountFrom,
+                    Strings.columnName(JournalColumn.AccountTo) to JournalColumn.AccountTo,
+                    Strings.columnName(JournalColumn.Counterparty) to JournalColumn.Counterparty,
+                    Strings.columnName(JournalColumn.Comment) to JournalColumn.Comment,
+                    Strings.columnName(JournalColumn.ConvertedAmount) to JournalColumn.ConvertedAmount,
+                    Strings.columnName(JournalColumn.Rate) to JournalColumn.Rate,
                 )
             fields.forEach { (label, column) ->
                 val value = JournalRowFormatter.cellText(dataset, row, column)
@@ -67,7 +69,9 @@ internal fun OperationDetailsScreen(
                     Text(value, style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            if (row.operation.deleted) Text("Удалённая операция", color = MaterialTheme.colorScheme.error)
+            if (row.operation.deleted) {
+                Text(AndroidUiStrings.OPERATION_DELETED_BADGE, color = MaterialTheme.colorScheme.error)
+            }
         }
         if (!readOnly && !row.operation.deleted) {
             Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text(Strings.EDIT) }

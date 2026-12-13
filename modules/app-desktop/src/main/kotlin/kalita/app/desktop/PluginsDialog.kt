@@ -23,6 +23,9 @@ import io.qt.widgets.QWidget
 import kalita.plugin.api.SettingsField
 import kalita.plugin.api.asBoolean
 import kalita.plugin.api.asDoubleOrNull
+import kalita.plugin.api.localizedLabel
+import kalita.plugin.api.localizedName
+import kalita.plugin.api.localizedPlaceholder
 import kalita.plugin.host.PluginEntry
 import kalita.plugin.host.PluginRegistry
 import kalita.presentation.Strings
@@ -62,7 +65,9 @@ class PluginsDialog(
         actionRow.addStretch()
         layout.addLayout(actionRow)
 
-        val buttons = QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Close))
+        val buttons =
+            QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Close))
+                .localizeStandardButtons()
         buttons.rejected.connect(this::accept)
         buttons.accepted.connect(this::accept)
         layout.addWidget(buttons)
@@ -89,7 +94,7 @@ class PluginsDialog(
                 },
             )
             table.setCellWidget(row, 0, check)
-            val name = entry.descriptor.displayName + if (entry.external) " (${Strings.PLUGIN_EXTERNAL})" else ""
+            val name = entry.descriptor.localizedName() + if (entry.external) " (${Strings.PLUGIN_EXTERNAL})" else ""
             table.setItem(row, 1, QTableWidgetItem(name))
             table.setItem(row, 2, QTableWidgetItem(entry.descriptor.version.toString()))
             table.setItem(row, COL_STATE, QTableWidgetItem(stateText(entry)))
@@ -128,29 +133,31 @@ class PluginSettingsDialog(
     private val editors = LinkedHashMap<String, () -> Any?>()
 
     init {
-        setWindowTitle("${entry.descriptor.displayName} — ${Strings.PLUGINS_TITLE}")
+        val pluginId = entry.descriptor.id
+        setWindowTitle("${entry.descriptor.localizedName()} — ${Strings.PLUGINS_TITLE}")
         setMinimumWidth(SETTINGS_MIN_WIDTH)
         val layout = QFormLayout(this)
-        val values = registry.settingsValues(entry.descriptor.id)
+        val values = registry.settingsValues(pluginId)
         for (field in entry.descriptor.settings.fields) {
             val current = values[field.id]
+            val fieldLabel = field.localizedLabel(pluginId)
             when (field) {
                 is SettingsField.Text -> {
                     val edit = QLineEdit(current?.toString().orEmpty())
-                    layout.addRow(field.label, edit)
+                    layout.addRow(fieldLabel, edit)
                     editors[field.id] = { edit.text() }
                 }
                 is SettingsField.Secret -> {
                     val edit = QLineEdit()
                     edit.setEchoMode(QLineEdit.EchoMode.Password)
                     if (registry.hasSecret(
-                            entry.descriptor.id,
+                            pluginId,
                             field.id,
                         )
                     ) {
                         edit.setPlaceholderText(Strings.PLUGIN_SECRET_STORED)
                     }
-                    layout.addRow(field.label, edit)
+                    layout.addRow(fieldLabel, edit)
                     editors[field.id] = { edit.text() }
                 }
                 is SettingsField.Number -> {
@@ -158,11 +165,11 @@ class PluginSettingsDialog(
                     spin.setDecimals(0)
                     spin.setRange(0.0, MAX_SETTINGS_NUMBER)
                     spin.setValue(current.asDoubleOrNull() ?: field.default ?: 0.0)
-                    layout.addRow(field.label, spin)
+                    layout.addRow(fieldLabel, spin)
                     editors[field.id] = { spin.value() }
                 }
                 is SettingsField.Toggle -> {
-                    val check = QCheckBox(field.label)
+                    val check = QCheckBox(fieldLabel)
                     check.setChecked(current.asBoolean())
                     layout.addRow("", check)
                     editors[field.id] = { check.isChecked }
@@ -172,12 +179,12 @@ class PluginSettingsDialog(
                     field.options.forEach { combo.addItem(it) }
                     val idx = field.options.indexOf(current?.toString() ?: field.default)
                     if (idx >= 0) combo.setCurrentIndex(idx)
-                    layout.addRow(field.label, combo)
+                    layout.addRow(fieldLabel, combo)
                     editors[field.id] = { field.options.getOrNull(combo.currentIndex()) }
                 }
                 is SettingsField.Path -> {
                     val edit = QLineEdit(current?.toString().orEmpty())
-                    field.placeholder?.let { edit.setPlaceholderText(it) }
+                    field.localizedPlaceholder(pluginId)?.let { edit.setPlaceholderText(it) }
                     val row = QWidget()
                     val rowLayout = QHBoxLayout(row)
                     rowLayout.setContentsMargins(0, 0, 0, 0)
@@ -189,14 +196,14 @@ class PluginSettingsDialog(
                                 if (field.kind == SettingsField.Path.Kind.Directory) {
                                     QFileDialog.getExistingDirectory(
                                         this,
-                                        field.label,
+                                        fieldLabel,
                                         edit.text().ifBlank { System.getProperty("user.home") },
                                     )
                                 } else {
                                     QFileDialog
                                         .getOpenFileName(
                                             this,
-                                            field.label,
+                                            fieldLabel,
                                             edit.text().ifBlank { System.getProperty("user.home") },
                                         )?.result
                                 }
@@ -204,7 +211,7 @@ class PluginSettingsDialog(
                         },
                     )
                     rowLayout.addWidget(browse)
-                    layout.addRow(field.label, row)
+                    layout.addRow(fieldLabel, row)
                     editors[field.id] = { edit.text() }
                 }
             }
@@ -215,20 +222,20 @@ class PluginSettingsDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
-        buttons.button(QDialogButtonBox.StandardButton.Cancel)?.setText(Strings.CANCEL)
+            ).localizeStandardButtons()
         buttons.accepted.connect(QMetaObject.Slot0 { onOk() })
         buttons.rejected.connect(this::reject)
         layout.addRow(buttons)
     }
 
     private fun onOk() {
+        val pluginId = entry.descriptor.id
         val values = editors.mapValues { (_, read) -> read() }
-        val errors = registry.updateSettings(entry.descriptor.id, values)
+        val errors = registry.updateSettings(pluginId, values)
         if (errors.isNotEmpty()) {
             val labels =
                 entry.descriptor.settings.fields
-                    .associate { it.id to it.label }
+                    .associate { it.id to it.localizedLabel(pluginId) }
             QMessageBox.warning(
                 this,
                 windowTitle(),

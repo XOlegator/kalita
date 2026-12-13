@@ -40,6 +40,7 @@ import kalita.agent.api.WriteLimits
 import kalita.agent.api.WriteMode
 import kalita.core.CurrencyCatalog
 import kalita.core.OperationKind
+import kalita.presentation.AgentHistoryStrings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
 import kotlinx.serialization.json.Json
@@ -108,7 +109,7 @@ internal class ContextCommand(
                     ?.get("name")
                     ?.jsonPrimitive
                     ?.content
-            "Сегодня: ${r.getValue("today").jsonPrimitive.content}. Валюта по умолчанию: ${base ?: "—"}."
+            "Today: ${r.getValue("today").jsonPrimitive.content}. Default currency: ${base ?: "—"}."
         }
         throw ProgramResult(exitCodeFor(result))
     }
@@ -131,7 +132,7 @@ internal class ResolveCommand(
         printResult(result, asJson, out) { r ->
             val candidates = r.getValue("candidates").jsonArray
             if (candidates.isEmpty()) {
-                "Совпадений не найдено для «$query»."
+                "No matches found for \"$query\"."
             } else {
                 candidates.joinToString("\n") { c ->
                     val o = c.jsonObject
@@ -203,20 +204,20 @@ internal class OpListCommand(
             dateTo = to?.let(LocalDate::parse),
             budgetItemIds =
                 category
-                    ?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.BudgetItem, "статью", output)) }
+                    ?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.BudgetItem, "category", output)) }
                     .orEmpty(),
             accountIds =
                 account
-                    ?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.Account, "счёт", output)) }
+                    ?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.Account, "account", output)) }
                     .orEmpty(),
             currencyIds =
                 currency
-                    ?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.Currency, "валюту", output)) }
+                    ?.let { setOf(resolveIdOrExit(resolveTool, it, ResolveKind.Currency, "currency", output)) }
                     .orEmpty(),
             typeIds =
                 type
                     ?.let {
-                        setOf(resolveIdOrExit(resolveTool, it, ResolveKind.OperationType, "тип операции", output))
+                        setOf(resolveIdOrExit(resolveTool, it, ResolveKind.OperationType, "operation type", output))
                     }.orEmpty(),
             commentSubstring = text,
             offset = offset,
@@ -226,7 +227,7 @@ internal class OpListCommand(
 
     private fun formatListResult(r: JsonObject): String =
         buildString {
-            append("Найдено операций: ${r.getValue("totalCount").jsonPrimitive.content}\n")
+            append("Operations found: ${r.getValue("totalCount").jsonPrimitive.content}\n")
             r.getValue("rows").jsonArray.forEach { row ->
                 val o = row.jsonObject
                 val dateVal = o["date"]?.jsonPrimitive?.content
@@ -236,7 +237,7 @@ internal class OpListCommand(
             }
             if (sum) {
                 append(
-                    "Сумма: ${r.getValue("aggregate").jsonObject.getValue("sumAmount").jsonPrimitive.content}",
+                    "Total: ${r.getValue("aggregate").jsonObject.getValue("sumAmount").jsonPrimitive.content}",
                 )
             }
         }
@@ -385,7 +386,7 @@ internal class OpUpdateCommand(
                 result,
                 asJson,
                 out,
-            ) { r -> if (r.ok()) "Изменено: $id" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+            ) { r -> if (r.ok()) "Updated: $id" else "Error: ${r["error"]?.jsonPrimitive?.content}" }
             throw ProgramResult(exitCodeFor(result))
         }
     }
@@ -405,7 +406,7 @@ internal class OpUpdateCommand(
                     put("ok", false)
                     put("error", "no such operation: $id")
                 }
-            printResult(notFound, asJson, out) { r -> "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+            printResult(notFound, asJson, out) { r -> "Error: ${r["error"]?.jsonPrimitive?.content}" }
             throw ProgramResult(1)
         }
         return current
@@ -471,7 +472,7 @@ internal class OpDeleteCommand(
             result,
             asJson,
             out,
-        ) { r -> if (r.ok()) "Удалено: $id" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+        ) { r -> if (r.ok()) "Deleted: $id" else "Error: ${r["error"]?.jsonPrimitive?.content}" }
         throw ProgramResult(exitCodeFor(result))
     }
 }
@@ -496,7 +497,7 @@ internal class OpRestoreCommand(
             result,
             asJson,
             out,
-        ) { r -> if (r.ok()) "Восстановлено: $id" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+        ) { r -> if (r.ok()) "Restored: $id" else "Error: ${r["error"]?.jsonPrimitive?.content}" }
         throw ProgramResult(exitCodeFor(result))
     }
 }
@@ -524,7 +525,7 @@ internal class UndoCommand(
             result,
             asJson,
             out,
-        ) { r -> if (r.ok()) "Откат выполнен: $changeSetId" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+        ) { r -> if (r.ok()) "Undone: $changeSetId" else "Error: ${r["error"]?.jsonPrimitive?.content}" }
         throw ProgramResult(exitCodeFor(result))
     }
 }
@@ -564,7 +565,7 @@ internal class DictAddCommand(
                             ResolveTool(session.dataset),
                             it,
                             ResolveKind.BudgetItem,
-                            "статью-родитель",
+                            "parent category",
                             output,
                         )
                     }
@@ -598,12 +599,12 @@ internal class DictAddCommand(
         }
 
     private fun formatDictAddResult(r: JsonObject): String {
-        if (!r.ok()) return "Ошибка: ${r["error"]?.jsonPrimitive?.content}"
+        if (!r.ok()) return "Error: ${r["error"]?.jsonPrimitive?.content}"
         return buildString {
-            append("Добавлено: ${r["kind"]?.jsonPrimitive?.content} id=${r["id"]?.jsonPrimitive?.content}")
-            r["cbId"]?.jsonPrimitive?.contentOrNull?.let { append(", код $it") }
+            append("Added: ${r["kind"]?.jsonPrimitive?.content} id=${r["id"]?.jsonPrimitive?.content}")
+            r["cbId"]?.jsonPrimitive?.contentOrNull?.let { append(", code $it") }
             r["rate"]?.jsonObject?.let {
-                append(", курс ${it["value"]?.jsonPrimitive?.content} на ${it["date"]?.jsonPrimitive?.content}")
+                append(", rate ${it["value"]?.jsonPrimitive?.content} on ${it["date"]?.jsonPrimitive?.content}")
             }
             r["rateNote"]?.jsonPrimitive?.contentOrNull?.let { append("\n$it") }
             if (r["rate"] == null && r["rateNote"] == null) {
@@ -645,11 +646,14 @@ internal class DictSetCodeCommand(
                 throw ProgramResult(2)
             }
         if (code == currency.cbId) {
-            out.println("${currency.name}: код уже $code")
+            out.println("${currency.name}: code is already $code")
             return
         }
         val outcome =
-            session.submit("Код валюты «${currency.name}»: ${currency.cbId ?: "—"} → $code", DEVICE) { builder ->
+            session.submit(
+                AgentHistoryStrings.currencyCodeChanged(currency.name.orEmpty(), currency.cbId, code),
+                DEVICE,
+            ) { builder ->
                 builder.update(Table.Currencies, currency.id, mapOf("CB_ID" to code))
             }
         reportCodeChange(outcome.result, currency.name, currency.cbId, code)
@@ -662,13 +666,13 @@ internal class DictSetCodeCommand(
         code: String,
     ) {
         when (result) {
-            is SubmitResult.Applied -> out.println("$name: код ${oldCode ?: "—"} → $code")
+            is SubmitResult.Applied -> out.println("$name: code ${oldCode ?: "—"} → $code")
             is SubmitResult.Conflicts -> {
-                err.println("Не записано: данные изменены извне, повторите команду.")
+                err.println("Not saved: data changed externally, retry the command.")
                 throw ProgramResult(1)
             }
             is SubmitResult.Failed -> {
-                err.println("Не записано: ${result.reason}")
+                err.println("Not saved: ${result.reason}")
                 throw ProgramResult(1)
             }
         }
@@ -685,12 +689,12 @@ internal fun parseDictionaryKind(s: String): DictionaryKind? =
     }
 
 private fun humanOpAddSummary(r: JsonObject): String {
-    if (!r.ok()) return "Ошибка: ${r["error"]?.jsonPrimitive?.content ?: r}"
+    if (!r.ok()) return "Error: ${r["error"]?.jsonPrimitive?.content ?: r}"
     val accepted = r["accepted"]?.jsonArray?.size ?: 0
     val rejected = r["rejected"]?.jsonArray?.size ?: 0
     val mode = r["mode"]?.jsonPrimitive?.content ?: "?"
-    val dry = if (r.boolOrFalse("dryRun")) " (предпросмотр)" else ""
-    return "Режим $mode$dry: принято $accepted, отклонено $rejected."
+    val dry = if (r.boolOrFalse("dryRun")) " (dry-run)" else ""
+    return "Mode $mode$dry: accepted $accepted, rejected $rejected."
 }
 
 internal fun parseWriteMode(s: String): WriteMode? =
@@ -714,11 +718,11 @@ internal class BalanceCommand(
         val result = AgentSession.open(file).use { session -> GetBalancesTool(session.dataset).execute() }
         printResult(result, asJson, out) { r ->
             val total = r.getValue("total").jsonObject
-            "ИТОГО: получено ${total.getValue(
+            "TOTAL: received ${total.getValue(
                 "received",
-            ).jsonPrimitive.content}, потрачено ${total.getValue(
+            ).jsonPrimitive.content}, spent ${total.getValue(
                 "spent",
-            ).jsonPrimitive.content}, остаток ${total.getValue("balance").jsonPrimitive.content}."
+            ).jsonPrimitive.content}, balance ${total.getValue("balance").jsonPrimitive.content}."
         }
         throw ProgramResult(exitCodeFor(result))
     }
@@ -755,9 +759,9 @@ internal class SummaryCommand(
                 }
                 val totals = r.getValue("totals").jsonObject
                 append(
-                    "ИТОГО: доход ${totals.getValue(
+                    "TOTAL: income ${totals.getValue(
                         "income",
-                    ).jsonPrimitive.content}, расход ${totals.getValue("expense").jsonPrimitive.content}",
+                    ).jsonPrimitive.content}, expense ${totals.getValue("expense").jsonPrimitive.content}",
                 )
             }
         }
@@ -783,7 +787,7 @@ internal class InboxListCommand(
         printResult(result, asJson, out) { r ->
             val entries = r.getValue("entries").jsonArray
             if (entries.isEmpty()) {
-                "Входящих нет."
+                "Inbox is empty."
             } else {
                 entries.joinToString("\n") {
                     it.jsonObject
@@ -811,7 +815,7 @@ internal class InboxApproveCommand(
             result,
             asJson,
             out,
-        ) { r -> if (r.ok()) "Подтверждено: $inboxId" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+        ) { r -> if (r.ok()) "Approved: $inboxId" else "Error: ${r["error"]?.jsonPrimitive?.content}" }
         throw ProgramResult(exitCodeFor(result))
     }
 }
@@ -831,7 +835,7 @@ internal class InboxRejectCommand(
             result,
             asJson,
             out,
-        ) { r -> if (r.ok()) "Отклонено: $inboxId" else "Ошибка: ${r["error"]?.jsonPrimitive?.content}" }
+        ) { r -> if (r.ok()) "Rejected: $inboxId" else "Error: ${r["error"]?.jsonPrimitive?.content}" }
         throw ProgramResult(exitCodeFor(result))
     }
 }
@@ -880,7 +884,7 @@ internal class AgentListCommand(
             printResult(result, asJson, out) { r ->
                 val list = r.getValue("connections").jsonArray
                 if (list.isEmpty()) {
-                    "Подключений нет."
+                    "No agent connections."
                 } else {
                     list.joinToString(
                         "\n",
@@ -921,7 +925,7 @@ internal class AgentAddCommand(
                 result,
                 asJson,
                 out,
-            ) { r -> "Сохранено: ${describeConnection(r.getValue("connection").jsonObject)}" }
+            ) { r -> "Saved: ${describeConnection(r.getValue("connection").jsonObject)}" }
             throw ProgramResult(0)
         }
     }
@@ -946,7 +950,7 @@ internal class AgentRemoveCommand(
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
         AgentSession.open(file).use { session ->
             AgentConnectionStore(session.dataDirectory).remove(name)
-            printResult(buildJsonObject { put("ok", true) }, asJson, out) { "Удалено: $name" }
+            printResult(buildJsonObject { put("ok", true) }, asJson, out) { "Removed: $name" }
             throw ProgramResult(0)
         }
     }
@@ -965,8 +969,8 @@ private fun describeConnection(o: JsonObject): String {
     val mode = o.getValue("mode").jsonPrimitive.content
     val limitsText =
         listOfNotNull(
-            o["maxOperationAmount"]?.jsonPrimitive?.content?.let { "операция ≤ $it" },
-            o["maxDailyAmount"]?.jsonPrimitive?.content?.let { "сутки ≤ $it" },
+            o["maxOperationAmount"]?.jsonPrimitive?.content?.let { "operation ≤ $it" },
+            o["maxDailyAmount"]?.jsonPrimitive?.content?.let { "daily ≤ $it" },
         ).joinToString(", ")
     return "$name: $mode" + if (limitsText.isNotEmpty()) " ($limitsText)" else ""
 }

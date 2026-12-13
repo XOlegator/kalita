@@ -65,15 +65,15 @@ object ToolCatalog {
             ),
             ToolDescriptor(
                 "get_balances",
-                "Account balances per currency and the ИТОГО total in the reduction currency.",
+                "Account balances per currency and the grand total in the reduction currency.",
                 "read",
                 listOf("reductionCurrencyId (optional)"),
             ),
             ToolDescriptor(
                 "add_operations",
-                "Add one or more operations, as drafts in «Входящие черновики» or straight to the database, " +
+                "Add one or more operations, as drafts in Unified Inbox or straight to the database, " +
                     "with validation, per-operation/daily limits, a dry-run preview and idempotent replay. " +
-                    "Optional `receipt` or `groupId` groups expense drafts as a receipt in «Входящие черновики».",
+                    "Optional `receipt` or `groupId` groups expense drafts as a receipt in Unified Inbox.",
                 "draft/write",
                 listOf(
                     "drafts (list of operation drafts, ids already resolved)",
@@ -95,7 +95,7 @@ object ToolCatalog {
             ),
             ToolDescriptor(
                 "list_inbox",
-                "Pending drafts in unified «Входящие черновики» awaiting a human's confirmation (including " +
+                "Pending drafts in Unified Inbox awaiting a human's confirmation (including " +
                     "`groupId`, `receipt` metadata, `bankTx`, `possibleDuplicates` and `wholeReceipt`). An entry's " +
                     "`possibleDuplicates` lists journal rows that may already be the same purchase — show them " +
                     "before confirming; with `wholeReceipt: true` those rows match the receipt group.",
@@ -111,7 +111,7 @@ object ToolCatalog {
             ),
             ToolDescriptor(
                 "reject_inbox",
-                "Mark one pending draft as rejected in unified «Входящие черновики», without touching the database.",
+                "Mark one pending draft as rejected in Unified Inbox, without touching the database.",
                 "write",
                 listOf("inboxId"),
             ),
@@ -150,7 +150,7 @@ object ToolCatalog {
             ),
             ToolDescriptor(
                 "propose_receipt",
-                "Send a recognized receipt directly into unified «Входящие черновики» (`inbox.jsonl`) as a " +
+                "Send a recognized receipt directly into Unified Inbox (`inbox.jsonl`) as a " +
                     "collapsible receipt group (`groupId = proposalId`) for review: the program opens the receipt " +
                     "window when running; nothing is written until the person saves. Draft/write mode.",
                 "draft/write",

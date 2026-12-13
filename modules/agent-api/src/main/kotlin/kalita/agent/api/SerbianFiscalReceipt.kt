@@ -3,6 +3,8 @@
 
 package kalita.agent.api
 
+import kalita.i18n.I18n
+import kalita.presentation.ReceiptStrings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -45,7 +47,7 @@ object HttpFiscalVerificationTransport : FiscalVerificationTransport {
         } catch (e: FiscalVerificationException) {
             throw e
         } catch (_: Exception) {
-            throw FiscalVerificationException("Не удалось связаться с сервисом проверки чека")
+            throw FiscalVerificationException(ReceiptStrings.RECEIPT_FISCAL_UNREACHABLE)
         }
     }
 }
@@ -59,10 +61,14 @@ internal fun readFiscalResponse(connection: HttpURLConnection): ByteArray {
         connection.setRequestProperty("Accept", "application/json")
         connection.setRequestProperty("Content-Type", "application/json")
         if (connection.responseCode != HTTP_OK) {
-            throw FiscalVerificationException("Сервис проверки вернул ошибку HTTP")
+            throw FiscalVerificationException(
+                I18n.t("fiscal.http_error", "Verification service returned an HTTP error"),
+            )
         }
         if (connection.contentLengthLong > MAX_RESPONSE_BYTES) {
-            throw FiscalVerificationException("Ответ сервиса слишком велик")
+            throw FiscalVerificationException(
+                I18n.t("fiscal.too_large", "Verification response is too large"),
+            )
         }
         return readBoundedBody(connection)
     } finally {
@@ -78,7 +84,9 @@ private fun readBoundedBody(connection: HttpURLConnection): ByteArray =
             val count = input.read(buffer)
             if (count < 0) break
             if (output.size() + count > MAX_RESPONSE_BYTES) {
-                throw FiscalVerificationException("Ответ сервиса слишком велик")
+                throw FiscalVerificationException(
+                    I18n.t("fiscal.too_large", "Verification response is too large"),
+                )
             }
             output.write(buffer, 0, count)
         }
@@ -97,7 +105,9 @@ private fun validateFiscalUrl(uri: URI) {
             uri.rawFragment == null &&
             uri.rawAuthority?.endsWith(":") != true
     if (!validOrigin || !cleanAuthority) {
-        throw FiscalVerificationException("Недопустимый адрес проверки чека")
+        throw FiscalVerificationException(
+            I18n.t("fiscal.invalid_url", "Invalid receipt verification URL"),
+        )
     }
 }
 
@@ -115,7 +125,9 @@ class SerbianFiscalReceiptClient(
         return try {
             parseFiscalReceipt(bytes.toString(Charsets.UTF_8))
         } catch (_: Exception) {
-            throw FiscalVerificationException("Ответ проверки чека недействителен или не поддерживается")
+            throw FiscalVerificationException(
+                I18n.t("fiscal.invalid_response", "Verification response is invalid or unsupported"),
+            )
         }
     }
 
@@ -124,7 +136,9 @@ class SerbianFiscalReceiptClient(
             require(url.length <= MAX_FISCAL_URL_LENGTH) { "URL is too long" }
             URI(url).also(::validateFiscalUrl)
         } catch (_: Exception) {
-            throw FiscalVerificationException("Недопустимый адрес проверки чека")
+            throw FiscalVerificationException(
+                I18n.t("fiscal.invalid_url", "Invalid receipt verification URL"),
+            )
         }
 
     private fun fetchValidatedBytes(uri: URI): ByteArray {
@@ -132,9 +146,15 @@ class SerbianFiscalReceiptClient(
             try {
                 transport.get(uri)
             } catch (_: Exception) {
-                throw FiscalVerificationException("Не удалось получить ответ сервиса проверки чека")
+                throw FiscalVerificationException(
+                    I18n.t("fiscal.fetch_failed", "Failed to get response from verification service"),
+                )
             }
-        if (bytes.size > MAX_RESPONSE_BYTES) throw FiscalVerificationException("Ответ сервиса слишком велик")
+        if (bytes.size > MAX_RESPONSE_BYTES) {
+            throw FiscalVerificationException(
+                I18n.t("fiscal.too_large", "Verification response is too large"),
+            )
+        }
         return bytes
     }
 }
@@ -161,7 +181,11 @@ private fun parseFiscalReceipt(text: String): ReceiptProposalInput {
         items.map {
             val item = it as JsonObject
             val name = (item["name"] as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim()
-            ReceiptLine(name?.takeIf(String::isNotEmpty) ?: "Позиция чека", amount(item["totalPrice"]), null)
+            ReceiptLine(
+                name?.takeIf(String::isNotEmpty) ?: I18n.t("fiscal.item_fallback", "Receipt item"),
+                amount(item["totalPrice"]),
+                null,
+            )
         }
     require(lines.fold(BigDecimal.ZERO) { sum, line -> sum + line.amount }.compareTo(total) == 0)
     val date =

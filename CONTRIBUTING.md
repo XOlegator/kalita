@@ -102,11 +102,16 @@ The `reuse` hook itself needs the [reuse](https://github.com/fsfe/reuse-tool) CL
 ## Expectations
 
 - Keep changes focused and reviewable; prefer several small PRs over one large one.
+- Write commit messages, PR titles and descriptions, and all code comments (KDoc and inline
+  comments) in English.
+- Route all user-facing UI phrases through the project's localization system (English source
+  strings in the translation catalog, never hardcoded UI literals in code).
 - Do not commit local build artifacts, IDE files, or internal-only planning documents.
 - Update `docs/` when behavior, architecture, or workflow changes.
 - Preserve `Data.mdb` (Jet4) compatibility — see `AGENTS.md` for the hard constraints.
 
 ## Related References
 
+- Translating Kalita (GNU Gettext / Poedit guide): [docs/translating.md](docs/translating.md)
 - Release flow and version discipline: [docs/releasing.md](docs/releasing.md)
 - Project context and working rules: [AGENTS.md](AGENTS.md)

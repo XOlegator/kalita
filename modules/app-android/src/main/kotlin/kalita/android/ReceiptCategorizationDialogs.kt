@@ -21,6 +21,9 @@ import kalita.agent.api.BuiltInReceiptDictionaryEntry
 import kalita.agent.api.ReceiptCategoryRule
 import kalita.agent.api.ReceiptDictionaryEntry
 import kalita.core.BudgetItem
+import kalita.presentation.AndroidScreenStrings
+import kalita.presentation.AndroidWorkflowStrings
+import kalita.presentation.Strings
 
 private data class RuleOrEntryFormViewState(
     val isRule: Boolean,
@@ -48,7 +51,11 @@ internal fun RuleOrEntryEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isRule) "Правило" else "Слово") },
+        title = {
+            Text(
+                if (isRule) AndroidWorkflowStrings.RULE_KIND_RULE else AndroidWorkflowStrings.RULE_KIND_WORD,
+            )
+        },
         text = {
             RuleOrEntryFormFields(
                 view = RuleOrEntryFormViewState(isRule, merchant, text, id, data.choices, validation, data.error),
@@ -62,13 +69,13 @@ internal fun RuleOrEntryEditDialog(
                 val chosenId = id?.takeIf { candidate -> data.choices.any { it.id == candidate } }
                 val hasCondition = if (isRule) merchant.isNotBlank() || text.isNotBlank() else text.isNotBlank()
                 if (!hasCondition || chosenId == null) {
-                    validation = "Укажите условие и действующую статью расходов"
+                    validation = AndroidWorkflowStrings.RULE_VALIDATION_HINT
                 } else if (saveRuleOrEntry(target, merchant, text, chosenId, data)) {
                     onDismiss()
                 }
-            }) { Text("Сохранить") }
+            }) { Text(Strings.SAVE) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
     )
 }
 
@@ -81,22 +88,28 @@ private fun RuleOrEntryFormFields(
 ) {
     Column {
         if (view.isRule) {
-            OutlinedTextField(view.merchant, onMerchantChange, label = { Text("Магазин (точное совпадение)") })
+            OutlinedTextField(view.merchant, onMerchantChange, label = { Text(Strings.RECEIPT_RULE_MERCHANT) })
         }
         OutlinedTextField(
             value = view.text,
             onValueChange = onTextChange,
-            label = { Text(if (view.isRule) "Текст товара содержит" else "Текст товара") },
+            label = {
+                Text(
+                    if (view.isRule) Strings.RECEIPT_CONTAINS else AndroidWorkflowStrings.ITEM_TEXT_LABEL,
+                )
+            },
         )
         BudgetItemField(
-            label = "Статья расходов",
+            label = AndroidWorkflowStrings.EXPENSE_CATEGORY_LABEL,
             selectedText = budgetItemDisplayName(view.choices, view.id),
             items = view.choices,
             selectedId = view.id,
             onSelect = { onIdChange(it.id) },
         )
         view.validation?.let { msg -> Text(msg, color = MaterialTheme.colorScheme.error) }
-        view.error?.let { err -> Text("Ошибка: $err", color = MaterialTheme.colorScheme.error) }
+        view.error?.let { err ->
+            Text(AndroidScreenStrings.errorWithReason(err), color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 
@@ -105,7 +118,11 @@ private fun budgetItemDisplayName(
     id: Long?,
 ): String =
     choices.firstOrNull { it.id == id }?.name
-        ?: if (id == null) "Выберите статью" else "Недоступна: $id"
+        ?: if (id == null) {
+            AndroidWorkflowStrings.SELECT_CATEGORY_HINT
+        } else {
+            AndroidWorkflowStrings.unavailableCategoryId(id)
+        }
 
 private fun saveRuleOrEntry(
     target: RuleOrEntryTarget,
@@ -145,18 +162,21 @@ internal fun BuiltInEntryEditDialog(
                 OutlinedTextField(
                     value = meaning,
                     onValueChange = { meaning = it },
-                    label = { Text("Название статьи") },
+                    label = { Text(AndroidWorkflowStrings.CATEGORY_NAME_LABEL) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 BudgetItemField(
-                    label = "Выбрать статью",
-                    selectedText = choices.firstOrNull { it.name == meaning }?.name ?: "Выберите статью",
+                    label = AndroidWorkflowStrings.PICK_CATEGORY_LABEL,
+                    selectedText =
+                        choices.firstOrNull { it.name == meaning }?.name ?: AndroidWorkflowStrings.SELECT_CATEGORY_HINT,
                     items = choices,
                     selectedId = choices.firstOrNull { it.name == meaning }?.id,
                     onSelect = { meaning = it.name.orEmpty() },
                 )
-                if (validation) Text("Введите название", color = MaterialTheme.colorScheme.error)
-                error?.let { err -> Text("Ошибка: $err", color = MaterialTheme.colorScheme.error) }
+                if (validation) Text(AndroidWorkflowStrings.ENTER_NAME_ERROR, color = MaterialTheme.colorScheme.error)
+                error?.let { err ->
+                    Text(AndroidScreenStrings.errorWithReason(err), color = MaterialTheme.colorScheme.error)
+                }
             }
         },
         confirmButton = {
@@ -166,8 +186,8 @@ internal fun BuiltInEntryEditDialog(
                 } else if (onSave(meaning.trim())) {
                     onDismiss()
                 }
-            }) { Text("Сохранить") }
+            }) { Text(Strings.SAVE) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
     )
 }

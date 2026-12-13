@@ -9,6 +9,7 @@ import io.qt.widgets.QHBoxLayout
 import io.qt.widgets.QLabel
 import io.qt.widgets.QToolButton
 import io.qt.widgets.QWidget
+import kalita.presentation.AppStrings
 
 private const val BAR_ICON_SIZE = 18
 private const val BAR_H_MARGIN = 6
@@ -34,7 +35,7 @@ internal class QuickFilterBar(
         buttonsLayout.setContentsMargins(0, 0, 0, 0)
         buttonsLayout.setSpacing(BAR_SPACING)
 
-        layout.addWidget(QLabel("Быстрые фильтры:"))
+        layout.addWidget(QLabel(AppStrings.QUICK_FILTERS_LABEL))
         layout.addLayout(buttonsLayout)
     }
 

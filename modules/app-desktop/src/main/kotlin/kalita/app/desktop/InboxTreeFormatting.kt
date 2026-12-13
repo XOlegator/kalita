@@ -10,7 +10,11 @@ import kalita.agent.api.InboxDisplayNode
 import kalita.agent.api.InboxEntry
 import kalita.core.Dataset
 import kalita.core.OperationKind
+import kalita.presentation.DesktopStrings
 import kalita.presentation.Formatter
+import kalita.presentation.ImportUiStrings
+import kalita.presentation.InboxUiStrings
+import kalita.presentation.Strings
 import java.math.RoundingMode
 import java.time.Instant
 import java.time.ZoneId
@@ -48,7 +52,7 @@ internal fun inboxRowDisplayText(
         is InboxTreeRow.Group -> groupCells(row.node, ctx).getOrElse(col) { "" }
         is InboxTreeRow.Child ->
             entryCells(
-                createdText = "поз. ${row.index + 1}",
+                createdText = InboxUiStrings.inboxLineFallback(row.index + 1),
                 entry = row.entry,
                 duplicateHint = row.group.lineHints[row.entry.id].orEmpty(),
                 ctx = ctx,
@@ -107,7 +111,7 @@ private fun groupCells(
             .currency(node.currencyId)
             ?.name
             .orEmpty(),
-        "Чек (${node.entries.size} поз.)",
+        ImportUiStrings.receiptGroupLabel(node.entries.size),
         node.budgetItemSummary,
         node.merchant.orEmpty(),
         ctx.dataset
@@ -131,8 +135,11 @@ private fun entryCells(
     val d = entry.draft
     val ds = ctx.dataset
     val kindName =
-        ds.operationType(d.typeId)?.name
-            ?: entry.bankTx?.let { if (it.amount.signum() < 0) "Расход" else "Приход" }.orEmpty()
+        ds.operationType(d.typeId)?.let(Strings::operationTypeName)?.takeIf(String::isNotEmpty)
+            ?: entry.bankTx
+                ?.let {
+                    if (it.amount.signum() < 0) DesktopStrings.BANK_EXPENSE else DesktopStrings.BANK_INCOME
+                }.orEmpty()
     val currencyName = ds.currency(d.currencyId)?.name ?: entry.bankTx?.currency.orEmpty()
     return listOf(
         createdText,
@@ -143,7 +150,7 @@ private fun entryCells(
             .orEmpty(),
         currencyName,
         kindName,
-        ds.budgetItem(d.budgetItemId)?.name.orEmpty(),
+        Strings.budgetItemName(ds.operationTypes, ds.budgetItem(d.budgetItemId)),
         ds.counterparty(d.counterpartyId)?.name ?: entry.bankTx?.merchant.orEmpty(),
         ds.account(d.accountFrom)?.name.orEmpty(),
         ds.account(d.accountTo)?.name.orEmpty(),

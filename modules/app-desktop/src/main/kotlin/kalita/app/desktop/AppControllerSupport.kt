@@ -13,6 +13,7 @@ import kalita.core.FilterCondition
 import kalita.core.JournalFilter
 import kalita.core.RefCondition
 import kalita.core.TextCondition
+import kalita.presentation.AppStrings
 import kalita.presentation.FilterPresenter
 import kalita.presentation.JournalPresenter
 import kalita.presentation.SaldoPresenter
@@ -70,8 +71,8 @@ internal fun AppController.submitChangeWithId(
     synchronized(this) {
         val sess = session
         when {
-            sess == null -> SubmitResult.Failed("Нет открытой базы") to null
-            sess.status is SyncStatus.ReadOnly -> SubmitResult.Failed("База открыта только для чтения") to null
+            sess == null -> SubmitResult.Failed(AppStrings.NO_DATABASE_OPEN) to null
+            sess.status is SyncStatus.ReadOnly -> SubmitResult.Failed(AppStrings.READ_ONLY_SESSION) to null
             else -> {
                 val audit = AuditStamp(userId = sess.snapshot.auditUserId ?: 1, timestamp = LocalDateTime.now())
                 val builder = ChangeSetBuilder(sess.snapshot, audit, "desktop")
@@ -92,24 +93,25 @@ internal fun AppController.submitChangeWithId(
 internal fun <T> AppController.withAgentSession(block: (AgentSession) -> T): T {
     val (sess, dir) =
         synchronized(this) {
-            (session ?: error("Нет открытой базы")) to (currentDataDirectory ?: error("Нет открытой базы"))
+            (session ?: error(AppStrings.NO_DATABASE_OPEN)) to
+                (currentDataDirectory ?: error(AppStrings.NO_DATABASE_OPEN))
         }
     val guarded =
         object : StorageSession by sess {
             override val snapshot get() =
                 synchronized(this@withAgentSession) {
-                    check(session === sess) { "База закрыта" }
+                    check(session === sess) { AppStrings.DATABASE_CLOSED }
                     sess.snapshot
                 }
             override val status get() =
                 synchronized(this@withAgentSession) {
-                    check(session === sess) { "База закрыта" }
+                    check(session === sess) { AppStrings.DATABASE_CLOSED }
                     sess.status
                 }
 
             override fun submit(change: ChangeSet): SubmitResult =
                 synchronized(this@withAgentSession) {
-                    check(session === sess) { "База закрыта" }
+                    check(session === sess) { AppStrings.DATABASE_CLOSED }
                     sess.submit(change)
                 }
         }

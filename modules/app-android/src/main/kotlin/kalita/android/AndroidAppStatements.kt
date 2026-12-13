@@ -13,6 +13,7 @@ import kalita.plugin.reconcile.ReconLinkStore
 import kalita.plugin.reconcile.ReconcileConfig
 import kalita.plugin.reconcile.Reconciler
 import kalita.plugin.reconcile.ReconciliationReport
+import kalita.presentation.AppStrings
 import kalita.storage.local.defaultDataDirectory
 
 fun AndroidAppController.bankMappings(): BankMappingStore? =
@@ -26,7 +27,7 @@ internal fun AndroidAppController.reconLinks(): ReconLinkStore? =
 
 fun AndroidAppController.queueStatement(transactions: List<BankTransaction>): List<BankTransaction> =
     synchronized(this) {
-        checkNotNull(session) { "Нет открытой базы" }
+        checkNotNull(session) { AppStrings.NO_DATABASE_OPEN }
         val dir = defaultDataDirectory(databaseFile)
         val dataset = (state.value as? AndroidAppState.Ready)?.dataset
         val categorizer = dataset?.let { buildBankCategorizer(dir, it) }
@@ -35,7 +36,7 @@ fun AndroidAppController.queueStatement(transactions: List<BankTransaction>): Li
 
 fun AndroidAppController.pendingStatements(): List<BankTransaction> =
     synchronized(this) {
-        checkNotNull(session) { "Нет открытой базы" }
+        checkNotNull(session) { AppStrings.NO_DATABASE_OPEN }
         pendingStatementTransactions(defaultDataDirectory(databaseFile))
     }
 

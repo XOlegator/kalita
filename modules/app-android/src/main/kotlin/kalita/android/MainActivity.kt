@@ -24,11 +24,13 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,6 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import kalita.agent.api.RECEIPT_STATUS_PENDING
+import kalita.i18n.I18n
+import kalita.presentation.AndroidUiStrings
+import kalita.presentation.LanguageStrings
 import kotlinx.coroutines.launch
 
 private const val WIDE_SCREEN_BREAKPOINT_DP = 600
@@ -132,7 +137,9 @@ private fun kalitaColorScheme(darkTheme: Boolean): ColorScheme {
 private fun KalitaApp(controller: AndroidAppController) {
     val appState by controller.state.collectAsState()
     val syncStatus by controller.syncStatus.collectAsState()
+    val translationSnapshot by I18n.state.collectAsState()
     var syncing by remember { mutableStateOf(false) }
+    var pickingLanguage by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snoozedReceipts = remember { mutableSetOf<String>() }
@@ -161,33 +168,48 @@ private fun KalitaApp(controller: AndroidAppController) {
         }
     }
 
-    // FR-A8: light/dark follows the system, Material You on API 31+ — see kalitaColorScheme's kdoc.
+    val env =
+        ReadyHostEnv(
+            syncStatus = syncStatus,
+            syncing = syncing,
+            onSync = syncNow,
+            onOpenLanguage = { pickingLanguage = true },
+            launchers = launchers,
+            snoozedReceipts = snoozedReceipts,
+            receiptImportTick = receiptImportTick,
+        )
     MaterialTheme(colorScheme = kalitaColorScheme(isSystemInDarkTheme())) {
-        // Surface itself stays edge-to-edge (its background paints under the status/navigation
-        // bars, same as any edge-to-edge app) — only the inner content box is inset, via
-        // safeDrawingPadding (status bar + navigation bar + display cutouts combined).
-        Surface(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-                when (val state = appState) {
-                    is AndroidAppState.NoDatabase -> OpenPrompt(onOpen = launchers.openDatabase)
-                    is AndroidAppState.Error -> OpenPrompt(onOpen = launchers.openDatabase, error = state.message)
-                    is AndroidAppState.Ready ->
-                        KalitaReadyHost(
-                            controller = controller,
-                            state = state,
-                            env =
-                                ReadyHostEnv(
-                                    syncText = syncStatusText(syncStatus),
-                                    syncing = syncing,
-                                    onSync = syncNow,
-                                    launchers = launchers,
-                                    snoozedReceipts = snoozedReceipts,
-                                    receiptImportTick = receiptImportTick,
-                                ),
-                        )
+        CompositionLocalProvider(LocalTranslationRevision provides translationSnapshot.revision) {
+            Surface(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+                    KalitaScreenContent(appState, controller, env)
+                    if (pickingLanguage) {
+                        AndroidLanguageDialog(
+                            translationSnapshot.configuredChoice,
+                            {
+                                controller.setLanguageChoice(it)
+                                pickingLanguage = false
+                            },
+                        ) { pickingLanguage = false }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun KalitaScreenContent(
+    appState: AndroidAppState,
+    controller: AndroidAppController,
+    env: ReadyHostEnv,
+) {
+    when (appState) {
+        is AndroidAppState.NoDatabase ->
+            OpenPrompt(onOpen = env.launchers.openDatabase, onOpenLanguage = env.onOpenLanguage)
+        is AndroidAppState.Error ->
+            OpenPrompt(env.launchers.openDatabase, env.onOpenLanguage, appState.message)
+        is AndroidAppState.Ready -> KalitaReadyHost(controller = controller, state = appState, env = env)
     }
 }
 
@@ -218,9 +240,9 @@ private fun rememberAppLaunchers(
                 }.getOrNull()
             when {
                 imported == null ->
-                    Toast.makeText(context, "Это не файл чека для проверки", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, AndroidUiStrings.INVALID_RECEIPT_FILE, Toast.LENGTH_LONG).show()
                 imported.status != RECEIPT_STATUS_PENDING ->
-                    Toast.makeText(context, "Этот чек уже обработан", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, AndroidUiStrings.RECEIPT_ALREADY_PROCESSED, Toast.LENGTH_LONG).show()
                 else -> onReceiptImported(imported.id)
             }
         }
@@ -234,8 +256,10 @@ private fun rememberAppLaunchers(
 @Composable
 private fun OpenPrompt(
     onOpen: () -> Unit,
+    onOpenLanguage: () -> Unit,
     error: String? = null,
 ) {
+    check(LocalTranslationRevision.current >= 0L)
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -245,6 +269,7 @@ private fun OpenPrompt(
         if (error != null) {
             Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
-        Button(onClick = onOpen) { Text("Открыть базу (Data.mdb)") }
+        Button(onClick = onOpen) { Text(AndroidUiStrings.OPEN_DATABASE_BUTTON) }
+        TextButton(onClick = onOpenLanguage) { Text(LanguageStrings.MENU_LANGUAGE) }
     }
 }

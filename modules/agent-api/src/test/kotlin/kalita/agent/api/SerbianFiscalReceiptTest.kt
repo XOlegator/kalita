@@ -5,6 +5,9 @@ package kalita.agent.api
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import kalita.i18n.I18n
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayInputStream
 import java.io.InputStream
@@ -14,6 +17,16 @@ import java.net.URI
 import java.time.LocalDate
 
 class SerbianFiscalReceiptTest {
+    @BeforeEach
+    fun forceEnglish() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun resetLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
+    }
+
     private val url = "https://suf.purs.gov.rs/verify?token=synthetic-secret"
     private val response = """{"isValid":true,"invoiceRequest":{"businessName":"Synthetic shop","invoiceType":0,"transactionType":0,
         "items":[{"name":"Item A","totalPrice":10.50},{"name":null,"totalPrice":2.25}]},
@@ -36,7 +49,7 @@ class SerbianFiscalReceiptTest {
         result.lines shouldBe
             listOf(
                 ReceiptLine("Item A", BigDecimal("10.50"), null),
-                ReceiptLine("Позиция чека", BigDecimal("2.25"), null),
+                ReceiptLine("Receipt item", BigDecimal("2.25"), null),
             )
         result.currencyId shouldBe null
         result.accountFromId shouldBe null
@@ -59,7 +72,7 @@ class SerbianFiscalReceiptTest {
             "not a url",
         ).forEach {
             shouldThrow<FiscalVerificationException> { never.verify(it) }.message shouldBe
-                "Недопустимый адрес проверки чека"
+                "Invalid receipt verification URL"
         }
     }
 

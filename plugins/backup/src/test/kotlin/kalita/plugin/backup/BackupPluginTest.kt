@@ -92,7 +92,7 @@ class BackupPluginTest {
     fun `without an open database backup now fails politely`() =
         runTest {
             BackupPlugin().perform(BackupPlugin.ACTION_BACKUP_NOW, TestHost(null)) shouldBe
-                ActionOutcome.Failed("Нет открытой базы")
+                ActionOutcome.Failed("No database is open")
             BackupPlugin().perform("nope", TestHost(null)).shouldBeInstanceOf<ActionOutcome.Failed>()
         }
 

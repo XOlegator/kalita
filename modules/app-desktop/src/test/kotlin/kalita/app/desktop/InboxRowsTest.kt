@@ -4,14 +4,27 @@
 package kalita.app.desktop
 
 import io.kotest.matchers.shouldBe
+import kalita.i18n.I18n
 import kalita.presentation.Strings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.ZoneId
 import java.util.Locale
 
 class InboxRowsTest {
+    @BeforeEach
+    fun pinSourceLanguage() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun restoreLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
+    }
+
     @Test
     fun `agent preview preserves identifiers and displays optional fields`() {
         val result =
@@ -59,10 +72,10 @@ class InboxRowsTest {
                 ).jsonObject
         val rows = agentInboxRows(result, Locale.US, ZoneId.of("UTC"))
         agentHeaders.indexOf(Strings.INBOX_POSSIBLE_DUPLICATES) shouldBe 10
-        rows.map { it[10] } shouldBe listOf("#12 02.01.2026 · 10,00", "#13 + #14 02.01.2026 · 10,00")
+        rows.map { it[10] } shouldBe listOf("#12 02.01.2026 · 10.00", "#13 + #14 02.01.2026 · 10.00")
         // The rest of the row is untouched by the new column.
         rows[0].takeLast(3) shouldBe listOf("agent:test", "req-1", "draft-1")
-        rows[0].dropLast(3).takeLast(1) shouldBe listOf("#12 02.01.2026 · 10,00")
+        rows[0].dropLast(3).takeLast(1) shouldBe listOf("#12 02.01.2026 · 10.00")
     }
 
     @Test
@@ -82,8 +95,8 @@ class InboxRowsTest {
         val rows = agentInboxRows(result, Locale.US, ZoneId.of("UTC"))
         rows.map { it[10] } shouldBe
             listOf(
-                "${Strings.INBOX_WHOLE_RECEIPT}: #13 + #14 02.01.2026 · 20,00",
-                "#13 + #14 02.01.2026 · 20,00",
+                "${Strings.INBOX_WHOLE_RECEIPT}: #13 + #14 02.01.2026 · 20.00",
+                "#13 + #14 02.01.2026 · 20.00",
             )
     }
 

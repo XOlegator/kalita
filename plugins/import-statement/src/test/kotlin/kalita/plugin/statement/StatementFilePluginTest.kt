@@ -145,7 +145,7 @@ class StatementFilePluginTest {
     fun `unrecognised csv is refused with a clear message`() =
         runTest {
             val e = shouldThrow<IllegalArgumentException> { plugin.import("foo,bar\n1,2\n".toByteArray(), "x.csv") }
-            e.message!!.contains("заголовков") shouldBe true
+            e.message!!.contains("header row", ignoreCase = true) shouldBe true
             shouldThrow<IllegalArgumentException> {
                 plugin.import(
                     "Date,Amount\nnot a date,1\n".toByteArray(),

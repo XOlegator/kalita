@@ -14,6 +14,8 @@ import kalita.agent.api.RecognizerConfig
 import kalita.agent.api.SerbianFiscalReceiptClient
 import kalita.agent.api.VisionProvider
 import kalita.agent.api.VisionTransport
+import kalita.presentation.AndroidWorkflowStrings
+import kalita.presentation.AppStrings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -63,8 +65,8 @@ suspend fun AndroidAppController.recognizeReceipt(images: List<ReceiptImage>): R
         val dataset = (state.value as? AndroidAppState.Ready)?.dataset
         when {
             config == null ->
-                Result.failure(RecognitionException("Распознавание не настроено — укажите ключ в настройках"))
-            dataset == null -> Result.failure(RecognitionException("Нет открытой базы"))
+                Result.failure(RecognitionException(AndroidWorkflowStrings.CAPTURE_KEY_NOT_CONFIGURED))
+            dataset == null -> Result.failure(RecognitionException(AppStrings.NO_DATABASE_OPEN))
             else -> {
                 val context = currentCoroutineContext()
                 wrapRecognitionResult {
@@ -94,7 +96,7 @@ suspend fun AndroidAppController.importSerbianQr(
     withContext(ioDispatcher) {
         val dataset = (state.value as? AndroidAppState.Ready)?.dataset
         if (dataset == null) {
-            Result.failure(RecognitionException("Нет открытой базы"))
+            Result.failure(RecognitionException(AppStrings.NO_DATABASE_OPEN))
         } else {
             val context = currentCoroutineContext()
             runCatching {
@@ -117,7 +119,7 @@ suspend fun AndroidAppController.importRecognizedReply(
     withContext(ioDispatcher) {
         val dataset = (state.value as? AndroidAppState.Ready)?.dataset
         if (dataset == null) {
-            Result.failure(RecognitionException("Нет открытой базы"))
+            Result.failure(RecognitionException(AppStrings.NO_DATABASE_OPEN))
         } else {
             val context = currentCoroutineContext()
             wrapRecognitionResult {

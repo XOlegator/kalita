@@ -1,0 +1,3581 @@
+# SPDX-FileCopyrightText: 2026 Oleg Ekhlakov <o.ekhlakov@protonmail.com>
+# SPDX-License-Identifier: GPL-3.0-only
+msgid ""
+msgstr ""
+"Project-Id-Version: Kalita 1.0\n"
+"Language: sr-Latn\n"
+"X-Language-Name: Srpski (latinica)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgctxt "column.date"
+msgid "Date"
+msgstr "Datum"
+
+msgctxt "column.account_from"
+msgid "From account"
+msgstr "Sa računa"
+
+msgctxt "column.amount"
+msgid "Amount"
+msgstr "Iznos"
+
+msgctxt "column.converted_amount"
+msgid "Converted amount"
+msgstr "Prerač. iznos"
+
+msgctxt "column.operation_type"
+msgid "Type"
+msgstr "Tip"
+
+msgctxt "column.budget_item"
+msgid "Category"
+msgstr "Kategorija"
+
+msgctxt "column.currency"
+msgid "Currency"
+msgstr "Valuta"
+
+msgctxt "column.counterparty"
+msgid "Counterparty"
+msgstr "Partner"
+
+msgctxt "column.comment"
+msgid "Comment"
+msgstr "Komentar"
+
+msgctxt "column.account_to"
+msgid "To account"
+msgstr "Na račun"
+
+msgctxt "column.rate"
+msgid "Rate"
+msgstr "Kurs"
+
+msgctxt "validation.missing_date"
+msgid "Enter a date"
+msgstr "Unesite datum"
+
+msgctxt "validation.missing_amount"
+msgid "Enter an amount"
+msgstr "Unesite iznos"
+
+msgctxt "validation.non_positive_amount"
+msgid "Amount must be greater than zero"
+msgstr "Iznos mora biti veći od nule"
+
+msgctxt "validation.missing_currency"
+msgid "Select a currency"
+msgstr "Izaberite valutu"
+
+msgctxt "validation.missing_budget_item"
+msgid "Select a category"
+msgstr "Izaberite kategoriju"
+
+msgctxt "validation.missing_operation_type"
+msgid "Select an operation type"
+msgstr "Izaberite tip operacije"
+
+msgctxt "validation.missing_account_from"
+msgid "Select a source account"
+msgstr "Izaberite izvorni račun"
+
+msgctxt "validation.missing_account_to"
+msgid "Select a destination account"
+msgstr "Izaberite odredišni račun"
+
+msgctxt "validation.budget_item_outside_subtree"
+msgid "Category does not belong to this operation type"
+msgstr "Kategorija ne pripada izabranom tipu operacije"
+
+msgctxt "account.closed_mark"
+msgid "closed {date}"
+msgstr "zatvoren {date}"
+
+msgctxt "dialog.confirm_delete_with_refs"
+msgid ""
+"\"{name}\" is used in {count} operation.\n"
+"Delete anyway?"
+msgid_plural ""
+"\"{name}\" is used in {count} operations.\n"
+"Delete anyway?"
+msgstr[0] ""
+"„{name}“ se koristi u {count} operaciji.\n"
+"Ipak obrisati?"
+msgstr[1] ""
+"„{name}“ se koristi u {count} operacije.\n"
+"Ipak obrisati?"
+msgstr[2] ""
+"„{name}“ se koristi u {count} operacija.\n"
+"Ipak obrisati?"
+
+msgctxt "dialog.confirm_delete"
+msgid "Delete \"{name}\"?"
+msgstr "Obrisati „{name}“?"
+
+msgctxt "dialog.confirm_delete_rate"
+msgid "Delete rate {currency} on {date}?"
+msgstr "Obrisati kurs {currency} za {date}?"
+
+msgctxt "dialog.duplicate_warning"
+msgid "Item \"{name}\" already exists."
+msgstr "Stavka „{name}“ već postoji."
+
+msgctxt "journal.confirm_delete_operations"
+msgid "Delete the selected operation?"
+msgid_plural "Delete {count} selected operations?"
+msgstr[0] "Obrisati {count} izabranu operaciju?"
+msgstr[1] "Obrisati {count} izabrane operacije?"
+msgstr[2] "Obrisati {count} izabranih operacija?"
+
+msgctxt "journal.title"
+msgid "Operations journal"
+msgstr "Dnevnik operacija"
+
+msgctxt "saldo.title"
+msgid "Balances"
+msgstr "Saldo"
+
+msgctxt "filter.title"
+msgid "Filter"
+msgstr "Filter"
+
+msgctxt "operation.title"
+msgid "Operation"
+msgstr "Operacija"
+
+msgctxt "saldo.received"
+msgid "Received"
+msgstr "Prihod"
+
+msgctxt "saldo.spent"
+msgid "Spent"
+msgstr "Rashod"
+
+msgctxt "saldo.balance"
+msgid "Balance"
+msgstr "Stanje"
+
+msgctxt "saldo.total"
+msgid "TOTAL"
+msgstr "UKUPNO"
+
+msgctxt "common.save"
+msgid "Save"
+msgstr "Sačuvaj"
+
+msgctxt "common.cancel"
+msgid "Cancel"
+msgstr "Otkaži"
+
+msgctxt "common.calculator"
+msgid "Calculator"
+msgstr "Kalkulator"
+
+msgctxt "common.calculator_ok"
+msgid "Ok"
+msgstr "U redu"
+
+msgctxt "common.delete"
+msgid "Delete"
+msgstr "Obriši"
+
+msgctxt "operation.new"
+msgid "New operation"
+msgstr "Nova operacija"
+
+msgctxt "dict.accounts"
+msgid "Accounts"
+msgstr "Računi"
+
+msgctxt "dict.counterparties"
+msgid "Counterparties"
+msgstr "Partneri"
+
+msgctxt "dict.currencies"
+msgid "Currencies"
+msgstr "Valute"
+
+msgctxt "dict.budget_items"
+msgid "Categories"
+msgstr "Kategorije"
+
+msgctxt "dict.rates"
+msgid "Exchange rates"
+msgstr "Kursevi valuta"
+
+msgctxt "info.title"
+msgid "Information"
+msgstr "Informacije"
+
+msgctxt "common.add"
+msgid "Add"
+msgstr "Dodaj"
+
+msgctxt "dict.add_sublevel"
+msgid "Subcategory"
+msgstr "Podkategorija"
+
+msgctxt "common.edit"
+msgid "Edit"
+msgstr "Izmeni"
+
+msgctxt "common.restore"
+msgid "Restore"
+msgstr "Vrati"
+
+msgctxt "common.search"
+msgid "Search…"
+msgstr "Pretraga…"
+
+msgctxt "common.show_deleted"
+msgid "Show deleted"
+msgstr "Prikaži obrisane"
+
+msgctxt "dict.move_up"
+msgid "Move up"
+msgstr "Gore"
+
+msgctxt "dict.move_down"
+msgid "Move down"
+msgstr "Dole"
+
+msgctxt "receipt.rules_menu"
+msgid "Receipt rules & dictionary…"
+msgstr "Pravila i rečnik računa…"
+
+msgctxt "receipt.rules_title"
+msgid "Receipt rules & dictionary"
+msgstr "Pravila i rečnik računa"
+
+msgctxt "receipt.rules_tab"
+msgid "Rules"
+msgstr "Pravila"
+
+msgctxt "receipt.dictionary_tab"
+msgid "My dictionary"
+msgstr "Moj rečnik"
+
+msgctxt "receipt.builtin_tab"
+msgid "Built-in dictionary"
+msgstr "Ugrađeni rečnik"
+
+msgctxt "receipt.rule_merchant"
+msgid "Merchant (exact)"
+msgstr "Trgovac (tačno)"
+
+msgctxt "receipt.rule_contains"
+msgid "Text contains"
+msgstr "Tekst sadrži"
+
+msgctxt "receipt.phrase"
+msgid "Phrase"
+msgstr "Izraz"
+
+msgctxt "receipt.meaning"
+msgid "Meaning"
+msgstr "Značenje"
+
+msgctxt "receipt.default"
+msgid "Default"
+msgstr "Podrazumevano"
+
+msgctxt "common.enabled"
+msgid "Enabled"
+msgstr "Uključeno"
+
+msgctxt "common.reset_default"
+msgid "Reset to default"
+msgstr "Resetuj"
+
+msgctxt "receipt.rules_hint"
+msgid "Rules are evaluated top to bottom. Specify a merchant and/or text and an expense category."
+msgstr "Pravila se proveravaju odozgo nadole. Unesite trgovca i/ili deo teksta i kategoriju rashoda."
+
+msgctxt "receipt.dictionary_hint"
+msgid "Custom phrases are matched against receipt item text; they do not modify the built-in dictionary."
+msgstr "Korisnički izrazi se upoređuju sa stavkama računa; ne menjaju ugrađeni rečnik."
+
+msgctxt "receipt.builtin_hint"
+msgid "Built-in Serbian terms can be reassigned to an expense category, disabled, or restored to defaults."
+msgstr "Ugrađene srpske pojmove možete preusmeriti na kategoriju rashoda, isključiti ili vratiti na podrazumevano."
+
+msgctxt "receipt.rules_invalid"
+msgid "Check rows: fill in conditions and select an active expense category; text must contain letters or digits."
+msgstr "Proverite redove: popunite uslov i izaberite aktivnu kategoriju rashoda; tekst mora sadržati slova ili cifre."
+
+msgctxt "receipt.builtin_invalid"
+msgid "Provide a non-empty meaning for enabled built-in entries."
+msgstr "Unesite neprazno značenje za uključene ugrađene stavke."
+
+msgctxt "common.open_database_first"
+msgid "Open a database first."
+msgstr "Prvo otvorite bazu podataka."
+
+msgctxt "receipt.settings_error"
+msgid "Failed to read or save receipt settings:"
+msgstr "Nije uspelo čitanje ili čuvanje podešavanja računa:"
+
+msgctxt "receipt.partial_save"
+msgid "Some changes may have been saved; retry saving or reopen settings."
+msgstr "Deo izmena je možda sačuvan; ponovite čuvanje ili ponovo otvorite podešavanja."
+
+msgctxt "common.cut"
+msgid "Cut"
+msgstr "Iseci"
+
+msgctxt "common.paste"
+msgid "Paste"
+msgstr "Nalepi"
+
+msgctxt "dict.paste_to_root"
+msgid "Paste to root"
+msgstr "Nalepi u koren"
+
+msgctxt "common.refresh"
+msgid "Refresh"
+msgstr "Osveži"
+
+msgctxt "common.name"
+msgid "Name"
+msgstr "Naziv"
+
+msgctxt "account.closed_on"
+msgid "Closing date"
+msgstr "Datum zatvaranja"
+
+msgctxt "account.closed_check"
+msgid "Limit active period (closed from date):"
+msgstr "Ograniči period važenja (zatvoren od datuma):"
+
+msgctxt "account.closed_hint"
+msgid "After this date, the account is hidden from Balances if the selected period is entirely later. Stored locally in Kalita settings, not in Data.mdb."
+msgstr "Nakon ovog datuma račun se skriva u Saldu ako je ceo izabrani period kasniji. Čuva se u podešavanjima Kalita, a ne u Data.mdb."
+
+msgctxt "currency.cb_code"
+msgid "CB / ISO code"
+msgstr "Šifra CB / ISO"
+
+msgctxt "common.date"
+msgid "Date"
+msgstr "Datum"
+
+msgctxt "common.rate"
+msgid "Rate"
+msgstr "Kurs"
+
+msgctxt "common.currency"
+msgid "Currency"
+msgstr "Valuta"
+
+msgctxt "rates.all_currencies"
+msgid "All currencies"
+msgstr "Sve valute"
+
+msgctxt "common.from_date"
+msgid "From"
+msgstr "Od"
+
+msgctxt "common.to_date"
+msgid "To"
+msgstr "Do"
+
+msgctxt "dialog.confirm_delete_title"
+msgid "Confirm deletion"
+msgstr "Potvrda brisanja"
+
+msgctxt "validation.name_required"
+msgid "Name is required"
+msgstr "Naziv je obavezan"
+
+msgctxt "validation.rate_required"
+msgid "Enter an exchange rate"
+msgstr "Unesite kurs valute"
+
+msgctxt "validation.date_required"
+msgid "Enter a date"
+msgstr "Unesite datum"
+
+msgctxt "validation.currency_required"
+msgid "Select a currency"
+msgstr "Izaberite valutu"
+
+msgctxt "validation.rate_positive"
+msgid "Exchange rate must be greater than zero"
+msgstr "Kurs mora biti veći od nule"
+
+msgctxt "journal.menu"
+msgid "Income / Expenses"
+msgstr "Prihodi / Rashodi"
+
+msgctxt "journal.reduction_currency"
+msgid "Reporting currency"
+msgstr "Izveštajna valuta"
+
+msgctxt "common.copy"
+msgid "Copy"
+msgstr "Kopiraj"
+
+msgctxt "operation.save_and_close"
+msgid "Save and close"
+msgstr "Sačuvaj i zatvori"
+
+msgctxt "journal.row_count_prefix"
+msgid "Rows: "
+msgstr "Redova: "
+
+msgctxt "journal.selected_sum_prefix"
+msgid "Selected: "
+msgstr "Izabrano: "
+
+msgctxt "operation.edit"
+msgid "Edit operation"
+msgstr "Izmeni operaciju"
+
+msgctxt "operation.copy"
+msgid "Copy operation"
+msgstr "Kopiraj operaciju"
+
+msgctxt "common.amount"
+msgid "Amount"
+msgstr "Iznos"
+
+msgctxt "operation.type"
+msgid "Operation type"
+msgstr "Tip operacije"
+
+msgctxt "operation.type_auto_hint"
+msgid "Type is filled automatically from the selected category"
+msgstr "Tip se automatski određuje prema izabranoj kategoriji"
+
+msgctxt "common.category"
+msgid "Category"
+msgstr "Kategorija"
+
+msgctxt "operation.no_category"
+msgid "No category"
+msgstr "Bez kategorije"
+
+msgctxt "common.counterparty"
+msgid "Counterparty"
+msgstr "Partner"
+
+msgctxt "common.account_from"
+msgid "From account"
+msgstr "Sa računa"
+
+msgctxt "common.account_to"
+msgid "To account"
+msgstr "Na račun"
+
+msgctxt "common.comment"
+msgid "Comment"
+msgstr "Komentar"
+
+msgctxt "history.title"
+msgid "Change history"
+msgstr "Istorija izmena"
+
+msgctxt "history.time"
+msgid "Time"
+msgstr "Vreme"
+
+msgctxt "history.description"
+msgid "Description"
+msgstr "Opis"
+
+msgctxt "history.source"
+msgid "Source"
+msgstr "Izvor"
+
+msgctxt "history.empty"
+msgid "Change history is empty"
+msgstr "Istorija izmena je prazna"
+
+msgctxt "agg.sum"
+msgid "Sum"
+msgstr "Zbir"
+
+msgctxt "agg.min"
+msgid "Min"
+msgstr "Min"
+
+msgctxt "agg.max"
+msgid "Max"
+msgstr "Maks"
+
+msgctxt "agg.avg"
+msgid "Avg"
+msgstr "Prosek"
+
+msgctxt "agg.count"
+msgid "Count"
+msgstr "Broj"
+
+msgctxt "common.account"
+msgid "Account"
+msgstr "Račun"
+
+msgctxt "filter.quick_title"
+msgid "Quick filter"
+msgstr "Brzi filter"
+
+msgctxt "filter.empty"
+msgid "Empty"
+msgstr "Prazno"
+
+msgctxt "filter.inverted"
+msgid "Invert"
+msgstr "Invertuj"
+
+msgctxt "filter.show_sublevels"
+msgid "Include subcategories"
+msgstr "Uključi podkategorije"
+
+msgctxt "common.apply"
+msgid "Apply"
+msgstr "Primeni"
+
+msgctxt "filter.clear"
+msgid "Clear"
+msgstr "Očisti"
+
+msgctxt "filter.save_menu"
+msgid "Save filter…"
+msgstr "Sačuvaj filter…"
+
+msgctxt "filter.load_menu"
+msgid "Load filter…"
+msgstr "Učitaj filter…"
+
+msgctxt "filter.favorites"
+msgid "Favorites"
+msgstr "Omiljeno"
+
+msgctxt "filter.to_quick"
+msgid "To quick filter"
+msgstr "U brzi filter"
+
+msgctxt "filter.add_interval"
+msgid "Add interval…"
+msgstr "Dodaj interval…"
+
+msgctxt "filter.save_prompt"
+msgid "Filter name:"
+msgstr "Naziv filtera:"
+
+msgctxt "filter.load_title"
+msgid "Load filter"
+msgstr "Učitaj filter"
+
+msgctxt "filter.none_saved"
+msgid "No saved filters"
+msgstr "Nema sačuvanih filtera"
+
+msgctxt "filter.substring_placeholder"
+msgid "Filter by text…"
+msgstr "Filter po tekstu…"
+
+msgctxt "common.find"
+msgid "Find"
+msgstr "Pronađi"
+
+msgctxt "common.find_next"
+msgid "Find next"
+msgstr "Pronađi sledeće"
+
+msgctxt "common.find_prompt"
+msgid "Text to find:"
+msgstr "Tekst za pretragu:"
+
+msgctxt "common.find_not_found"
+msgid "No matches found"
+msgstr "Nema pronađenih podudaranja"
+
+msgctxt "date.today"
+msgid "Today"
+msgstr "Danas"
+
+msgctxt "date.week"
+msgid "This week"
+msgstr "Ova nedelja"
+
+msgctxt "date.month"
+msgid "This month"
+msgstr "Ovaj mesec"
+
+msgctxt "date.quarter"
+msgid "This quarter"
+msgstr "Ovaj kvartal"
+
+msgctxt "date.year"
+msgid "This year"
+msgstr "Ova godina"
+
+msgctxt "date.all"
+msgid "All"
+msgstr "Sve"
+
+msgctxt "date.interval"
+msgid "Range"
+msgstr "Interval"
+
+msgctxt "date.multi_interval"
+msgid "Multiple ranges"
+msgstr "Više intervala"
+
+msgctxt "date.label_quarter"
+msgid "Quarter:"
+msgstr "Kvartal:"
+
+msgctxt "date.label_month"
+msgid "Month:"
+msgstr "Mesec:"
+
+msgctxt "date.label_day"
+msgid "Day:"
+msgstr "Dan:"
+
+msgctxt "date.label_interval"
+msgid "Range:"
+msgstr "Interval:"
+
+msgctxt "date.current"
+msgid "Current"
+msgstr "Tekući"
+
+msgctxt "date.multi_intervals"
+msgid "Date ranges"
+msgstr "Intervali datuma"
+
+msgctxt "date.anchor_today"
+msgid "Today"
+msgstr "Danas"
+
+msgctxt "date.anchor_year_start"
+msgid "Start of year"
+msgstr "Početak godine"
+
+msgctxt "date.anchor_quarter_start"
+msgid "Start of quarter"
+msgstr "Početak kvartala"
+
+msgctxt "date.anchor_month_start"
+msgid "Start of month"
+msgstr "Početak meseca"
+
+msgctxt "date.anchor_week_start"
+msgid "Start of week"
+msgstr "Početak nedelje"
+
+msgctxt "filter.quick_show_in_journal"
+msgid "Show on Income / Expenses bar"
+msgstr "Prikaži na traci Prihodi / Rashodi"
+
+msgctxt "filter.quick_pick_icon"
+msgid "Choose icon"
+msgstr "Izaberi ikonicu"
+
+msgctxt "filter.quick_remove"
+msgid "Remove from quick filter"
+msgstr "Ukloni iz brzog filtera"
+
+msgctxt "filter.toggle_favorite"
+msgid "Toggle favorite"
+msgstr "Dodaj ili ukloni iz omiljenih"
+
+msgctxt "filter.toggle_quick"
+msgid "Toggle quick filter"
+msgstr "Dodaj ili ukloni iz brzog filtera"
+
+msgctxt "filter.delete_tooltip"
+msgid "Delete saved filter"
+msgstr "Obriši sačuvani filter"
+
+msgctxt "view.panel_visibility_menu"
+msgid "Panel visibility…"
+msgstr "Vidljivost panela…"
+
+msgctxt "view.panel_visibility_title"
+msgid "Panel visibility"
+msgstr "Vidljivost panela"
+
+msgctxt "view.show_filter_panel"
+msgid "Show filter panel"
+msgstr "Prikaži panel filtera"
+
+msgctxt "view.show_info_panel"
+msgid "Show information panel"
+msgstr "Prikaži informacioni panel"
+
+msgctxt "view.column_visibility_menu"
+msgid "Column visibility…"
+msgstr "Vidljivost kolona…"
+
+msgctxt "view.column_visibility_title"
+msgid "Column visibility"
+msgstr "Vidljivost kolona"
+
+msgctxt "view.hide_column"
+msgid "Hide column"
+msgstr "Sakrij kolonu"
+
+msgctxt "view.pin_column"
+msgid "Pin column"
+msgstr "Zakači kolonu"
+
+msgctxt "view.unpin_column"
+msgid "Unpin column"
+msgstr "Otkači kolonu"
+
+msgctxt "view.show_all_columns"
+msgid "Show all columns"
+msgstr "Prikaži sve kolone"
+
+msgctxt "view.menu_label"
+msgid "View"
+msgstr "Prikaz"
+
+msgctxt "view.toolbars_section"
+msgid "Toolbars:"
+msgstr "Trake sa alatkama:"
+
+msgctxt "view.toolbar_ops"
+msgid "Operations"
+msgstr "Operacije"
+
+msgctxt "view.toolbar_currency"
+msgid "Reporting currency"
+msgstr "Izveštajna valuta"
+
+msgctxt "view.toolbar_search"
+msgid "Search"
+msgstr "Pretraga"
+
+msgctxt "view.toolbar_quick_filters"
+msgid "Quick filters"
+msgstr "Brzi filteri"
+
+msgctxt "view.toolbar_view_locked"
+msgid "View (reorder only)"
+msgstr "Prikaz (samo preraspored)"
+
+msgctxt "view.save_menu"
+msgid "Save view…"
+msgstr "Sačuvaj prikaz…"
+
+msgctxt "view.load_menu"
+msgid "Load view…"
+msgstr "Učitaj prikaz…"
+
+msgctxt "view.save_prompt"
+msgid "View name:"
+msgstr "Naziv prikaza:"
+
+msgctxt "view.load_title"
+msgid "Load view"
+msgstr "Učitaj prikaz"
+
+msgctxt "view.none_saved"
+msgid "No saved views"
+msgstr "Nema sačuvanih prikaza"
+
+msgctxt "menu.agents"
+msgid "&Agents"
+msgstr "&Agenti"
+
+msgctxt "agents.connections_menu"
+msgid "Connections…"
+msgstr "Povezivanja…"
+
+msgctxt "agents.connections_title"
+msgid "Agent connections"
+msgstr "Povezivanja agenata"
+
+msgctxt "agents.no_connections"
+msgid "No connections"
+msgstr "Nema povezivanja"
+
+msgctxt "inbox.menu_item"
+msgid "Pending drafts…"
+msgstr "Dolazni nacrti…"
+
+msgctxt "inbox.open_as_operation"
+msgid "Open as operation…"
+msgstr "Otvori kao operaciju…"
+
+msgctxt "inbox.open_as_receipt"
+msgid "Review in receipt window…"
+msgstr "Pregledaj u prozoru računa…"
+
+msgctxt "inbox.expand_all"
+msgid "Expand all"
+msgstr "Proširi sve"
+
+msgctxt "inbox.collapse_all"
+msgid "Collapse all"
+msgstr "Skupi sve"
+
+msgctxt "inbox.reconcile_statements"
+msgid "Reconcile statement…"
+msgstr "Usaglasi izvod…"
+
+msgctxt "receipt.review_title"
+msgid "Receipt review"
+msgstr "Pregled računa"
+
+msgctxt "receipt.merchant"
+msgid "Merchant"
+msgstr "Trgovac"
+
+msgctxt "receipt.date"
+msgid "Date"
+msgstr "Datum"
+
+msgctxt "receipt.account"
+msgid "Paid from account"
+msgstr "Plaćeno sa računa"
+
+msgctxt "receipt.currency"
+msgid "Currency"
+msgstr "Valuta"
+
+msgctxt "receipt.merge_by_item"
+msgid "Merge lines with the same category into one operation"
+msgstr "Spoji stavke sa istom kategorijom u jednu operaciju"
+
+msgctxt "receipt.col_item"
+msgid "Item"
+msgstr "Stavka"
+
+msgctxt "receipt.col_amount"
+msgid "Amount"
+msgstr "Iznos"
+
+msgctxt "receipt.col_category"
+msgid "Category"
+msgstr "Kategorija"
+
+msgctxt "receipt.col_agent"
+msgid "Suggested by agent"
+msgstr "Predlog agenta"
+
+msgctxt "receipt.add_line"
+msgid "Add line"
+msgstr "Dodaj stavku"
+
+msgctxt "receipt.remove_line"
+msgid "Remove line"
+msgstr "Ukloni stavku"
+
+msgctxt "receipt.show_image"
+msgid "Show image…"
+msgstr "Prikaži sliku…"
+
+msgctxt "receipt.save_to_db"
+msgid "Save to database"
+msgstr "Sačuvaj u bazu"
+
+msgctxt "receipt.reject"
+msgid "Reject"
+msgstr "Odbaci"
+
+msgctxt "receipt.later"
+msgid "Later"
+msgstr "Kasnije"
+
+msgctxt "receipt.reject_title"
+msgid "Reject receipt"
+msgstr "Odbaci račun"
+
+msgctxt "receipt.reject_reason"
+msgid "Reason (visible to agent; optional):"
+msgstr "Razlog (vidljiv agentu; opciono):"
+
+msgctxt "receipt.agent_added_by_user"
+msgid "— added by you —"
+msgstr "— dodato ručno —"
+
+msgctxt "receipt.no_category"
+msgid "— choose category —"
+msgstr "— izaberite kategoriju —"
+
+msgctxt "agents.connection_name"
+msgid "Name"
+msgstr "Naziv"
+
+msgctxt "agents.connection_mode"
+msgid "Mode"
+msgstr "Režim"
+
+msgctxt "agents.max_per_operation"
+msgid "Max per operation"
+msgstr "Maks. po operaciji"
+
+msgctxt "agents.max_per_day"
+msgid "Max per day"
+msgstr "Maks. dnevno"
+
+msgctxt "agents.mode_read_only"
+msgid "Read-only"
+msgstr "Samo čitanje"
+
+msgctxt "agents.mode_draft"
+msgid "Draft (confirm in app)"
+msgstr "Nacrt (potvrda u programu)"
+
+msgctxt "agents.mode_write"
+msgid "Direct write"
+msgstr "Direktan upis"
+
+msgctxt "agents.edit_connection_title"
+msgid "Agent connection"
+msgstr "Povezivanje agenta"
+
+msgctxt "agents.connection_name_required"
+msgid "Enter connection name"
+msgstr "Unesite naziv povezivanja"
+
+msgctxt "menu.plugins"
+msgid "&Plugins"
+msgstr "&Dodaci"
+
+msgctxt "plugins.manage_menu"
+msgid "Manage plugins…"
+msgstr "Upravljanje dodacima…"
+
+msgctxt "plugins.title"
+msgid "Plugins"
+msgstr "Dodaci"
+
+msgctxt "plugins.settings_menu"
+msgid "Settings…"
+msgstr "Podešavanja…"
+
+msgctxt "plugins.col_enabled"
+msgid "Enabled"
+msgstr "Uključen"
+
+msgctxt "plugins.col_version"
+msgid "Version"
+msgstr "Verzija"
+
+msgctxt "plugins.col_state"
+msgid "State"
+msgstr "Stanje"
+
+msgctxt "plugins.state_active"
+msgid "active"
+msgstr "aktivan"
+
+msgctxt "plugins.state_disabled"
+msgid "disabled"
+msgstr "isključen"
+
+msgctxt "plugins.external_jar"
+msgid "external jar"
+msgstr "spoljni jar"
+
+msgctxt "plugins.no_settings"
+msgid "This plugin has no settings"
+msgstr "Ovaj dodatak nema podešavanja"
+
+msgctxt "plugins.secret_stored"
+msgid "saved — enter to replace"
+msgstr "sačuvano — unesite za zamenu"
+
+msgctxt "plugins.none_found"
+msgid "No plugins found"
+msgstr "Dodaci nisu pronađeni"
+
+msgctxt "common.browse"
+msgid "Browse…"
+msgstr "Pregledaj…"
+
+msgctxt "rates.load_menu"
+msgid "Download rates…"
+msgstr "Preuzmi kurseve…"
+
+msgctxt "rates.load_title"
+msgid "Download exchange rates"
+msgstr "Preuzimanje kurseva valuta"
+
+msgctxt "rates.load_button"
+msgid "Download"
+msgstr "Preuzmi"
+
+msgctxt "common.close"
+msgid "Close"
+msgstr "Zatvori"
+
+msgctxt "currency.code"
+msgid "Code (ISO or CB)"
+msgstr "Šifra (ISO ili CB)"
+
+msgctxt "currency.make_base"
+msgid "Set as base"
+msgstr "Postavi kao baznu"
+
+msgctxt "currency.base_auto"
+msgid "Base — automatic"
+msgstr "Bazna — automatski"
+
+msgctxt "currency.base_mark"
+msgid "base"
+msgstr "bazna"
+
+msgctxt "currency.base_mark_auto"
+msgid "base, detected automatically"
+msgstr "bazna, automatski određena"
+
+msgctxt "currency.base_none"
+msgid "No base currency detected — select a currency and click \"Set as base\". Amounts cannot be converted without it."
+msgstr "Bazna valuta nije određena — izaberite valutu i kliknite „Postavi kao baznu“. Bez nje se iznosi ne preračunavaju."
+
+msgctxt "currency.base_hint"
+msgid "The base currency is the one other exchange rates are quoted in. This choice is saved in Kalita settings, not in the database file."
+msgstr "Bazna valuta je ona u kojoj se izražavaju ostali kursevi. Izbor se čuva u podešavanjima Kalita, a ne u bazi."
+
+msgctxt "rates.period"
+msgid "Period"
+msgstr "Period"
+
+msgctxt "rates.period_today"
+msgid "Today"
+msgstr "Danas"
+
+msgctxt "rates.period_week"
+msgid "Last 7 days"
+msgstr "Poslednjih 7 dana"
+
+msgctxt "rates.period_month"
+msgid "Last 30 days"
+msgstr "Poslednjih 30 dana"
+
+msgctxt "rates.period_custom"
+msgid "Custom period"
+msgstr "Prilagođeni period"
+
+msgctxt "rates.empty"
+msgid "No exchange rates yet"
+msgstr "Još nema kurseva valuta"
+
+msgctxt "common.all"
+msgid "All"
+msgstr "Sve"
+
+msgctxt "currency.rate_today"
+msgid "Rate for today"
+msgstr "Kurs za danas"
+
+msgctxt "currency.rate_from_internet"
+msgid "From Internet"
+msgstr "Sa interneta"
+
+msgctxt "currency.rate_hint"
+msgid "How many units of the base currency one unit of this currency costs. Without a rate, amounts in this currency are not converted."
+msgstr "Koliko jedinica bazne valute košta jedna jedinica ove valute. Bez kursa se iznosi u ovoj valuti ne preračunavaju."
+
+msgctxt "currency.rate_invalid"
+msgid "Rate must be a number greater than zero"
+msgstr "Kurs mora biti broj veći od nule"
+
+msgctxt "currency.no_rate_question"
+msgid ""
+"No rate specified — amounts in this currency will not be converted until a rate is added.\n"
+"\n"
+"Add currency without a rate?"
+msgstr ""
+"Kurs nije unet — iznosi u ovoj valuti neće biti preračunati dok se kurs ne doda.\n"
+"\n"
+"Dodati valutu bez kursa?"
+
+msgctxt "rates.no_source"
+msgid "No enabled rate-source plugin (see Plugins menu)."
+msgstr "Nema uključenog dodatka za izvor kurseva (pogledajte meni Dodaci)."
+
+msgctxt "rates.nothing_new"
+msgid "No new rates"
+msgstr "Nema novih kurseva"
+
+msgctxt "rates.unmatched"
+msgid "Not found in source (check currency code in Currencies)"
+msgstr "Nije pronađeno u izvoru (proverite šifru valute u Valutama)"
+
+msgctxt "import.statement_menu"
+msgid "Import statement…"
+msgstr "Uvoz izvoda…"
+
+msgctxt "import.mappings_menu"
+msgid "Account & currency mapping…"
+msgstr "Mapiranje računa i valuta…"
+
+msgctxt "import.mappings_title"
+msgid "Bank & Kalita mapping"
+msgstr "Mapiranje računa banke i Kalita"
+
+msgctxt "import.mapping_accounts"
+msgid "Bank client / account → Kalita account"
+msgstr "Klijent / račun banke → račun Kalita"
+
+msgctxt "import.mapping_currencies"
+msgid "Statement currency → Kalita currency"
+msgstr "Valuta izvoda → valuta Kalita"
+
+msgctxt "import.mapping_required"
+msgid "All statement accounts and currencies must be mapped before import"
+msgstr "Pre uvoza potrebno je povezati sve račune i valute iz izvoda"
+
+msgctxt "import.no_mappings"
+msgid "No mappings yet — they will appear on your first import"
+msgstr "Još nema mapiranja — pojaviće se pri prvom uvozu"
+
+msgctxt "import.title"
+msgid "Statement import"
+msgstr "Uvoz izvoda"
+
+msgctxt "import.open_title"
+msgid "Choose statement file"
+msgstr "Izaberite datoteku izvoda"
+
+msgctxt "import.exact_matches"
+msgid "Exact matches"
+msgstr "Tačna podudaranja"
+
+msgctxt "import.sum_matches"
+msgid "Sum matches"
+msgstr "Podudaranja po iznosu"
+
+msgctxt "import.new_entries"
+msgid "New"
+msgstr "Nove"
+
+msgctxt "import.not_in_bank"
+msgid "Not in bank"
+msgstr "Nije u izvodu"
+
+msgctxt "import.bank_date"
+msgid "Bank date"
+msgstr "Datum banke"
+
+msgctxt "import.description"
+msgid "Description"
+msgstr "Opis"
+
+msgctxt "import.journal_row"
+msgid "Journal entry"
+msgstr "Stavka dnevnika"
+
+msgctxt "import.journal_rows"
+msgid "Journal entries"
+msgstr "Stavke dnevnika"
+
+msgctxt "import.action"
+msgid "Action"
+msgstr "Radnja"
+
+msgctxt "import.action_create"
+msgid "Create"
+msgstr "Kreiraj"
+
+msgctxt "import.action_skip"
+msgid "Skip"
+msgstr "Preskoči"
+
+msgctxt "import.action_ignore"
+msgid "Ignore forever"
+msgstr "Ignoriši trajno"
+
+msgctxt "import.similar_elsewhere"
+msgid "Similar entry on another account"
+msgstr "Slična stavka na drugom računu"
+
+msgctxt "import.nothing_new"
+msgid "No new posted transactions in this statement"
+msgstr "U ovom izvodu nema novih proknjiženih transakcija"
+
+msgctxt "import.not_in_bank_hint"
+msgid "Journal entries for this account during the statement period not shown by the bank: cash, entry errors, wrong account."
+msgstr "Stavke dnevnika za ovaj račun u periodu izvoda kojih nema u banci: gotovina, greške unosa, pogrešan račun."
+
+msgctxt "import.remember_rule"
+msgid "Remember"
+msgstr "Zapamti"
+
+msgctxt "import.remember_rule_hint"
+msgid "Save the selected category and counterparty as a rule for this merchant — future statements will fill them automatically"
+msgstr "Sačuvaj izabranu kategoriju i partnera kao pravilo za ovog trgovca — sledeći izvodi će ih automatski popuniti"
+
+msgctxt "import.amount_tolerance"
+msgid "Amount tolerance (currency units):"
+msgstr "Tolerancija iznosa (jed. valute):"
+
+msgctxt "rules.menu"
+msgid "Categorization rules…"
+msgstr "Pravila kategorizacije…"
+
+msgctxt "rules.title"
+msgid "Categorization rules"
+msgstr "Pravila kategorizacije"
+
+msgctxt "rules.hint"
+msgid "New statement operations match the first applicable rule top-to-bottom, then fall back to journal history."
+msgstr "Nove stavke izvoda se proveravaju po pravilima odozgo nadole do prvog podudaranja, zatim po istoriji dnevnika."
+
+msgctxt "rules.col_field"
+msgid "Field"
+msgstr "Polje"
+
+msgctxt "rules.col_match"
+msgid "Condition"
+msgstr "Uslov"
+
+msgctxt "rules.col_pattern"
+msgid "Text"
+msgstr "Obrazac"
+
+msgctxt "rules.field_merchant"
+msgid "Merchant"
+msgstr "Trgovac"
+
+msgctxt "rules.field_description"
+msgid "Description"
+msgstr "Opis"
+
+msgctxt "rules.field_mcc"
+msgid "MCC"
+msgstr "MCC"
+
+msgctxt "rules.match_contains"
+msgid "contains"
+msgstr "sadrži"
+
+msgctxt "rules.match_starts"
+msgid "starts with"
+msgstr "počinje sa"
+
+msgctxt "rules.match_equals"
+msgid "equals"
+msgstr "jednako"
+
+msgctxt "duplicates.title"
+msgid "Duplicate control"
+msgstr "Kontrola duplikata"
+
+msgctxt "duplicates.settings_menu"
+msgid "Duplicate control…"
+msgstr "Kontrola duplikata…"
+
+msgctxt "duplicates.scan_menu"
+msgid "Check duplicates for period…"
+msgstr "Proveri duplikate za period…"
+
+msgctxt "duplicates.mode"
+msgid "Check mode"
+msgstr "Režim provere"
+
+msgctxt "duplicates.mode_on_save"
+msgid "Check on every save"
+msgstr "Proveri pri svakom čuvanju"
+
+msgctxt "duplicates.mode_manual"
+msgid "Only on \"Check duplicates\" button"
+msgstr "Samo na dugme „Proveri duplikate“"
+
+msgctxt "duplicates.tolerance"
+msgid "Amount tolerance (currency units)"
+msgstr "Tolerancija iznosa (jed. valute)"
+
+msgctxt "duplicates.days_window"
+msgid "Date window, days"
+msgstr "Vremenski okvir, dana"
+
+msgctxt "duplicates.save_settings"
+msgid "Save settings"
+msgstr "Sačuvaj podešavanja"
+
+msgctxt "duplicates.period"
+msgid "Period"
+msgstr "Period"
+
+msgctxt "duplicates.scan"
+msgid "Check"
+msgstr "Proveri"
+
+msgctxt "duplicates.check_button"
+msgid "Check duplicates"
+msgstr "Proveri duplikate"
+
+msgctxt "duplicates.none_found"
+msgid "No similar operations found in the journal."
+msgstr "Nisu pronađene slične operacije u dnevniku."
+
+msgctxt "duplicates.prefix"
+msgid "Possible duplicates in the journal (not proof):"
+msgstr "Mogući duplikati u dnevniku (nije dokaz):"
+
+msgctxt "duplicates.receipt_header"
+msgid "Possible duplicates in the journal — whole-receipt check (not per line):"
+msgstr "Mogući duplikati u dnevniku — provera celog računa (ne po stavkama):"
+
+msgctxt "duplicates.repeat_label"
+msgid "Repeat:"
+msgstr "Ponavljanje:"
+
+msgctxt "duplicates.expand_label"
+msgid "Expansion:"
+msgstr "Razlaganje:"
+
+msgctxt "duplicates.matches"
+msgid "Similar journal entries"
+msgstr "Slične stavke dnevnika"
+
+msgctxt "duplicates.alternative"
+msgid "…or:"
+msgstr "…ili:"
+
+msgctxt "duplicates.truncated"
+msgid "Search was capped — some similar rows might have been omitted."
+msgstr "Pretraga je ograničena — deo sličnih stavki možda nije prikazan."
+
+msgctxt "duplicates.keep"
+msgid "Keep"
+msgstr "Zadrži"
+
+msgctxt "duplicates.less_detailed"
+msgid "less detailed entry"
+msgstr "manje detaljna stavka"
+
+msgctxt "duplicates.enrich_prompt"
+msgid "Fill in when choosing \"Keep and enrich\":"
+msgstr "Popunite kada izaberete „Zadrži i dopuni“:"
+
+msgctxt "duplicates.period_reversed"
+msgid "End date is earlier than start date."
+msgstr "Krajnji datum je pre početnog."
+
+msgctxt "duplicates.accounts_differ"
+msgid "accounts differ"
+msgstr "računi se razlikuju"
+
+msgctxt "duplicates.all_reviewed"
+msgid "All similar entries have been reviewed."
+msgstr "Sve slične stavke su pregledane."
+
+msgctxt "inbox.title"
+msgid "Pending drafts"
+msgstr "Nacrti na čekanju"
+
+msgctxt "inbox.edit_draft"
+msgid "Edit draft"
+msgstr "Izmeni nacrt"
+
+msgctxt "inbox.possible_duplicates"
+msgid "Similar entries"
+msgstr "Slične stavke"
+
+msgctxt "inbox.agent_draft"
+msgid "Agent draft"
+msgstr "Nacrt agenta"
+
+msgctxt "inbox.whole_receipt"
+msgid "Whole receipt"
+msgstr "Ceo račun"
+
+msgctxt "duplicates.question"
+msgid "What should be done with the new operations?"
+msgstr "Šta uraditi sa novim operacijama?"
+
+msgctxt "operation_kind.income"
+msgid "Income"
+msgstr "Prihod"
+
+msgctxt "operation_kind.expense"
+msgid "Expense"
+msgstr "Rashod"
+
+msgctxt "operation_kind.transfer"
+msgid "Transfer"
+msgstr "Prenos"
+
+msgctxt "menu.file"
+msgid "&File"
+msgstr "&Datoteka"
+
+msgctxt "menu.file.open"
+msgid "&Open…"
+msgstr "&Otvori…"
+
+msgctxt "menu.file.recent"
+msgid "&Recent"
+msgstr "&Nedavni"
+
+msgctxt "menu.file.refresh"
+msgid "&Refresh"
+msgstr "Os&veži"
+
+msgctxt "menu.file.move_nextcloud"
+msgid "Move database to Nextcloud…"
+msgstr "Premesti bazu u Nextcloud…"
+
+msgctxt "menu.file.open_nextcloud"
+msgid "Open database from Nextcloud…"
+msgstr "Otvori bazu iz Nextcloud…"
+
+msgctxt "menu.file.close_db"
+msgid "&Close database"
+msgstr "&Zatvori bazu"
+
+msgctxt "menu.file.quit"
+msgid "&Quit"
+msgstr "&Izađi"
+
+msgctxt "menu.dictionaries"
+msgid "&Dictionaries"
+msgstr "&Šifarnici"
+
+msgctxt "menu.journals"
+msgid "&Journals"
+msgstr "&Dnevnici"
+
+msgctxt "menu.filter"
+msgid "&Filter"
+msgstr "&Filter"
+
+msgctxt "menu.view"
+msgid "&View"
+msgstr "&Prikaz"
+
+msgctxt "menu.help"
+msgid "&Help"
+msgstr "&Pomoć"
+
+msgctxt "menu.help.about"
+msgid "&About"
+msgstr "&O programu"
+
+msgctxt "about.title"
+msgid "About Kalita"
+msgstr "O programu Kalita"
+
+msgctxt "about.body"
+msgid ""
+"Kalita — personal & family budget manager.\n"
+"\n"
+"Version: {version}\n"
+"Author: Oleg Ekhlakov <o.ekhlakov@protonmail.com>\n"
+"\n"
+"Compatible with X-Cash 2.1 (Data.mdb).\n"
+"License: GPL-3.0-only"
+msgstr ""
+"Kalita — upravljanje ličnim i porodičnim budžetom.\n"
+"\n"
+"Verzija: {version}\n"
+"Autor: Oleg Ekhlakov <o.ekhlakov@protonmail.com>\n"
+"\n"
+"Kompatibilno sa formatom X-Cash 2.1 (Data.mdb).\n"
+"Licenca: GPL-3.0-only"
+
+msgctxt "common.ok"
+msgid "OK"
+msgstr "OK"
+
+msgctxt "common.yes"
+msgid "Yes"
+msgstr "Da"
+
+msgctxt "common.no"
+msgid "No"
+msgstr "Ne"
+
+msgctxt "common.back"
+msgid "Back"
+msgstr "Nazad"
+
+msgctxt "common.next"
+msgid "Next"
+msgstr "Dalje"
+
+msgctxt "common.choose"
+msgid "Choose"
+msgstr "Izaberi"
+
+msgctxt "common.error_title"
+msgid "Error"
+msgstr "Greška"
+
+msgctxt "common.conflict_title"
+msgid "Conflict"
+msgstr "Konflikt"
+
+msgctxt "common.conflict_external"
+msgid "Data was modified externally."
+msgstr "Podaci su izmenjeni spolja."
+
+msgctxt "common.read_only_title"
+msgid "Read-only"
+msgstr "Samo čitanje"
+
+msgctxt "common.read_only_message"
+msgid "Database opened in read-only mode: file is in use by another program."
+msgstr "Baza je otvorena samo za čitanje: datoteku koristi drugi program."
+
+msgctxt "window.read_only_badge"
+msgid " [read-only]"
+msgstr " [samo čitanje]"
+
+msgctxt "window.read_only_status"
+msgid " · Read-only"
+msgstr " · Samo čitanje"
+
+msgctxt "controller.read_only_session"
+msgid "Database is opened in read-only mode"
+msgstr "Baza podataka je otvorena samo za čitanje"
+
+msgctxt "controller.no_database"
+msgid "No open database"
+msgstr "Nema otvorene baze podataka"
+
+msgctxt "controller.database_closed"
+msgid "Database closed"
+msgstr "Baza podataka je zatvorena"
+
+msgctxt "window.open_error_title"
+msgid "Failed to open"
+msgstr "Otvaranje nije uspelo"
+
+msgctxt "window.file_not_found_title"
+msgid "File not found"
+msgstr "Datoteka nije pronađena"
+
+msgctxt "window.last_db_not_found"
+msgid ""
+"Last database \"{path}\" was not found.\n"
+"Please select a database manually."
+msgstr ""
+"Poslednja baza podataka „{path}“ nije pronađena.\n"
+"Izaberite bazu podataka ručno."
+
+msgctxt "dialog.open_db_title"
+msgid "Open database"
+msgstr "Otvori bazu podataka"
+
+msgctxt "dialog.mdb_filter"
+msgid "Microsoft Access (*.mdb);;All files (*)"
+msgstr "Microsoft Access (*.mdb);;Sve datoteke (*)"
+
+msgctxt "status.no_database"
+msgid "No database open"
+msgstr "Baza podataka nije otvorena"
+
+msgctxt "status.error"
+msgid "Error"
+msgstr "Greška"
+
+msgctxt "status.operations_count"
+msgid " · Operations: {count}"
+msgstr " · Operacija: {count}"
+
+msgctxt "journal.totals_label"
+msgid "Totals"
+msgstr "Ukupno"
+
+msgctxt "cli.unknown_option_hint"
+msgid ""
+"Unknown option \"{option}\".\n"
+"`kalita --help` lists terminal and agent commands (including --version); run without options to start the GUI."
+msgstr ""
+"Nepoznata opcija „{option}“.\n"
+"`kalita --help` prikazuje komande terminala i agenta (uključujući --version); pokretanje bez opcija otvara prozor programa."
+
+msgctxt "nextcloud.title"
+msgid "Nextcloud"
+msgstr "Nextcloud"
+
+msgctxt "nextcloud.login_title"
+msgid "Nextcloud sign-in"
+msgstr "Prijava na Nextcloud"
+
+msgctxt "nextcloud.login_wait"
+msgid "Complete sign-in in the opened browser page…"
+msgstr "Završite prijavu na otvorenoj stranici pregledača…"
+
+msgctxt "nextcloud.server_url"
+msgid "Server address"
+msgstr "Adresa servera"
+
+msgctxt "nextcloud.continue"
+msgid "Continue"
+msgstr "Nastavi"
+
+msgctxt "nextcloud.remote_path"
+msgid "Database path on server:"
+msgstr "Putanja do baze na serveru:"
+
+msgctxt "nextcloud.up"
+msgid "⬆ Up"
+msgstr "⬆ Gore"
+
+msgctxt "nextcloud.no_local_db"
+msgid "No open local database"
+msgstr "Nema otvorene lokalne baze podataka"
+
+msgctxt "nextcloud.already_exists"
+msgid "A file already exists at this server path"
+msgstr "Na ovoj putanji na serveru već postoji datoteka"
+
+msgctxt "nextcloud.start_failed"
+msgid "Failed to start sign-in: {reason}"
+msgstr "Nije uspelo pokretanje prijave: {reason}"
+
+msgctxt "nextcloud.poll_failed"
+msgid "Error while checking sign-in: {reason}"
+msgstr "Greška pri proveri prijave: {reason}"
+
+msgctxt "nextcloud.list_failed"
+msgid "Failed to load folder list: {reason}"
+msgstr "Nije uspelo učitavanje liste fascikli: {reason}"
+
+msgctxt "filter.quick_bar_label"
+msgid "Quick filters:"
+msgstr "Brzi filteri:"
+
+msgctxt "filter.quick_in_journal_suffix"
+msgid " · in journal"
+msgstr " · u dnevniku"
+
+msgctxt "date.add_interval_tip"
+msgid "Add selected range to the list"
+msgstr "Dodaj izabrani interval na listu"
+
+msgctxt "date.remove_interval_tip"
+msgid "Remove selected range from the list"
+msgstr "Ukloni izabrani interval sa liste"
+
+msgctxt "agents.limit_hint"
+msgid "number or blank"
+msgstr "broj ili prazno"
+
+msgctxt "icon.filter_alt"
+msgid "Filter (default)"
+msgstr "Filter (podrazumevano)"
+
+msgctxt "icon.calendar_month"
+msgid "Period / month"
+msgstr "Period / mesec"
+
+msgctxt "icon.today"
+msgid "Day / date"
+msgstr "Dan / datum"
+
+msgctxt "icon.shopping_cart"
+msgid "Shopping / groceries"
+msgstr "Kupovina / namirnice"
+
+msgctxt "icon.payments"
+msgid "Amounts / cash"
+msgstr "Iznosi / gotovina"
+
+msgctxt "icon.wallet"
+msgid "Accounts / wallet"
+msgstr "Računi / novčanik"
+
+msgctxt "icon.credit_card"
+msgid "Bank card"
+msgstr "Bankovna kartica"
+
+msgctxt "icon.swap_horiz"
+msgid "Transfers / exchange"
+msgstr "Prenosi / menjačnica"
+
+msgctxt "icon.receipt_long"
+msgid "Receipts / statements"
+msgstr "Računi / izvodi"
+
+msgctxt "icon.sell"
+msgid "Category / tag"
+msgstr "Kategorija / oznaka"
+
+msgctxt "budget.already_top"
+msgid "Item is already at the top"
+msgstr "Kategorija je već na samom vrhu"
+
+msgctxt "budget.already_bottom"
+msgid "Item is already at the bottom"
+msgstr "Kategorija je već na samom dnu"
+
+msgctxt "budget.same_parent"
+msgid "Item is already under this parent"
+msgstr "Kategorija je već u ovoj grupi"
+
+msgctxt "budget.move_cycle"
+msgid "Cannot move into its own subtree"
+msgstr "Nije moguće premestiti kategoriju u sopstveno podstablo"
+
+msgctxt "budget.move_protected"
+msgid "Root category of an operation type is protected"
+msgstr "Korenska kategorija tipa operacije je zaštićena od premeštanja"
+
+msgctxt "budget.not_found"
+msgid "Item not found"
+msgstr "Stavka nije pronađena"
+
+msgctxt "history.add_account"
+msgid "Add account \"{name}\""
+msgstr "Dodavanje računa „{name}“"
+
+msgctxt "history.edit_account"
+msgid "Edit account"
+msgstr "Izmena računa"
+
+msgctxt "history.delete_account"
+msgid "Delete account"
+msgstr "Brisanje računa"
+
+msgctxt "history.restore_account"
+msgid "Restore account"
+msgstr "Vraćanje računa"
+
+msgctxt "history.add_counterparty"
+msgid "Add counterparty \"{name}\""
+msgstr "Dodavanje partnera „{name}“"
+
+msgctxt "history.edit_counterparty"
+msgid "Edit counterparty"
+msgstr "Izmena partnera"
+
+msgctxt "history.delete_counterparty"
+msgid "Delete counterparty"
+msgstr "Brisanje partnera"
+
+msgctxt "history.restore_counterparty"
+msgid "Restore counterparty"
+msgstr "Vraćanje partnera"
+
+msgctxt "history.add_category"
+msgid "Add category \"{name}\""
+msgstr "Dodavanje kategorije „{name}“"
+
+msgctxt "history.edit_category"
+msgid "Edit category"
+msgstr "Izmena kategorije"
+
+msgctxt "history.delete_category"
+msgid "Delete category"
+msgstr "Brisanje kategorije"
+
+msgctxt "history.restore_category"
+msgid "Restore category"
+msgstr "Vraćanje kategorije"
+
+msgctxt "history.move_up_category"
+msgid "Move category up"
+msgstr "Pomeranje kategorije naviše"
+
+msgctxt "history.move_down_category"
+msgid "Move category down"
+msgstr "Pomeranje kategorije naniže"
+
+msgctxt "history.move_category"
+msgid "Move category"
+msgstr "Premeštanje kategorije"
+
+msgctxt "history.add_currency"
+msgid "Add currency \"{name}\""
+msgstr "Dodavanje valute „{name}“"
+
+msgctxt "history.edit_currency"
+msgid "Edit currency"
+msgstr "Izmena valute"
+
+msgctxt "history.delete_currency"
+msgid "Delete currency"
+msgstr "Brisanje valute"
+
+msgctxt "history.restore_currency"
+msgid "Restore currency"
+msgstr "Vraćanje valute"
+
+msgctxt "history.add_op"
+msgid "Add operation"
+msgstr "Dodavanje operacije"
+
+msgctxt "history.add_op_dup"
+msgid "Add operation (duplicate control)"
+msgstr "Dodavanje operacije (kontrola duplikata)"
+
+msgctxt "history.edit_op"
+msgid "Edit operation"
+msgstr "Izmena operacije"
+
+msgctxt "history.edit_op_dup"
+msgid "Edit operation (duplicate control)"
+msgstr "Izmena operacije (kontrola duplikata)"
+
+msgctxt "history.delete_ops"
+msgid "Delete {count} operation"
+msgid_plural "Delete {count} operations"
+msgstr[0] "Brisanje {count} operacije"
+msgstr[1] "Brisanje {count} operacije"
+msgstr[2] "Brisanje {count} operacija"
+
+msgctxt "history.restore_ops"
+msgid "Restore {count} operation"
+msgid_plural "Restore {count} operations"
+msgstr[0] "Vraćanje {count} operacije"
+msgstr[1] "Vraćanje {count} operacije"
+msgstr[2] "Vraćanje {count} operacija"
+
+msgctxt "history.add_rate"
+msgid "Add exchange rate"
+msgstr "Dodavanje kursa valute"
+
+msgctxt "history.edit_rate"
+msgid "Edit exchange rate"
+msgstr "Izmena kursa valute"
+
+msgctxt "history.delete_rate"
+msgid "Delete exchange rate"
+msgstr "Brisanje kursa valute"
+
+msgctxt "history.load_rates"
+msgid "Download exchange rates"
+msgstr "Preuzimanje kurseva valuta"
+
+msgctxt "history.import_statement"
+msgid "Statement import"
+msgstr "Uvoz izvoda"
+
+msgctxt "history.receipt"
+msgid "Receipt: {title} ({count}){note}"
+msgstr "Račun: {title} ({count}){note}"
+
+msgctxt "history.receipt_untitled"
+msgid "untitled"
+msgstr "bez naziva"
+
+msgctxt "history.dup_note"
+msgid " (duplicate control)"
+msgstr " (kontrola duplikata)"
+
+msgctxt "agent_history.receipt_item_fallback"
+msgid "Item"
+msgstr "Stavka"
+
+msgctxt "agent_history.noun_account"
+msgid "account"
+msgstr "račun"
+
+msgctxt "agent_history.noun_category"
+msgid "category"
+msgstr "kategorija"
+
+msgctxt "agent_history.noun_counterparty"
+msgid "counterparty"
+msgstr "partner"
+
+msgctxt "agent_history.noun_currency"
+msgid "currency"
+msgstr "valuta"
+
+msgctxt "agent_history.undo"
+msgid "Agent ({device}): undo \"{description}\""
+msgstr "Agent ({device}): opoziv „{description}“"
+
+msgctxt "agent_history.added_ops"
+msgid "Agent ({device}): added {count} operation"
+msgid_plural "Agent ({device}): added {count} operations"
+msgstr[0] "Agent ({device}): dodata {count} operacija"
+msgstr[1] "Agent ({device}): dodate {count} operacije"
+msgstr[2] "Agent ({device}): dodato {count} operacija"
+
+msgctxt "agent_history.inbox_confirmed_one"
+msgid "Agent ({device}): confirmed operation from Inbox"
+msgstr "Agent ({device}): potvrđena operacija iz Dolaznih"
+
+msgctxt "agent_history.inbox_confirmed_many"
+msgid "Agent ({device}): confirmed {count} operation from Inbox"
+msgid_plural "Agent ({device}): confirmed {count} operations from Inbox"
+msgstr[0] "Agent ({device}): potvrđena {count} operacija iz Dolaznih"
+msgstr[1] "Agent ({device}): potvrđene {count} operacije iz Dolaznih"
+msgstr[2] "Agent ({device}): potvrđeno {count} operacija iz Dolaznih"
+
+msgctxt "agent_history.inbox_duplicate_one"
+msgid "Agent ({device}): draft from Inbox already exists in journal"
+msgstr "Agent ({device}): nacrt iz Dolaznih već postoji u dnevniku"
+
+msgctxt "agent_history.inbox_duplicate_many"
+msgid "Agent ({device}): {count} draft from Inbox already exists in journal"
+msgid_plural "Agent ({device}): {count} drafts from Inbox already exist in journal"
+msgstr[0] "Agent ({device}): {count} nacrt iz Dolaznih već postoji u dnevniku"
+msgstr[1] "Agent ({device}): {count} nacrta iz Dolaznih već postoji u dnevniku"
+msgstr[2] "Agent ({device}): {count} nacrta iz Dolaznih već postoji u dnevniku"
+
+msgctxt "agent_history.replaced_suffix"
+msgid "; replaced {count} entry"
+msgid_plural "; replaced {count} entries"
+msgstr[0] "; zamenjena {count} stavka"
+msgstr[1] "; zamenjene {count} stavke"
+msgstr[2] "; zamenjeno {count} stavki"
+
+msgctxt "agent_history.supplemented_suffix"
+msgid "; supplemented {count} entry"
+msgid_plural "; supplemented {count} entries"
+msgstr[0] "; dopunjena {count} stavka"
+msgstr[1] "; dopunjene {count} stavke"
+msgstr[2] "; dopunjeno {count} stavki"
+
+msgctxt "agent_history.updated_op"
+msgid "Agent ({device}): updated operation"
+msgstr "Agent ({device}): izmenjena operacija"
+
+msgctxt "agent_history.deleted_op"
+msgid "Agent ({device}): deleted operation"
+msgstr "Agent ({device}): obrisana operacija"
+
+msgctxt "agent_history.restored_op"
+msgid "Agent ({device}): restored operation"
+msgstr "Agent ({device}): vraćena operacija"
+
+msgctxt "agent_history.added_dict"
+msgid "Agent ({device}): added {kind} \"{name}\""
+msgstr "Agent ({device}): dodato ({kind}) „{name}“"
+
+msgctxt "history.load_rates_source"
+msgid "Download exchange rates ({source})"
+msgstr "Preuzimanje kurseva valuta ({source})"
+
+msgctxt "history.currency_code"
+msgid "Currency code \"{name}\": {oldCode} → {newCode}"
+msgstr "Šifra valute „{name}“: {oldCode} → {newCode}"
+
+msgctxt "rates.source_note"
+msgid "Rate fetched from \"{source}\" on {date}."
+msgstr "Kurs preuzet sa „{source}“ na dan {date}."
+
+msgctxt "common.deleted_badge"
+msgid " [deleted]"
+msgstr " [obrisano]"
+
+msgctxt "inbox.recovery_title"
+msgid "Recovery"
+msgstr "Oporavak"
+
+msgctxt "inbox.recovery_select"
+msgid "Select an interrupted confirmation."
+msgstr "Izaberite prekinutu potvrdu."
+
+msgctxt "inbox.no_longer_pending"
+msgid "Draft is no longer awaiting confirmation."
+msgstr "Nacrt više ne čeka potvrdu."
+
+msgctxt "inbox.bank_expense"
+msgid "Expense"
+msgstr "Rashod"
+
+msgctxt "inbox.bank_income"
+msgid "Income"
+msgstr "Prihod"
+
+msgctxt "csv.title"
+msgid "CSV column mapping"
+msgstr "Mapiranje kolona CSV"
+
+msgctxt "csv.hint"
+msgid "Choose the first data row and assign columns. Row numbers exclude empty lines."
+msgstr "Izaberite prvi red sa podacima i dodelite kolone. Brojevi redova ne uključuju prazne redove."
+
+msgctxt "csv.first_row"
+msgid "First data row"
+msgstr "Prvi red podataka"
+
+msgctxt "csv.col_date"
+msgid "Date"
+msgstr "Datum"
+
+msgctxt "csv.col_amount"
+msgid "Amount"
+msgstr "Iznos"
+
+msgctxt "csv.col_debit"
+msgid "Debit"
+msgstr "Zaduženje"
+
+msgctxt "csv.col_credit"
+msgid "Credit"
+msgstr "Odobrenje"
+
+msgctxt "csv.col_currency"
+msgid "Currency"
+msgstr "Valuta"
+
+msgctxt "csv.col_description"
+msgid "Description"
+msgstr "Opis"
+
+msgctxt "csv.col_account"
+msgid "Account"
+msgstr "Račun"
+
+msgctxt "csv.col_id"
+msgid "ID"
+msgstr "ID"
+
+msgctxt "csv.col_status"
+msgid "Status"
+msgstr "Status"
+
+msgctxt "csv.pick_date_column"
+msgid "Select the date column."
+msgstr "Izaberite kolonu sa datumom."
+
+msgctxt "csv.empty_rows"
+msgid "CSV contains no rows"
+msgstr "CSV ne sadrži redove"
+
+msgctxt "import.recon_settings_title"
+msgid "Statement reconciliation settings"
+msgstr "Podešavanja usaglašavanja izvoda"
+
+msgctxt "import.recon_cross_currency"
+msgid "Match transactions in another currency using exchange rate"
+msgstr "Uparuj transakcije u drugoj valuti prema kursu"
+
+msgctxt "import.recon_cancel_hint"
+msgid "Cancel leaves statements in inbox without processing."
+msgstr "Otkazivanje ostavlja izvode u dolaznim bez obrade."
+
+msgctxt "import.recon_tolerance_pct"
+msgid "Allowed amount deviation:"
+msgstr "Dozvoljeno odstupanje iznosa:"
+
+msgctxt "inbox.col_created"
+msgid "Created"
+msgstr "Kreirano"
+
+msgctxt "inbox.col_date"
+msgid "Date"
+msgstr "Datum"
+
+msgctxt "inbox.col_amount"
+msgid "Amount"
+msgstr "Iznos"
+
+msgctxt "inbox.col_currency"
+msgid "Currency"
+msgstr "Valuta"
+
+msgctxt "inbox.col_type"
+msgid "Type"
+msgstr "Tip"
+
+msgctxt "inbox.col_category"
+msgid "Category"
+msgstr "Kategorija"
+
+msgctxt "inbox.col_counterparty"
+msgid "Counterparty"
+msgstr "Partner"
+
+msgctxt "inbox.col_account_from"
+msgid "From account"
+msgstr "Sa računa"
+
+msgctxt "inbox.col_account_to"
+msgid "To account"
+msgstr "Na račun"
+
+msgctxt "inbox.col_comment"
+msgid "Comment"
+msgstr "Komentar"
+
+msgctxt "inbox.col_agent"
+msgid "Agent"
+msgstr "Agent"
+
+msgctxt "inbox.col_request"
+msgid "Request"
+msgstr "Zahtev"
+
+msgctxt "rates.save_conflicts"
+msgid "Not saved: data was modified externally, please retry."
+msgstr "Nije sačuvano: podaci su izmenjeni spolja, pokušajte ponovo."
+
+msgctxt "import.prev_recovered"
+msgid "Previous import recovered. Refresh reconciliation."
+msgstr "Prethodni uvoz je oporavljen. Osvežite prikaz usaglašavanja."
+
+msgctxt "import.prev_incomplete"
+msgid "Previous import is incomplete or running. Check the journal and bank links before recovering."
+msgstr "Prethodni uvoz nije završen ili je u toku. Proverite dnevnik i veze pre oporavka."
+
+msgctxt "import.already_processed"
+msgid "Statement rows are already processed or duplicated. Refresh reconciliation."
+msgstr "Stavke izvoda su već obrađene ili duplirane. Osvežite usaglašavanje."
+
+msgctxt "import.resolve_links_failed"
+msgid "Could not resolve all created operations"
+msgstr "Nije moguće pronaći sve kreirane operacije"
+
+msgctxt "inbox.approve_one_confirm"
+msgid "Confirm draft {id}?"
+msgstr "Potvrditi nacrt {id}?"
+
+msgctxt "inbox.approve_many_confirm"
+msgid "Confirm {count} selected draft?"
+msgid_plural "Confirm {count} selected drafts?"
+msgstr[0] "Potvrditi {count} izabrani nacrt?"
+msgstr[1] "Potvrditi {count} izabrana nacrta?"
+msgstr[2] "Potvrditi {count} izabranih nacrta?"
+
+msgctxt "inbox.reject_one_confirm"
+msgid "Reject draft {id}?"
+msgstr "Odbaciti nacrt {id}?"
+
+msgctxt "inbox.reject_many_confirm"
+msgid "Reject {count} selected draft?"
+msgid_plural "Reject {count} selected drafts?"
+msgstr[0] "Odbaciti {count} izabrani nacrt?"
+msgstr[1] "Odbaciti {count} izabrana nacrta?"
+msgstr[2] "Odbaciti {count} izabranih nacrta?"
+
+msgctxt "inbox.recovery_committed_question"
+msgid ""
+"Operation is definitely saved: the draft will be marked confirmed. If this is wrong, the operation may be lost.\n"
+"\n"
+"Check the database journal and change history.\n"
+"\n"
+"Have you verified draft {id} and are you sure about the outcome?"
+msgstr ""
+"Operacija je sigurno sačuvana: nacrt će biti označen kao potvrđen. Ako to nije tačno, operacija može biti izgubljena.\n"
+"\n"
+"Proverite dnevnik baze podataka i istoriju izmena.\n"
+"\n"
+"Da li ste proverili nacrt {id} i sigurni ste u ishod?"
+
+msgctxt "inbox.recovery_not_committed_question"
+msgid ""
+"Operation is definitely not saved: the draft will return to pending. If this is wrong, re-confirming may create a duplicate.\n"
+"\n"
+"Check the database journal and change history.\n"
+"\n"
+"Have you verified draft {id} and are you sure about the outcome?"
+msgstr ""
+"Operacija sigurno nije sačuvana: nacrt će se vratiti na čekanje. Ako to nije tačno, ponovna potvrda može napraviti duplikat.\n"
+"\n"
+"Proverite dnevnik baze podataka i istoriju izmena.\n"
+"\n"
+"Da li ste proverili nacrt {id} i sigurni ste u ishod?"
+
+msgctxt "inbox.recovery_failed"
+msgid "Failed to recover draft: {reason}"
+msgstr "Oporavak nacrta nije uspeo: {reason}"
+
+msgctxt "inbox.process_failed"
+msgid "Failed to process draft: {reason}"
+msgstr "Obrada nacrta nije uspela: {reason}"
+
+msgctxt "inbox.load_failed"
+msgid "Failed to load drafts: {reason}"
+msgstr "Učitavanje nacrta nije uspelo: {reason}"
+
+msgctxt "inbox.recovery_load_failed"
+msgid "Failed to load interrupted confirmations: {reason}"
+msgstr "Učitavanje prekinutih potvrda nije uspelo: {reason}"
+
+msgctxt "csv.read_failed"
+msgid "Failed to read CSV: {reason}"
+msgstr "Čitanje CSV datoteke nije uspelo: {reason}"
+
+msgctxt "date.quarter_year"
+msgid "Q{quarter} {year}"
+msgstr "K{quarter} {year}"
+
+msgctxt "rates.save_failed"
+msgid "Not saved: {reason}"
+msgstr "Nije sačuvano: {reason}"
+
+msgctxt "rates.source_summary"
+msgid "{source}, rates in \"{currency}\""
+msgstr "{source}, kursevi u „{currency}“"
+
+msgctxt "rates.nothing_new_summary"
+msgid "{label} (unchanged: {count})"
+msgstr "{label} (nepromenjeno: {count})"
+
+msgctxt "import.recover_failed"
+msgid "Failed to recover import; check journal and links: {reason}"
+msgstr "Oporavak uvoza nije uspeo; proverite dnevnik i veze: {reason}"
+
+msgctxt "import.missing_required_ops"
+msgid "Required fields are missing on {count} new operation"
+msgid_plural "Required fields are missing on {count} new operations"
+msgstr[0] "Nedostaju obavezna polja kod {count} nove operacije"
+msgstr[1] "Nedostaju obavezna polja kod {count} nove operacije"
+msgstr[2] "Nedostaju obavezna polja kod {count} novih operacija"
+
+msgctxt "import.detail_new_ops"
+msgid "{count} new operation"
+msgid_plural "{count} new operations"
+msgstr[0] "{count} nova operacija"
+msgstr[1] "{count} nove operacije"
+msgstr[2] "{count} novih operacija"
+
+msgctxt "import.detail_transferred"
+msgid "transferred to account {count}"
+msgid_plural "transferred to account {count}"
+msgstr[0] "prebačena na drugi račun: {count}"
+msgstr[1] "prebačene na drugi račun: {count}"
+msgstr[2] "prebačeno na drugi račun: {count}"
+
+msgctxt "import.detail_replaced_dup"
+msgid "replaced {count} duplicate"
+msgid_plural "replaced {count} duplicates"
+msgstr[0] "zamenjen {count} duplikat"
+msgstr[1] "zamenjena {count} duplikata"
+msgstr[2] "zamenjeno {count} duplikata"
+
+msgctxt "import.detail_supplemented"
+msgid "supplemented {count} entry"
+msgid_plural "supplemented {count} entries"
+msgstr[0] "dopunjena {count} stavka"
+msgstr[1] "dopunjene {count} stavke"
+msgstr[2] "dopunjeno {count} stavki"
+
+msgctxt "import.summary_with_details"
+msgid "{title} ({details})"
+msgstr "{title} ({details})"
+
+msgctxt "import.unexpected_result"
+msgid "Import result: {result}. Check journal and links before recovering."
+msgstr "Ishod uvoza: {result}. Proverite dnevnik i veze pre oporavka."
+
+msgctxt "import.interrupted"
+msgid "Import interrupted; check journal and bank links: {reason}"
+msgstr "Uvoz je prekinut; proverite dnevnik i veze sa bankom: {reason}"
+
+msgctxt "import.plugin_not_active"
+msgid "Import plugin \"{id}\" is not active"
+msgstr "Dodatak za uvoz „{id}“ nije aktivan"
+
+msgctxt "inbox.receipt_group_label"
+msgid "Receipt ({count} pos.)"
+msgstr "Račun ({count} st.)"
+
+msgctxt "inbox.tab_drafts"
+msgid "Agent drafts"
+msgstr "Nacrti agenata"
+
+msgctxt "inbox.tab_recovery"
+msgid "Interrupted confirmations"
+msgstr "Prekinute potvrde"
+
+msgctxt "inbox.approve"
+msgid "Confirm"
+msgstr "Potvrdi"
+
+msgctxt "inbox.committed"
+msgid "Operation saved"
+msgstr "Operacija je sačuvana"
+
+msgctxt "inbox.not_committed"
+msgid "Operation not saved"
+msgstr "Operacija nije sačuvana"
+
+msgctxt "inbox.recovery_hint"
+msgid "Check the journal and change history. Leave ambiguous entries unrecovered."
+msgstr "Proverite dnevnik i istoriju izmena. Nejasne stavke ostavite neoporavljene."
+
+msgctxt "inbox.recovery_android_hint"
+msgid "Confirmation result is unknown. Check the database journal before restoring."
+msgstr "Ishod potvrde je nepoznat. Proverite dnevnik baze pre oporavka."
+
+msgctxt "inbox.empty"
+msgid "No pending drafts"
+msgstr "Nema nacrta na čekanju"
+
+msgctxt "inbox.select_prompt"
+msgid "Select a draft to review."
+msgstr "Izaberite nacrt za pregled."
+
+msgctxt "inbox.actions_desc"
+msgid "Draft actions"
+msgstr "Radnje sa nacrtom"
+
+msgctxt "inbox.no_date"
+msgid "no date"
+msgstr "bez datuma"
+
+msgctxt "inbox.no_account"
+msgid "account not selected"
+msgstr "račun nije izabran"
+
+msgctxt "inbox.unnamed_receipt"
+msgid "Untitled receipt"
+msgstr "Račun bez naziva"
+
+msgctxt "inbox.expand_receipt"
+msgid "Expand receipt"
+msgstr "Proširi račun"
+
+msgctxt "inbox.collapse_receipt"
+msgid "Collapse receipt"
+msgstr "Skupi račun"
+
+msgctxt "inbox.edit_action"
+msgid "Edit…"
+msgstr "Izmeni…"
+
+msgctxt "inbox.status_empty"
+msgid "Drafts: 0. Interrupted confirmations: {recovery}."
+msgstr "Nacrta: 0. Prekinutih potvrda: {recovery}."
+
+msgctxt "inbox.status_counts"
+msgid "Drafts: {pending} (receipts: {receipts}, operations: {ops}). Interrupted confirmations: {recovery}."
+msgstr "Nacrta: {pending} (računa: {receipts}, operacija: {ops}). Prekinutih potvrda: {recovery}."
+
+msgctxt "inbox.chip_drafts"
+msgid "Drafts ({count})"
+msgstr "Nacrti ({count})"
+
+msgctxt "inbox.chip_recovery"
+msgid "Interrupted ({count})"
+msgstr "Prekinute ({count})"
+
+msgctxt "inbox.items_short"
+msgid "{count} pos."
+msgstr "{count} st."
+
+msgctxt "inbox.line_fallback"
+msgid "item {index}"
+msgstr "stavka {index}"
+
+msgctxt "receipt.lines_total"
+msgid "Lines total:"
+msgstr "Zbir stavki:"
+
+msgctxt "receipt.ticket_total"
+msgid "Receipt:"
+msgstr "Po računu:"
+
+msgctxt "receipt.total_matches"
+msgid "matches"
+msgstr "slaže se"
+
+msgctxt "receipt.agent_note"
+msgid "Agent: {note}"
+msgstr "Agent: {note}"
+
+msgctxt "receipt.total_diff"
+msgid "difference {diff}"
+msgstr "razlika {diff}"
+
+msgctxt "receipt.conflicts"
+msgid "Database changed, please retry: {count} conflict(s)"
+msgstr "Baza je izmenjena, ponovite: sukoba — {count}"
+
+msgctxt "receipt.ignore_bank_prompt"
+msgid "Mark this bank transaction as ignored so future statement imports skip it?"
+msgstr "Označiti ovu bankovsku transakciju kao ignorisanu da je budući izvodi preskaču?"
+
+msgctxt "receipt.draft_save_error"
+msgid "Failed to save draft: {reason}"
+msgstr "Nije uspelo čuvanje nacrta: {reason}"
+
+msgctxt "receipt.reject_error"
+msgid "Failed to reject receipt: {reason}"
+msgstr "Nije uspelo odbacivanje računa: {reason}"
+
+msgctxt "receipt.delete_frames_error"
+msgid "Failed to delete receipt images"
+msgstr "Nije uspelo brisanje snimaka računa"
+
+msgctxt "plugins.pending_statements_menu"
+msgid "Resume pending statements…"
+msgstr "Nastavi izvode na čekanju…"
+
+msgctxt "import.no_pending_statements"
+msgid "No pending statements."
+msgstr "Nema izvoda na čekanju."
+
+msgctxt "import.manual_csv_prompt"
+msgid "Map CSV columns manually?"
+msgstr "Ručno dodeliti kolone CSV?"
+
+msgctxt "import.file_filter"
+msgid "Statement ({filter});;All files (*)"
+msgstr "Izvod ({filter});;Sve datoteke (*)"
+
+msgctxt "import.save_inbox_error"
+msgid ""
+"Failed to save to inbox:\n"
+"{reason}"
+msgstr ""
+"Nije uspelo čuvanje u dolazne:\n"
+"{reason}"
+
+msgctxt "import.read_error"
+msgid ""
+"Failed to read statement:\n"
+"{reason}"
+msgstr ""
+"Nije uspelo čitanje izvoda:\n"
+"{reason}"
+
+msgctxt "import.process_error"
+msgid ""
+"Statement processing error:\n"
+"{reason}"
+msgstr ""
+"Greška pri obradi izvoda:\n"
+"{reason}"
+
+msgctxt "import.conflicts"
+msgid "Data changed during import ({count}). Please retry the import."
+msgstr "Podaci su izmenjeni tokom uvoza ({count}). Ponovite uvoz."
+
+msgctxt "language.menu"
+msgid "Language…"
+msgstr "Jezik…"
+
+msgctxt "language.dialog_title"
+msgid "Interface language"
+msgstr "Jezik interfejsa"
+
+msgctxt "language.subtitle"
+msgid "Choose the interface language or install a translation file (.po)."
+msgstr "Izaberite jezik interfejsa ili instalirajte datoteku prevoda (.po)."
+
+msgctxt "language.system_default"
+msgid "System default (auto)"
+msgstr "Sistemski (automatski)"
+
+msgctxt "language.col_language"
+msgid "Language"
+msgstr "Jezik"
+
+msgctxt "language.col_code"
+msgid "Code"
+msgstr "Kod"
+
+msgctxt "language.col_source"
+msgid "Source"
+msgstr "Izvor"
+
+msgctxt "language.col_coverage"
+msgid "Translated"
+msgstr "Prevedeno"
+
+msgctxt "language.source_builtin"
+msgid "Built-in"
+msgstr "Ugrađeni"
+
+msgctxt "language.source_installed"
+msgid "Installed file"
+msgstr "Instalirana datoteka"
+
+msgctxt "language.source_override"
+msgid "Custom override"
+msgstr "Korisnička zamena"
+
+msgctxt "language.install_button"
+msgid "Install from file…"
+msgstr "Instaliraj iz datoteke…"
+
+msgctxt "language.remove_button"
+msgid "Remove"
+msgstr "Ukloni"
+
+msgctxt "language.export_pot"
+msgid "Save template (.pot)…"
+msgstr "Sačuvaj šablon (.pot)…"
+
+msgctxt "language.translators_hint"
+msgid "Translators can translate a .pot template in Poedit and share a single .po file (see docs/translating.md)."
+msgstr "Prevodioci mogu prevesti .pot šablon u programu Poedit i podeliti jednu .po datoteku (pogledajte docs/translating.md)."
+
+msgctxt "language.file_filter_po"
+msgid "Translation files (*.po);;All files (*)"
+msgstr "Datoteke prevoda (*.po);;Sve datoteke (*)"
+
+msgctxt "language.file_filter_pot"
+msgid "Translation template (*.pot);;All files (*)"
+msgstr "Šablon prevoda (*.pot);;Sve datoteke (*)"
+
+msgctxt "language.install_picker_title"
+msgid "Select translation file (.po)"
+msgstr "Izaberite datoteku prevoda (.po)"
+
+msgctxt "language.export_picker_title"
+msgid "Save translation template"
+msgstr "Sačuvaj šablon prevoda"
+
+msgctxt "language.enter_code_title"
+msgid "Language information"
+msgstr "Podaci o jeziku"
+
+msgctxt "language.enter_code_prompt"
+msgid "This file does not specify a Language header. Enter a language code (e.g. fr, de, es):"
+msgstr "Datoteka ne sadrži zaglavlje Language. Unesite kod jezika (npr. fr, de, es):"
+
+msgctxt "language.enter_name_prompt"
+msgid "Language name (optional):"
+msgstr "Naziv jezika (opciono):"
+
+msgctxt "language.install_error_title"
+msgid "Cannot install translation"
+msgstr "Instalacija prevoda nije uspela"
+
+msgctxt "language.system_resolved"
+msgid "System default ({language})"
+msgstr "Sistemski ({language})"
+
+msgctxt "language.coverage_value"
+msgid "{percent}% ({translated}/{total})"
+msgstr "{percent}% ({translated}/{total})"
+
+msgctxt "language.installed_prompt"
+msgid ""
+"Installed {name} ({code}): {translated} of {total} strings translated ({percent}%).\n"
+"\n"
+"Switch interface to this language now?"
+msgstr ""
+"Instaliran je jezik {name} ({code}): prevedeno {translated} od {total} niski ({percent}%).\n"
+"\n"
+"Prebaciti interfejs na ovaj jezik odmah?"
+
+msgctxt "language.confirm_remove"
+msgid "Remove installed translation \"{name}\" ({code})?"
+msgstr "Ukloniti instalirani prevod „{name}“ ({code})?"
+
+msgctxt "language.pot_exported"
+msgid ""
+"Template saved to:\n"
+"{path}"
+msgstr ""
+"Šablon je sačuvan u:\n"
+"{path}"
+
+msgctxt "language.load_warning"
+msgid "Could not load external translation {file}: {reason}"
+msgstr "Nije uspelo učitavanje spoljnog prevoda {file}: {reason}"
+
+msgctxt "android.open_database_button"
+msgid "Open database (Data.mdb)"
+msgstr "Otvori bazu (Data.mdb)"
+
+msgctxt "android.receipt_button"
+msgid "Receipt"
+msgstr "Račun"
+
+msgctxt "android.filters_desc"
+msgid "Filters"
+msgstr "Filteri"
+
+msgctxt "android.menu_desc"
+msgid "Menu"
+msgstr "Meni"
+
+msgctxt "android.period_totals"
+msgid "Period totals"
+msgstr "Ukupno za period"
+
+msgctxt "android.state_on"
+msgid "On"
+msgstr "Uklj"
+
+msgctxt "android.state_off"
+msgid "Off"
+msgstr "Isklj"
+
+msgctxt "android.dictionaries_menu"
+msgid "Dictionaries"
+msgstr "Šifarnici"
+
+msgctxt "android.export_menu"
+msgid "Export"
+msgstr "Izvoz"
+
+msgctxt "android.load_receipt_menu"
+msgid "Load receipt from file…"
+msgstr "Učitaj račun iz datoteke…"
+
+msgctxt "android.invalid_receipt_file"
+msgid "This is not a receipt review file"
+msgstr "Ovo nije datoteka za pregled računa"
+
+msgctxt "android.receipt_already_processed"
+msgid "This receipt is already processed"
+msgstr "Ovaj račun je već obrađen"
+
+msgctxt "android.qr_not_found"
+msgid "QR code not found. Try a sharper photo or AI photo recognition."
+msgstr "QR kod nije pronađen. Pokušajte sa oštrijom slikom ili prepoznavanjem fotografije."
+
+msgctxt "android.operation_deleted"
+msgid "Deleted operation"
+msgstr "Obrisana operacija"
+
+msgctxt "android.capture_title"
+msgid "Receipt from photo"
+msgstr "Račun sa fotografije"
+
+msgctxt "android.capture_no_key_hint"
+msgid "No API key configured: you can recognize the receipt via a chat app (\"No key\" section below) or configure a key."
+msgstr "API ključ nije podešen: možete prepoznati račun preko aplikacije za ćaskanje (odeljak „Bez ključa“ ispod) ili podesiti ključ."
+
+msgctxt "android.capture_configure_key"
+msgid "Configure key"
+msgstr "Podesi ključ"
+
+msgctxt "android.capture_take_photo"
+msgid "Take photo"
+msgstr "Slikaj"
+
+msgctxt "android.capture_from_gallery"
+msgid "From gallery"
+msgstr "Iz galerije"
+
+msgctxt "android.capture_recognize"
+msgid "Recognize"
+msgstr "Prepoznaj"
+
+msgctxt "android.capture_next_receipt"
+msgid "Next receipt"
+msgstr "Sledeći račun"
+
+msgctxt "android.capture_next_question"
+msgid "Add another receipt?"
+msgstr "Dodati još jedan račun?"
+
+msgctxt "android.capture_manual_section"
+msgid "No key — via your chat app"
+msgstr "Bez ključa — preko vaše aplikacije za ćaskanje"
+
+msgctxt "android.capture_share_prompt"
+msgid "Send photos and instructions"
+msgstr "Pošalji slike i uputstvo"
+
+msgctxt "android.capture_paste_reply"
+msgid "Paste reply from clipboard"
+msgstr "Nalepi odgovor iz privremene memorije"
+
+msgctxt "android.image_read_failed"
+msgid "Failed to read image"
+msgstr "Nije uspelo čitanje slike"
+
+msgctxt "android.photo_unavailable"
+msgid "Image unavailable or loading"
+msgstr "Slika je nedostupna ili se učitava"
+
+msgctxt "android.delete_photos_title"
+msgid "Delete receipt photos?"
+msgstr "Obrisati slike računa?"
+
+msgctxt "android.delete_photos_text"
+msgid "Local image copies will be removed. The receipt and original gallery photos remain."
+msgstr "Lokalne kopije slika biće uklonjene. Račun i originalne fotografije u galeriji ostaju."
+
+msgctxt "android.delete_photos_button"
+msgid "Delete receipt photos"
+msgstr "Obriši slike računa"
+
+msgctxt "android.read_only_cannot_save"
+msgid "Database is read-only — cannot save"
+msgstr "Baza je samo za čitanje — čuvanje nije moguće"
+
+msgctxt "android.csv_preview_title"
+msgid "Preview (blank rows excluded)"
+msgstr "Pregled (prazni redovi su isključeni)"
+
+msgctxt "android.csv_start_row"
+msgid "First data row (from 1)"
+msgstr "Prvi red podataka (od 1)"
+
+msgctxt "android.rule_add"
+msgid "Add rule"
+msgstr "Dodaj pravilo"
+
+msgctxt "android.dict_word_add"
+msgid "Add word"
+msgstr "Dodaj reč"
+
+msgctxt "android.rule_any_merchant"
+msgid "Any merchant"
+msgstr "Bilo koji trgovac"
+
+msgctxt "android.rule_any_item"
+msgid "Any item"
+msgstr "Bilo koja stavka"
+
+msgctxt "android.rule_disable"
+msgid "Disable"
+msgstr "Isključi"
+
+msgctxt "android.rule_reset"
+msgid "Reset"
+msgstr "Resetuj"
+
+msgctxt "android.rules_header"
+msgid "Rules (top to bottom)"
+msgstr "Pravila (odozgo nadole)"
+
+msgctxt "android.my_dictionary_header"
+msgid "My dictionary"
+msgstr "Moj rečnik"
+
+msgctxt "android.frame_title"
+msgid "Frame {index} of {total}"
+msgstr "Snimak {index} od {total}"
+
+msgctxt "android.frame_desc"
+msgid "Receipt frame {index}"
+msgstr "Snimak računa {index}"
+
+msgctxt "android.open_frame"
+msgid "Open frame {index}"
+msgstr "Otvori snimak {index}"
+
+msgctxt "android.frames_count"
+msgid "Receipt photos: {count}"
+msgstr "Snimci računa: {count}"
+
+msgctxt "android.clear_column"
+msgid "Clear: {column}"
+msgstr "Očisti: {column}"
+
+msgctxt "android.unavailable_category"
+msgid "id:{id} (unavailable)"
+msgstr "id:{id} (nedostupna)"
+
+msgctxt "android.rates_write_conflict"
+msgid "Not saved: data was modified externally, retry download."
+msgstr "Nije sačuvano: podaci su izmenjeni spolja, ponovite preuzimanje."
+
+msgctxt "android.rates_write_failed"
+msgid "Not saved: {reason}"
+msgstr "Nije sačuvano: {reason}"
+
+msgctxt "android.capture_recognize_count"
+msgid "Recognize ({count})"
+msgstr "Prepoznaj ({count})"
+
+msgctxt "android.income_expenses_title"
+msgid "Income and expenses"
+msgstr "Prihodi i rashodi"
+
+msgctxt "android.journal_readonly_banner"
+msgid "View only — database is open elsewhere"
+msgstr "Samo pregled — baza je otvorena na drugom mestu"
+
+msgctxt "android.journal_show_older"
+msgid "Show earlier operations"
+msgstr "Prikaži ranije operacije"
+
+msgctxt "android.journal_syncing"
+msgid "Syncing…"
+msgstr "Sinhronizacija…"
+
+msgctxt "android.journal_sync"
+msgid "Sync"
+msgstr "Sinhronizuj"
+
+msgctxt "android.operation_actions_desc"
+msgid "Operation actions"
+msgstr "Radnje sa operacijom"
+
+msgctxt "android.no_date_title"
+msgid "No date"
+msgstr "Bez datuma"
+
+msgctxt "android.could_not_save"
+msgid "Could not save"
+msgstr "Čuvanje nije uspelo"
+
+msgctxt "android.today_button"
+msgid "Today"
+msgstr "Danas"
+
+msgctxt "android.recent_section"
+msgid "Recent"
+msgstr "Nedavne"
+
+msgctxt "android.frequent_section"
+msgid "Frequent"
+msgstr "Česte"
+
+msgctxt "android.dictionaries_title"
+msgid "Dictionaries"
+msgstr "Šifarnici"
+
+msgctxt "android.back_again_exit"
+msgid "Press Back again to exit"
+msgstr "Pritisnite „Nazad“ još jednom za izlaz"
+
+msgctxt "android.period_currency_unknown"
+msgid "currency not set"
+msgstr "valuta nije navedena"
+
+msgctxt "android.period_summary_heading"
+msgid "Totals for selected period"
+msgstr "Ukupno za izabrani period"
+
+msgctxt "android.period_no_activity"
+msgid "No activity for this period"
+msgstr "Nema aktivnosti za ovaj period"
+
+msgctxt "android.period_col_account"
+msgid "Account"
+msgstr "Račun"
+
+msgctxt "android.period_all_accounts"
+msgid "All accounts"
+msgstr "Svi računi"
+
+msgctxt "android.period_scroll_missing"
+msgid "— missing rate, date, or amount · scroll table"
+msgstr "— nedostaje kurs, datum ili iznos · pomerite tabelu"
+
+msgctxt "android.period_scroll_hint"
+msgid "Scroll the table to view accounts and amounts"
+msgstr "Pomerite tabelu da vidite račune i iznose"
+
+msgctxt "android.sync_synced"
+msgid "Everything synced"
+msgstr "Sve je sinhronizovano"
+
+msgctxt "android.sync_offline"
+msgid "Offline — changes are saved on the phone"
+msgstr "Van mreže — izmene se čuvaju na telefonu"
+
+msgctxt "android.period_currency_rate"
+msgid "{currency} · rate and balance at end of period"
+msgstr "{currency} · kurs i stanje na kraju perioda"
+
+msgctxt "android.sync_pending"
+msgid "Pending upload: {count} change"
+msgid_plural "Pending upload: {count} changes"
+msgstr[0] "Čeka slanje: {count} izmena"
+msgstr[1] "Čeka slanje: {count} izmene"
+msgstr[2] "Čeka slanje: {count} izmena"
+
+msgctxt "android.sync_conflicted"
+msgid "Conflict with changes on another device ({count}) — resolve on desktop"
+msgid_plural "Conflict with changes on another device ({count}) — resolve on desktop"
+msgstr[0] "Sukob sa izmenama na drugom uređaju ({count}) — rešite na računaru"
+msgstr[1] "Sukob sa izmenama na drugom uređaju ({count}) — rešite na računaru"
+msgstr[2] "Sukob sa izmenama na drugom uređaju ({count}) — rešite na računaru"
+
+msgctxt "android.error_with_reason"
+msgid "Error: {reason}"
+msgstr "Greška: {reason}"
+
+msgctxt "android.checking_progress"
+msgid "Checking…"
+msgstr "Provera…"
+
+msgctxt "android.settings_saved"
+msgid "Settings saved"
+msgstr "Podešavanja su sačuvana"
+
+msgctxt "android.picker_done"
+msgid "Done"
+msgstr "Gotovo"
+
+msgctxt "android.collapse"
+msgid "Collapse"
+msgstr "Skupi"
+
+msgctxt "android.expand"
+msgid "Expand"
+msgstr "Proširi"
+
+msgctxt "android.rules_priority_hint"
+msgid "Categorization rules — first match wins"
+msgstr "Pravila kategorizacije — prvo podudaranje ima prednost"
+
+msgctxt "android.rule_kind_rule"
+msgid "Rule"
+msgstr "Pravilo"
+
+msgctxt "android.rule_kind_word"
+msgid "Word"
+msgstr "Reč"
+
+msgctxt "android.rule_validation_hint"
+msgid "Specify a condition and an active expense category"
+msgstr "Navedite uslov i važeću kategoriju rashoda"
+
+msgctxt "android.rule_disabled"
+msgid "disabled"
+msgstr "isključeno"
+
+msgctxt "android.retry"
+msgid "Retry"
+msgstr "Ponovi"
+
+msgctxt "android.select_category"
+msgid "Select category"
+msgstr "Izaberite kategoriju"
+
+msgctxt "android.category_name_label"
+msgid "Category name"
+msgstr "Naziv kategorije"
+
+msgctxt "android.pick_category_label"
+msgid "Pick category"
+msgstr "Izaberi kategoriju"
+
+msgctxt "android.enter_name_error"
+msgid "Enter a name"
+msgstr "Unesite naziv"
+
+msgctxt "android.expense_category_label"
+msgid "Expense category"
+msgstr "Kategorija rashoda"
+
+msgctxt "android.item_text_label"
+msgid "Item text"
+msgstr "Tekst stavke"
+
+msgctxt "android.capture_settings"
+msgid "Settings"
+msgstr "Podešavanja"
+
+msgctxt "android.capture_failed"
+msgid "Could not recognize receipt"
+msgstr "Nije uspelo prepoznavanje računa"
+
+msgctxt "android.capture_recognizing"
+msgid "  Recognizing…"
+msgstr "  Prepoznavanje…"
+
+msgctxt "android.capture_qr_failed"
+msgid "Could not read QR"
+msgstr "Nije uspela provera QR koda"
+
+msgctxt "android.capture_chooser_failed"
+msgid "Could not open app chooser"
+msgstr "Nije uspelo otvaranje izbora aplikacije"
+
+msgctxt "android.capture_clipboard_empty"
+msgid "Clipboard is empty — copy the chat reply"
+msgstr "Privremena memorija je prazna — kopirajte odgovor iz ćaskanja"
+
+msgctxt "android.capture_reply_parse_failed"
+msgid "Could not parse reply"
+msgstr "Odgovor nije mogao biti raščlanjen"
+
+msgctxt "android.capture_qr_title"
+msgid "Serbian fiscal receipt"
+msgstr "Srpski fiskalni račun"
+
+msgctxt "android.capture_qr_desc"
+msgid "QR verification sends the URL to the Serbian tax service, without sending images. If the QR code cannot be read or the service is unavailable, use photo recognition below."
+msgstr "QR provera šalje vezu Poreskoj upravi Srbije, bez slanja slika. Ako QR kod ne može da se očita ili servis nije dostupan, koristite prepoznavanje sa fotografije ispod."
+
+msgctxt "android.capture_qr_button"
+msgid "Verify Serbian QR"
+msgstr "Proveri srpski QR"
+
+msgctxt "android.capture_manual_steps"
+msgid ""
+"1. Tap \"Send photos and instructions\" and pick an app (Claude, etc.). If the app doesn't receive the text, it is already copied — paste it manually.\n"
+"2. Wait for the reply and copy all of it.\n"
+"3. Tap \"Paste reply from clipboard\" — the review screen will open."
+msgstr ""
+"1. Dodirnite „Pošalji slike i uputstvo“ i izaberite aplikaciju (Claude itd.). Ako aplikacija ne primi tekst, već je kopiran — nalepite ga ručno.\n"
+"2. Sačekajte odgovor i kopirajte ga u celosti.\n"
+"3. Dodirnite „Nalepi odgovor iz privremene memorije“ — otvoriće se ekran za pregled."
+
+msgctxt "android.capture_privacy_note"
+msgid "Photos are sent to your chosen recognition service. Entries are saved to the database only after your review."
+msgstr "Slike se šalju izabranom servisu za prepoznavanje. Stavke se upisuju u bazu tek nakon vašeg pregleda."
+
+msgctxt "android.capture_frame_desc"
+msgid "Receipt frame"
+msgstr "Snimak računa"
+
+msgctxt "android.capture_chooser_title"
+msgid "Send receipt to…"
+msgstr "Pošalji račun u…"
+
+msgctxt "android.capture_dialog_title"
+msgid "Receipt recognition"
+msgstr "Prepoznavanje računa"
+
+msgctxt "android.capture_api_url"
+msgid "API URL"
+msgstr "API URL"
+
+msgctxt "android.capture_model"
+msgid "Model (vision-capable)"
+msgstr "Model (sa podrškom za slike)"
+
+msgctxt "android.capture_api_key"
+msgid "API key"
+msgstr "API ključ"
+
+msgctxt "android.capture_api_key_hint"
+msgid "The key is stored securely on the device. Any OpenAI-compatible vision service works: Claude, OpenAI, OpenRouter, etc. (text-only models cannot read receipts)."
+msgstr "Ključ se čuva bezbedno na uređaju. Odgovara svaki OpenAI-kompatibilni servis koji podržava slike: Claude, OpenAI, OpenRouter i dr. (isključivo tekstualni modeli ne mogu čitati račune)."
+
+msgctxt "android.capture_key_missing"
+msgid "Recognition is not configured — enter an API key in settings"
+msgstr "Prepoznavanje nije podešeno — unesite API ključ u podešavanjima"
+
+msgctxt "android.image_decode_failed"
+msgid "Could not decode image"
+msgstr "Dekodiranje slike nije uspelo"
+
+msgctxt "android.too_many_frames"
+msgid "Too many receipt images"
+msgstr "Previše slika računa"
+
+msgctxt "android.frame_storage_init_failed"
+msgid "Could not create frame storage"
+msgstr "Nije uspelo kreiranje skladišta za snimke"
+
+msgctxt "android.invalid_frame_dir"
+msgid "Invalid frame directory"
+msgstr "Neispravan direktorijum za snimke"
+
+msgctxt "android.inbox_verify_op"
+msgid "Verify operation"
+msgstr "Proverite operaciju"
+
+msgctxt "android.inbox_recovery_confirm"
+msgid "Check the database journal before restoring. A wrong choice may create a duplicate operation. Are you sure?"
+msgstr "Proverite dnevnik baze podataka pre oporavka. Pogrešan izbor može stvoriti duplikat operacije. Da li ste sigurni?"
+
+msgctxt "android.inbox_approve_selected"
+msgid "Confirm selected draft?"
+msgstr "Potvrditi izabrani nacrt?"
+
+msgctxt "android.inbox_reject_selected"
+msgid "Reject selected draft?"
+msgstr "Odbaciti izabrani nacrt?"
+
+msgctxt "android.inbox_fill_required"
+msgid "Fill in missing required fields before confirming"
+msgstr "Popunite nedostajuća obavezna polja pre potvrde"
+
+msgctxt "android.inbox_no_dir"
+msgid "Inbox directory is missing"
+msgstr "Direktorijum dolaznih nedostaje"
+
+msgctxt "android.unknown_action"
+msgid "Unknown action"
+msgstr "Nepoznata radnja"
+
+msgctxt "android.duplicates_limits_help"
+msgid "Tolerance must be 0 to {maxTol}; day window 0 to {maxDays}"
+msgstr "Tolerancija mora biti od 0 do {maxTol}; okvir dana od 0 do {maxDays}"
+
+msgctxt "android.rule_default_format"
+msgid "{text} → {meaning} (default: {defaultMeaning})"
+msgstr "{text} → {meaning} (podrazumevano: {defaultMeaning})"
+
+msgctxt "android.unavailable_cat_id"
+msgid "Unavailable: {id}"
+msgstr "Nedostupna: {id}"
+
+msgctxt "android.capture_instructions"
+msgid "Take photos of the receipt or choose from gallery. For long receipts, shoot sections top to bottom so adjacent frames slightly overlap. Up to {max} frames."
+msgstr "Fotografišite račun ili izaberite iz galerije. Dugačke račune snimajte po delovima odozgo nadole tako da se susedni kadrovi blago preklapaju. Do {max} snimaka."
+
+msgctxt "android.capture_frames_header"
+msgid "Frames: {count} — top to bottom"
+msgstr "Snimaka: {count} — odozgo nadole"
+
+msgctxt "android.inbox_approve_receipt"
+msgid "Confirm receipt line ({count})?"
+msgid_plural "Confirm all lines of the receipt ({count})?"
+msgstr[0] "Potvrditi stavku računa ({count})?"
+msgstr[1] "Potvrditi sve stavke računa ({count})?"
+msgstr[2] "Potvrditi sve stavke računa ({count})?"
+
+msgctxt "android.stmt_pick_file"
+msgid "Choose CSV / OFX / QFX / XLS"
+msgstr "Izaberi CSV / OFX / QFX / XLS"
+
+msgctxt "android.stmt_empty"
+msgid "No operations in this statement"
+msgstr "U ovom izvodu nema operacija"
+
+msgctxt "android.stmt_done"
+msgid "Import finished"
+msgstr "Uvoz je završen"
+
+msgctxt "android.stmt_mappings_unavailable"
+msgid "Mappings are unavailable"
+msgstr "Mapiranja su nedostupna"
+
+msgctxt "android.stmt_rate_tolerance"
+msgid "Rate tolerance, % (0–100)"
+msgstr "Tolerancija kursa, % (0–100)"
+
+msgctxt "android.stmt_amount_tolerance"
+msgid "Amount tolerance (currency units)"
+msgstr "Tolerancija iznosa (jed. valute)"
+
+msgctxt "android.stmt_reconcile"
+msgid "Reconcile"
+msgstr "Usaglasi"
+
+msgctxt "android.stmt_conflicts"
+msgid "Data changed, please retry import"
+msgstr "Podaci su izmenjeni, ponovite uvoz"
+
+msgctxt "android.csv_read_button"
+msgid "Read"
+msgstr "Pročitaj"
+
+msgctxt "android.stmt_not_in_file"
+msgid "Not in statement:"
+msgstr "Nije u izvodu:"
+
+msgctxt "android.stmt_skip_group"
+msgid "Skip group"
+msgstr "Preskoči grupu"
+
+msgctxt "android.stmt_clear_counterparties"
+msgid "Clear counterparties"
+msgstr "Očisti partnere"
+
+msgctxt "android.stmt_clear_assignments"
+msgid "Clear assignments"
+msgstr "Očisti dodele"
+
+msgctxt "android.stmt_duplicate_row"
+msgid "The same operation was selected for multiple statement rows"
+msgstr "Ista operacija je izabrana za više redova izvoda"
+
+msgctxt "android.bank_accounts_title"
+msgid "Bank accounts"
+msgstr "Računi banke"
+
+msgctxt "android.bank_currencies_title"
+msgid "Statement currencies"
+msgstr "Valute izvoda"
+
+msgctxt "android.unavailable"
+msgid "Unavailable"
+msgstr "Nedostupno"
+
+msgctxt "android.saved_mappings_none"
+msgid "No saved mappings"
+msgstr "Nema sačuvanih mapiranja"
+
+msgctxt "android.stmt_already_linked"
+msgid "Already linked: {linked}; pending: {pending}"
+msgstr "Već povezano: {linked}; na čekanju: {pending}"
+
+msgctxt "android.stmt_link_single"
+msgid "Link #{id}"
+msgstr "Poveži #{id}"
+
+msgctxt "android.stmt_link_group"
+msgid "Link group {ids}"
+msgstr "Poveži grupu {ids}"
+
+msgctxt "android.stmt_move"
+msgid "Move #{id}"
+msgstr "Premesti #{id}"
+
+msgctxt "android.rule_number"
+msgid "Rule {index}"
+msgstr "Pravilo {index}"
+
+msgctxt "android.rules_invalid_list"
+msgid "Complete rules: {items}"
+msgstr "Popunite pravila: {items}"
+
+msgctxt "plugin.backup.name"
+msgid "Database backups"
+msgstr "Rezervne kopije baze podataka"
+
+msgctxt "plugin.backup.setting.backupOnClose"
+msgid "Create backup before closing the program"
+msgstr "Napravi rezervnu kopiju pre zatvaranja programa"
+
+msgctxt "plugin.backup.setting.directory"
+msgid "Backup folder"
+msgstr "Fascikla za kopije"
+
+msgctxt "plugin.backup.setting.directory.placeholder"
+msgid "next to database"
+msgstr "pored baze podataka"
+
+msgctxt "plugin.backup.setting.keep"
+msgid "Keep last copies"
+msgstr "Čuvaj poslednjih kopija"
+
+msgctxt "plugin.backup.action.backup-now"
+msgid "Create backup now"
+msgstr "Napravi rezervnu kopiju sada"
+
+msgctxt "plugin.backup.unknown_action"
+msgid "Unknown action: {actionId}"
+msgstr "Nepoznata radnja: {actionId}"
+
+msgctxt "plugin.backup.no_db"
+msgid "No database is open"
+msgstr "Nije otvorena baza podataka"
+
+msgctxt "plugin.backup.done"
+msgid "Backup saved: {path}"
+msgstr "Kopija je sačuvana: {path}"
+
+msgctxt "plugin.backup.failed"
+msgid "Failed to create backup in \"{dir}\": {reason}"
+msgstr "Nije uspelo pravljenje kopije u „{dir}“: {reason}"
+
+msgctxt "plugin.rates-cbr.name"
+msgid "Bank of Russia exchange rates"
+msgstr "Kursevi valuta Banke Rusije"
+
+msgctxt "plugin.rates-cbr.range_invalid"
+msgid "Start date is after end date"
+msgstr "Početni datum je posle krajnjeg"
+
+msgctxt "plugin.import-apibank.name"
+msgid "API Bank statement import (.xls)"
+msgstr "Uvoz izvoda API Bank (.xls)"
+
+msgctxt "plugin.import-apibank.no_header"
+msgid "Table header row (\"Value date\") not found"
+msgstr "Red zaglavlja tabele („Value date“) nije pronađen"
+
+msgctxt "plugin.import-apibank.no_client"
+msgid "\"Client name\" missing in statement header"
+msgstr "U zaglavlju izvoda nedostaje „Client name“"
+
+msgctxt "plugin.import-apibank.no_account"
+msgid "Account number not found in statement header"
+msgstr "Broj računa nije pronađen u zaglavlju izvoda"
+
+msgctxt "plugin.import-apibank.no_column"
+msgid "Column \"{name}\" missing in table header"
+msgstr "Kolona „{name}“ nedostaje u zaglavlju tabele"
+
+msgctxt "plugin.import-statement.name"
+msgid "CSV / OFX statement import"
+msgstr "Uvoz izvoda CSV / OFX"
+
+msgctxt "plugin.import-statement.csv_no_header"
+msgid "CSV: header row not found — date and amount (or debit/credit) columns required, e.g. Date, Amount, Currency, Description"
+msgstr "CSV: red zaglavlja nije pronađen — potrebne su kolone za datum i iznos (ili zaduženje/odobrenje), npr. Date, Amount, Currency, Description"
+
+msgctxt "plugin.import-statement.csv_bad_date"
+msgid "CSV: row {row}: unrecognized date \"{value}\""
+msgstr "CSV: red {row}: neprepoznat datum „{value}“"
+
+msgctxt "plugin.import-statement.csv_bad_amount"
+msgid "CSV: row {row}: unrecognized amount"
+msgstr "CSV: red {row}: neprepoznat iznos"
+
+msgctxt "plugin.import-statement.csv_bad_start"
+msgid "CSV: invalid first data row index"
+msgstr "CSV: neispravan indeks prvog reda podataka"
+
+msgctxt "plugin.import-statement.csv_need_amount"
+msgid "CSV: an amount column or debit/credit columns are required"
+msgstr "CSV: potrebna je kolona iznosa ili kolone zaduženja/odobrenja"
+
+msgctxt "plugin.import-statement.csv_col_range"
+msgid "CSV: column index out of range"
+msgstr "CSV: indeks kolone je van opsega"
+
+msgctxt "plugin.import-statement.csv_col_dup"
+msgid "CSV: the same column is mapped to multiple fields"
+msgstr "CSV: ista kolona je dodeljena za više polja"
+
+msgctxt "plugin.import-statement.ofx_no_root"
+msgid "OFX: <OFX> section not found — not an OFX/QFX statement"
+msgstr "OFX: odeljak <OFX> nije pronađen — datoteka nije OFX/QFX izvod"
+
+msgctxt "plugin.import-statement.ofx_no_date"
+msgid "OFX: transaction missing DTPOSTED"
+msgstr "OFX: u transakciji nedostaje DTPOSTED"
+
+msgctxt "plugin.import-statement.ofx_bad_date"
+msgid "OFX: unrecognized date \"{value}\""
+msgstr "OFX: neprepoznat datum „{value}“"
+
+msgctxt "plugin.import-statement.ofx_no_amount"
+msgid "OFX: transaction missing TRNAMT"
+msgstr "OFX: u transakciji nedostaje TRNAMT"
+
+msgctxt "rates.loader.range_invalid"
+msgid "Start date is after end date."
+msgstr "Početni datum je posle krajnjeg."
+
+msgctxt "rates.loader.quote_missing"
+msgid "{source} quotes rates in \"{currency}\", which is not in the Currencies dictionary."
+msgstr "{source} objavljuje kurseve u „{currency}“, koje nema u šifarniku Valute."
+
+msgctxt "rates.loader.base_mismatch"
+msgid "{source} quotes rates in \"{currency}\", while this database uses another base currency — these rates cannot be imported."
+msgstr "{source} objavljuje kurseve u „{currency}“, dok ova baza koristi drugu baznu valutu — ovi kursevi se ne mogu uvesti."
+
+msgctxt "rates.loader.is_quote"
+msgid "This is the currency {source} quotes rates in — it does not need a rate."
+msgstr "To je valuta u kojoj {source} iskazuje kurseve — za nju kurs nije potreban."
+
+msgctxt "rates.loader.unknown_currency"
+msgid "{source} does not recognize currency \"{currency}\" — enter its code (e.g. USD)."
+msgstr "{source} ne prepoznaje valutu „{currency}“ — unesite njenu šifru (npr. USD)."
+
+msgctxt "rates.loader.no_rate_on_date"
+msgid "{source}: no rate available for this date."
+msgstr "{source}: nema dostupnog kursa za ovaj datum."
+
+msgctxt "rates.loader.fetch_error"
+msgid "Failed to fetch rate ({source}): {reason}"
+msgstr "Preuzimanje kursa nije uspelo ({source}): {reason}"
+
+msgctxt "recognition.no_connection"
+msgid "Cannot connect to recognition service: {reason}"
+msgstr "Nije uspelo povezivanje sa servisom za prepoznavanje: {reason}"
+
+msgctxt "recognition.http_error"
+msgid "Recognition service returned error {code}: {reason}"
+msgstr "Servis za prepoznavanje je vratio grešku {code}: {reason}"
+
+msgctxt "recognition.no_images"
+msgid "No receipt images provided"
+msgstr "Nisu prosleđene slike računa"
+
+msgctxt "recognition.not_configured"
+msgid "Recognition is not configured: URL, model, and API key are required"
+msgstr "Prepoznavanje nije podešeno: potrebni su URL, model i API ključ"
+
+msgctxt "recognition.failed"
+msgid "Receipt not recognized: {reason}"
+msgstr "Račun nije prepoznat: {reason}"
+
+msgctxt "recognition.no_lines"
+msgid "No receipt items found in the images"
+msgstr "Na slikama nisu pronađene stavke računa"
+
+msgctxt "recognition.unexpected_reply"
+msgid "Unexpected response from recognition service"
+msgstr "Neočekivan odgovor servisa za prepoznavanje"
+
+msgctxt "recognition.unparseable_reply"
+msgid "Could not parse model reply as receipt data"
+msgstr "Nije uspelo tumačenje odgovora modela kao podataka računa"
+
+msgctxt "recognition.no_receipt_data"
+msgid "Model did not return receipt data: {snippet}"
+msgstr "Model nije vratio podatke računa: {snippet}"
+
+msgctxt "recognition.frame_label"
+msgid "Photo {index} of {total}:"
+msgstr "Slika {index} od {total}:"
+
+msgctxt "fiscal.http_error"
+msgid "Verification service returned an HTTP error"
+msgstr "Servis za proveru računa je vratio HTTP grešku"
+
+msgctxt "fiscal.too_large"
+msgid "Verification response is too large"
+msgstr "Odgovor servisa za proveru je prevelik"
+
+msgctxt "fiscal.invalid_url"
+msgid "Invalid receipt verification URL"
+msgstr "Neispravna veza za proveru fiskalnog računa"
+
+msgctxt "fiscal.invalid_response"
+msgid "Verification response is invalid or unsupported"
+msgstr "Odgovor servisa za proveru je neispravan ili nepodržan"
+
+msgctxt "fiscal.fetch_failed"
+msgid "Failed to get response from verification service"
+msgstr "Nije uspelo preuzimanje odgovora od servisa za proveru"
+
+msgctxt "fiscal.item_fallback"
+msgid "Receipt item"
+msgstr "Stavka računa"
+
+msgctxt "receipt.review.empty_lines"
+msgid "Receipt has no lines"
+msgstr "Račun nema nijednu stavku"
+
+msgctxt "receipt.review.no_account"
+msgid "No payment account selected"
+msgstr "Nije izabran račun plaćanja"
+
+msgctxt "receipt.review.no_date"
+msgid "No date specified"
+msgstr "Datum nije naveden"
+
+msgctxt "receipt.review.non_positive_amount"
+msgid "Line {row}: amount must be greater than zero"
+msgstr "Stavka {row}: iznos mora biti veći od nule"
+
+msgctxt "receipt.review.no_category"
+msgid "Line {row}: no category selected"
+msgstr "Stavka {row}: kategorija nije izabrana"
+
+msgctxt "receipt.review.op_error"
+msgid "Operation \"{comment}\": {error}"
+msgstr "Operacija „{comment}“: {error}"
+
+msgctxt "inbox.mixed_categories"
+msgid "Mixed ({count})"
+msgstr "Mešovito ({count})"
+
+msgctxt "import.action_move"
+msgid "Move entry from {date} from account \"{account}\""
+msgstr "Premesti stavku od {date} sa računa „{account}“"
+
+msgctxt "import.summary_period"
+msgid "Period: {period}. "
+msgstr "Period: {period}. "
+
+msgctxt "import.summary_posted"
+msgid "Posted transactions: {count}"
+msgstr "Proknjiženih transakcija: {count}"
+
+msgctxt "import.summary_linked"
+msgid ", already linked earlier: {count}"
+msgstr ", već ranije povezano: {count}"
+
+msgctxt "import.summary_pending"
+msgid ", pending (skipped): {count}"
+msgstr ", na čekanju (preskočeno): {count}"
+
+msgctxt "rules.incomplete_rows"
+msgid "Rows {rows} need text and at least a category or counterparty."
+msgstr "U redovima {rows} unesite tekst i bar kategoriju ili partnera."
+
+msgctxt "rules.remembered"
+msgid "Rules saved: {count}."
+msgstr "Sačuvano pravila: {count}."
+
+msgctxt "import.applied_summary"
+msgid "Done. Operations created: {created}, moved to account: {moved}, linked to journal: {linked}, ignored: {ignored}."
+msgstr "Gotovo. Kreirano operacija: {created}, premešteno na račun: {moved}, povezano sa dnevnikom: {linked}, ignorisano: {ignored}."
+
+msgctxt "rates.since_last"
+msgid "Since last rate ({date})"
+msgstr "Od poslednjeg kursa ({date})"
+
+msgctxt "currency.code_suggested"
+msgid "from name: {code}"
+msgstr "iz naziva: {code}"
+
+msgctxt "currency.rate_found"
+msgid "{source}, rate on {date}"
+msgstr "{source}, kurs za {date}"
+
+msgctxt "rates.load_done"
+msgid "Downloaded: {added} new, {updated} updated, {unchanged} unchanged"
+msgstr "Preuzeto: {added} novih, {updated} ažurirano, {unchanged} nepromenjeno"
+
+msgctxt "rates.load_failed"
+msgid "Failed to fetch rates ({source}): {reason}"
+msgstr "Preuzimanje kurseva nije uspelo ({source}): {reason}"
+
+msgctxt "receipt.fiscal_unreachable"
+msgid "Could not reach the receipt verification service"
+msgstr "Nije uspelo povezivanje sa servisom za proveru računa"
+
+msgctxt "receipt.operation_label"
+msgid "Operation {index}"
+msgstr "Operacija {index}"
+
+msgctxt "receipt.unavailable_item"
+msgid "Unavailable category (id: {id})"
+msgstr "Nedostupna kategorija (id: {id})"
+
+msgctxt "receipt.dictionary_invalid"
+msgid "Check dictionary rows {rows}: enter a phrase and a valid expense category."
+msgstr "Proverite redove rečnika {rows}: unesite izraz i važeću kategoriju rashoda."
+
+msgctxt "receipt.builtin_rows_invalid"
+msgid "Check built-in rows {rows}: choose a valid expense category or disable the entry."
+msgstr "Proverite redove ugrađenog rečnika {rows}: izaberite važeću kategoriju rashoda ili isključite stavku."
+
+msgctxt "duplicates.progress"
+msgid "Question {number} of {total}"
+msgstr "Pitanje {number} od {total}"
+
+msgctxt "duplicates.amounts_match"
+msgid "amounts match"
+msgstr "iznosi se poklapaju"
+
+msgctxt "duplicates.diff"
+msgid "difference {diff}"
+msgstr "razlika {diff}"
+
+msgctxt "duplicates.action_replace"
+msgid "Replace old entries with new ones"
+msgstr "Zameni stare stavke novima"
+
+msgctxt "duplicates.action_keep_old"
+msgid "Keep journal entries and enrich them"
+msgstr "Zadrži stavke u dnevniku i dopuni ih"
+
+msgctxt "duplicates.action_keep_both"
+msgid "Save anyway — this is a different purchase"
+msgstr "Sačuvaj ipak — ovo je druga kupovina"
+
+msgctxt "duplicates.action_later"
+msgid "Decide later"
+msgstr "Odluči kasnije"
+
+msgctxt "duplicates.action_discard"
+msgid "Cancel saving"
+msgstr "Otkaži čuvanje"
+
+msgctxt "duplicates.delete_suggested"
+msgid "Delete less detailed entries (#{ids})"
+msgstr "Obriši manje detaljne stavke (#{ids})"
+
+msgctxt "duplicates.found_count"
+msgid "Found {count} similar entry."
+msgid_plural "Found {count} similar entries."
+msgstr[0] "Pronađena je {count} slična stavka."
+msgstr[1] "Pronađene su {count} slične stavke."
+msgstr[2] "Pronađeno je {count} sličnih stavki."
+
+msgctxt "duplicates.no_date"
+msgid "no date"
+msgstr "bez datuma"
+
+msgctxt "duplicates.from_account_prefix"
+msgid " · from account "
+msgstr " · sa računa "
+
+msgctxt "duplicates.to_account_prefix"
+msgid " · to account "
+msgstr " · na račun "
+
+msgctxt "duplicates.total_new_operations"
+msgid "Total across {count} new operations: "
+msgstr "Ukupno za {count} novih operacija: "
+
+msgctxt "duplicates.receipt_op_dated"
+msgid "operation from {date}"
+msgstr "operacija od {date}"
+
+msgctxt "duplicates.receipt_repeat_itemized"
+msgid " — receipt already entered by line items, saving again is not recommended."
+msgstr " — račun je već unet po stavkama, ponovno čuvanje se ne preporučuje."
+
+msgctxt "duplicates.receipt_repeat_single"
+msgid " — receipt already entered, saving again is not recommended."
+msgstr " — račun je već unet, ponovno čuvanje se ne preporučuje."
+
+msgctxt "duplicates.receipt_entry_dated"
+msgid "entry #{id} from {date}"
+msgstr "stavka #{id} od {date}"
+
+msgctxt "duplicates.receipt_expand_suffix"
+msgid " — will be expanded into individual lines of this receipt."
+msgstr " — biće razložena na pojedinačne stavke ovog računa."

@@ -20,6 +20,8 @@ import kalita.agent.api.exportJson
 import kalita.core.DuplicateAction
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
+import kalita.i18n.I18n
+import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kalita.storage.local.defaultDataDirectory
 import kalita.storage.mdb.createDemoFixture
@@ -28,6 +30,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -41,6 +45,16 @@ import java.util.concurrent.TimeUnit
 
 // The receipt review window's controller half (dev_plan.md §12.19) — plain JVM, like the rest.
 class AndroidAppControllerReceiptTest {
+    @BeforeEach
+    fun forceEnglish() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun resetLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
+    }
+
     private class MemorySecrets : kalita.platform.SecretStore {
         private val map = HashMap<String, String>()
 
@@ -213,7 +227,7 @@ class AndroidAppControllerReceiptTest {
         stored.reviewDraft!!
             .duplicateWarning
             .orEmpty()
-            .contains("Возможные дубли в журнале — проверка по чеку целиком (не по позициям):") shouldBe true
+            .contains(Strings.DUPLICATES_RECEIPT_HEADER) shouldBe true
         controller.rejectReceipt(stored, "дубль")
         controller.closeDatabase()
     }
@@ -257,8 +271,8 @@ class AndroidAppControllerReceiptTest {
         report.findings.any { it.candidates == listOf(0, 1) && it.rows.size == 4 } shouldBe true
         report.truncated shouldBe false
         val text = kalita.presentation.ReceiptDuplicateTexts.report(searchDataset, report, model.rows.size)
-        text.contains("Повтор:") shouldBe true
-        text.contains("чек уже занесён по позициям") shouldBe true
+        text.contains(Strings.DUPLICATES_REPEAT_LABEL) shouldBe true
+        text.contains("receipt already entered by line items") shouldBe true
         // Parts of another receipt never add up to the total of the new one.
         val other =
             kalita.core.Dataset(
@@ -468,7 +482,7 @@ class AndroidAppControllerReceiptTest {
         val ds = (controller.state.value as AndroidAppState.Ready).dataset
         val item = ds.budgetItems.first { !it.deleted }.id
         val prompt = controller.manualReceiptPrompt(2)!!
-        (prompt.contains("budgetItemId") && prompt.contains("эти 2 снимка")) shouldBe true
+        (prompt.contains("budgetItemId") && prompt.contains("these 2 images")) shouldBe true
         controller.recognizerConfig() shouldBe null
 
         val reply =

@@ -15,6 +15,8 @@ import kalita.core.DuplicatePlan
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
 import kalita.core.OperationDraft
+import kalita.presentation.DesktopStrings
+import kalita.presentation.InboxUiStrings
 import kalita.presentation.Strings
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
@@ -63,13 +65,8 @@ internal fun buildInboxApprovalDecision(
         }
         if (checkDuplicates) QMessageBox.information(parent, Strings.DUPLICATES_TITLE, Strings.DUPLICATES_NONE)
     }
-    val prompt =
-        if (ids.size == 1) {
-            "Подтвердить черновик ${ids.single()}?"
-        } else {
-            "Подтвердить выбранные черновики (${ids.size})?"
-        }
-    return if (QMessageBox.question(parent, Strings.INBOX_TITLE, prompt) == QMessageBox.StandardButton.Yes) {
+    val prompt = DesktopStrings.approveConfirm(ids)
+    return if (askLocalizedYesNo(parent, Strings.INBOX_TITLE, prompt)) {
         write
     } else {
         null
@@ -95,25 +92,13 @@ internal fun confirmInboxReject(
     ids: List<String>,
     hasBankTx: Boolean,
 ): Pair<Boolean, Boolean>? {
-    val prompt =
-        if (ids.size == 1) {
-            "Отклонить черновик ${ids.single()}?"
-        } else {
-            "Отклонить выбранные черновики (${ids.size})?"
-        }
-    return if (QMessageBox.question(parent, Strings.INBOX_TITLE, prompt) != QMessageBox.StandardButton.Yes) {
+    val prompt = DesktopStrings.rejectConfirm(ids)
+    return if (!askLocalizedYesNo(parent, Strings.INBOX_TITLE, prompt)) {
         null
     } else if (!hasBankTx) {
         true to false
     } else {
-        val ignoreAnswer =
-            QMessageBox.question(
-                parent,
-                Strings.INBOX_TITLE,
-                "Пометить выбранные банковские строки как игнорируемые " +
-                    "(повторный импорт выписки не создаст их снова)?",
-            )
-        true to (ignoreAnswer == QMessageBox.StandardButton.Yes)
+        true to askLocalizedYesNo(parent, Strings.INBOX_TITLE, InboxUiStrings.RECEIPT_IGNORE_BANK_PROMPT)
     }
 }
 
@@ -146,37 +131,26 @@ internal fun resolveSelectedRecoveryEntry(
     val row = recovery.currentRow()
     val id = if (row >= 0) recovery.item(row, agentIdColumn)?.text() else null
     if (id.isNullOrEmpty()) {
-        QMessageBox.information(parent, "Восстановление", "Выберите прерванное подтверждение.")
+        QMessageBox.information(parent, DesktopStrings.RECOVERY_TITLE, DesktopStrings.RECOVERY_SELECT)
         return false
     }
-    val outcome =
-        if (committed) {
-            "Операция точно записана: черновик будет отмечен подтверждённым. " +
-                "Если это ошибка, операция может быть потеряна."
-        } else {
-            "Операция точно не записана: черновик вернётся в ожидание. " +
-                "Если это ошибка, повторное подтверждение может создать дубликат."
-        }
-    val question =
-        """
-        Проверьте журнал базы и историю изменений.
-
-        $outcome
-
-        Вы проверили черновик $id и уверены в результате?
-        """.trimIndent()
-    val confirmed = QMessageBox.question(parent, "Восстановление", question) == QMessageBox.StandardButton.Yes
+    val question = DesktopStrings.recoveryQuestion(committed, id)
+    val confirmed = askLocalizedYesNo(parent, DesktopStrings.RECOVERY_TITLE, question)
     if (confirmed) {
         runCatching { controller.resolveAgentInbox(id, committed) }
             .onSuccess { result ->
                 if (result["ok"]?.jsonPrimitive?.booleanOrNull != true) {
-                    QMessageBox.warning(parent, "Восстановление", "Не удалось восстановить черновик: $result")
+                    QMessageBox.warning(
+                        parent,
+                        DesktopStrings.RECOVERY_TITLE,
+                        DesktopStrings.recoveryFailed(result.toString()),
+                    )
                 }
             }.onFailure {
                 QMessageBox.warning(
                     parent,
-                    "Восстановление",
-                    "Не удалось восстановить черновик: ${it.message ?: it}",
+                    DesktopStrings.RECOVERY_TITLE,
+                    DesktopStrings.recoveryFailed(it.message ?: it.toString()),
                 )
             }
     }
@@ -218,9 +192,13 @@ private fun reportInboxActionResult(
     result
         ?.onSuccess {
             if (it["ok"]?.jsonPrimitive?.booleanOrNull != true) {
-                QMessageBox.warning(parent, Strings.INBOX_TITLE, "Не удалось обработать черновик: $it")
+                QMessageBox.warning(parent, Strings.INBOX_TITLE, DesktopStrings.inboxProcessFailed(it.toString()))
             }
         }?.onFailure {
-            QMessageBox.warning(parent, Strings.INBOX_TITLE, "Не удалось обработать черновик: ${it.message ?: it}")
+            QMessageBox.warning(
+                parent,
+                Strings.INBOX_TITLE,
+                DesktopStrings.inboxProcessFailed(it.message ?: it.toString()),
+            )
         }
 }

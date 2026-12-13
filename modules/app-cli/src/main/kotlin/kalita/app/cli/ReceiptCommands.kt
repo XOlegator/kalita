@@ -51,11 +51,11 @@ internal class ReceiptProposeCommand(
             }
         printResult(result, asJson, out) { r ->
             if (r.ok()) {
-                "Чек добавлен в «Входящие черновики»: ${r.getValue(
+                "Receipt added to Unified Inbox: ${r.getValue(
                     "proposalId",
                 ).jsonPrimitive.content}"
             } else {
-                "Ошибка: ${r["error"]?.jsonPrimitive?.content}"
+                "Error: ${r["error"]?.jsonPrimitive?.content}"
             }
         }
         throw ProgramResult(exitCodeFor(result))
@@ -106,11 +106,11 @@ internal class ReceiptGetCommand(
             out,
         ) { r ->
             if (r.ok()) {
-                "Статус: ${r.getValue(
+                "Status: ${r.getValue(
                     "status",
                 ).jsonPrimitive.content}"
             } else {
-                "Ошибка: ${r["error"]?.jsonPrimitive?.content}"
+                "Error: ${r["error"]?.jsonPrimitive?.content}"
             }
         }
         throw ProgramResult(exitCodeFor(result))
@@ -134,7 +134,7 @@ internal class ReceiptHintsCommand(
             result,
             asJson,
             out,
-        ) { r -> "Подсказок: ${(r.getValue("hints") as JsonArray).size}" }
+        ) { r -> "Hints: ${(r.getValue("hints") as JsonArray).size}" }
         throw ProgramResult(0)
     }
 }

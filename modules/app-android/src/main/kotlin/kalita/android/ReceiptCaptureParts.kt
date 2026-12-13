@@ -52,6 +52,8 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import kalita.agent.api.RecognizerConfig
 import kalita.agent.api.VisionProvider
+import kalita.presentation.AndroidUiStrings
+import kalita.presentation.AndroidWorkflowStrings
 import kalita.presentation.Strings
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -90,26 +92,25 @@ internal fun ReceiptCaptureBody(
     ) {
         if (config == null) {
             Text(
-                "Ключ сервиса не задан: можно читать чек через чат-приложение (блок «Без ключа» ниже) " +
-                    "или настроить ключ.",
+                AndroidUiStrings.CAPTURE_NO_KEY_HINT,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(
                 onClick = callbacks.onShowSettings,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            ) { Text("Настроить ключ") }
+            ) { Text(AndroidUiStrings.CAPTURE_CONFIGURE_KEY) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = callbacks.onLaunchCamera,
                 enabled = !busy && frames.size < MAX_FRAMES,
                 modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-            ) { Text("📷 Снять") }
+            ) { Text("📷 ${AndroidUiStrings.CAPTURE_TAKE_PHOTO}") }
             OutlinedButton(
                 onClick = callbacks.onPickGallery,
                 enabled = !busy && frames.size < MAX_FRAMES,
                 modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-            ) { Text("🖼 Из галереи") }
+            ) { Text("🖼 ${AndroidUiStrings.CAPTURE_FROM_GALLERY}") }
         }
         ReceiptCaptureFramesSection(frames, busy, callbacks.onRemoveFrame, dispatchers)
         ReceiptCaptureGuidanceSection(frames.isNotEmpty(), busy, error, callbacks)
@@ -124,10 +125,9 @@ private fun ReceiptCaptureGuidanceSection(
     callbacks: ReceiptCaptureBodyCallbacks,
 ) {
     HorizontalDivider()
-    Text("Сербский фискальный чек", style = MaterialTheme.typography.titleSmall)
+    Text(AndroidWorkflowStrings.CAPTURE_QR_TITLE, style = MaterialTheme.typography.titleSmall)
     Text(
-        "Проверка по QR отправляет ссылку налоговой службе Сербии, но не отправляет снимки. " +
-            "Если QR не читается или сервис недоступен, используйте распознавание ниже.",
+        AndroidWorkflowStrings.CAPTURE_QR_DESC,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -135,14 +135,11 @@ private fun ReceiptCaptureGuidanceSection(
         onClick = callbacks.onSerbianQr,
         enabled = !busy && hasFrames,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text("Проверить сербский QR") }
+    ) { Text(AndroidWorkflowStrings.CAPTURE_QR_BUTTON) }
     HorizontalDivider()
-    Text("Без ключа — через ваше чат-приложение", style = MaterialTheme.typography.titleSmall)
+    Text(AndroidUiStrings.CAPTURE_MANUAL_SECTION, style = MaterialTheme.typography.titleSmall)
     Text(
-        "1. Нажмите «Отправить снимки и инструкцию» и выберите приложение (Claude и т. п.). " +
-            "Если приложение не приняло текст, он уже скопирован — вставьте его вручную. " +
-            "2. Дождитесь ответа, скопируйте его целиком. 3. Нажмите «Вставить ответ» — " +
-            "откроется обычное окно проверки.",
+        AndroidWorkflowStrings.CAPTURE_MANUAL_STEPS,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -150,16 +147,15 @@ private fun ReceiptCaptureGuidanceSection(
         onClick = callbacks.onSendToChat,
         enabled = !busy && hasFrames,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text("Отправить снимки и инструкцию") }
+    ) { Text(AndroidUiStrings.CAPTURE_SHARE_PROMPT) }
     OutlinedButton(
         onClick = callbacks.onPasteFromClipboard,
         enabled = !busy,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) { Text("Вставить ответ из буфера") }
+    ) { Text(AndroidUiStrings.CAPTURE_PASTE_REPLY) }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     Text(
-        "Снимки отправляются выбранному вам сервису распознавания. " +
-            "Записи в базу попадут только после вашей проверки.",
+        AndroidWorkflowStrings.CAPTURE_PRIVACY_NOTE,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -174,13 +170,12 @@ private fun ReceiptCaptureFramesSection(
 ) {
     if (frames.isEmpty()) {
         Text(
-            "Сфотографируйте чек или выберите снимки из галереи. Длинный чек снимайте по частям сверху вниз, " +
-                "чтобы соседние кадры немного перекрывались. Можно до $MAX_FRAMES кадров.",
+            AndroidWorkflowStrings.captureInstructions(MAX_FRAMES),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     } else {
-        Text("Кадров: ${frames.size} — по порядку сверху вниз", style = MaterialTheme.typography.labelLarge)
+        Text(AndroidWorkflowStrings.captureFramesHeader(frames.size), style = MaterialTheme.typography.labelLarge)
         val rows = (frames.size + 2) / GRID_COLUMNS
         LazyVerticalGrid(
             columns = GridCells.Fixed(GRID_COLUMNS),
@@ -211,7 +206,7 @@ private fun FrameThumbnail(
         bitmap?.let {
             Image(
                 it,
-                contentDescription = "Кадр чека",
+                contentDescription = AndroidWorkflowStrings.CAPTURE_FRAME_DESC,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -240,7 +235,7 @@ internal suspend fun sendReceiptFramesToApp(
             }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-    context.startActivity(Intent.createChooser(intent, "Отправить чек в…"))
+    context.startActivity(Intent.createChooser(intent, AndroidWorkflowStrings.CAPTURE_CHOOSER_TITLE))
 }
 
 private fun shareableUris(
@@ -280,7 +275,7 @@ internal fun RecognizerSettingsDialog(
     val key = rememberTextFieldState(initialText = current?.apiKey.orEmpty())
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Распознавание чеков") },
+        title = { Text(AndroidWorkflowStrings.CAPTURE_DIALOG_TITLE) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -294,26 +289,24 @@ internal fun RecognizerSettingsDialog(
                 OutlinedTextField(
                     value = baseUrl,
                     onValueChange = { baseUrl = it },
-                    label = { Text("Адрес API") },
+                    label = { Text(AndroidWorkflowStrings.CAPTURE_API_URL) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = model,
                     onValueChange = { model = it },
-                    label = { Text("Модель (с поддержкой изображений)") },
+                    label = { Text(AndroidWorkflowStrings.CAPTURE_MODEL) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedSecureTextField(
                     state = key,
-                    label = { Text("Ключ API") },
+                    label = { Text(AndroidWorkflowStrings.CAPTURE_API_KEY) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
-                    "Ключ хранится в защищённом хранилище телефона. Подойдёт любой сервис, читающий изображения: " +
-                        "Claude, OpenAI, OpenRouter и другие с OpenAI-совместимым API " +
-                        "(модель без поддержки картинок, например текстовая DeepSeek, чек не прочитает).",
+                    AndroidWorkflowStrings.CAPTURE_API_KEY_HINT,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

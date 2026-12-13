@@ -5,6 +5,7 @@ package kalita.agent.api
 
 import kalita.core.Dataset
 import kalita.core.OperationKind
+import kalita.i18n.I18n
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -36,7 +37,7 @@ enum class VisionProvider(
      * OpenAI-style `/chat/completions` with image parts —
      * OpenAI, OpenRouter, Together, a self-hosted vLLM/Ollama, …
      */
-    OpenAiCompatible("OpenAI-совместимый API", "https://api.openai.com/v1", "gpt-4o"),
+    OpenAiCompatible("OpenAI-compatible API", "https://api.openai.com/v1", "gpt-4o"),
 }
 
 data class RecognizerConfig(
@@ -92,7 +93,14 @@ object HttpVisionTransport : VisionTransport {
             conn.outputStream.use { it.write(body.toByteArray()) }
             readResponseText(conn)
         } catch (e: IOException) {
-            throw RecognitionException("Нет связи с сервисом распознавания: ${e.message ?: e.javaClass.simpleName}", e)
+            throw RecognitionException(
+                I18n.t(
+                    "recognition.no_connection",
+                    "Cannot connect to recognition service: {reason}",
+                    mapOf("reason" to (e.message ?: e.javaClass.simpleName)),
+                ),
+                e,
+            )
         } finally {
             conn.disconnect()
         }
@@ -103,7 +111,13 @@ object HttpVisionTransport : VisionTransport {
         val stream = if (code in HTTP_OK_MIN..HTTP_OK_MAX) conn.inputStream else conn.errorStream
         val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
         if (code !in HTTP_OK_MIN..HTTP_OK_MAX) {
-            throw RecognitionException("Сервис распознавания ответил ошибкой $code: ${errorText(text)}")
+            throw RecognitionException(
+                I18n.t(
+                    "recognition.http_error",
+                    "Recognition service returned error {code}: {reason}",
+                    mapOf("code" to code, "reason" to errorText(text)),
+                ),
+            )
         }
         return text
     }
@@ -144,8 +158,17 @@ class ReceiptRecognizer(
         config: RecognizerConfig,
         target: RecognitionTarget,
     ): ReceiptProposal {
-        if (images.isEmpty()) throw RecognitionException("Нет снимков чека")
-        if (!config.ready) throw RecognitionException("Распознавание не настроено: нужны адрес, модель и ключ")
+        if (images.isEmpty()) {
+            throw RecognitionException(I18n.t("recognition.no_images", "No receipt images provided"))
+        }
+        if (!config.ready) {
+            throw RecognitionException(
+                I18n.t(
+                    "recognition.not_configured",
+                    "Recognition is not configured: URL, model, and API key are required",
+                ),
+            )
+        }
         val request = buildRequest(config, images, target.dataset)
         val reply = transport.post(request.url, request.headers, request.body)
         return store(parseReply(config.provider, reply, target.dataset), target, preserveSelections = false)
@@ -251,7 +274,11 @@ class ReceiptRecognizer(
             ?.jsonPrimitive
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
-            ?.let { throw RecognitionException("Чек не распознан: $it") }
+            ?.let {
+                throw RecognitionException(
+                    I18n.t("recognition.failed", "Receipt not recognized: {reason}", mapOf("reason" to it)),
+                )
+            }
         val lines =
             (o["lines"] as? JsonArray).orEmpty().mapNotNull { el ->
                 val l = el as? JsonObject ?: return@mapNotNull null
@@ -275,7 +302,9 @@ class ReceiptRecognizer(
                     }
                 ReceiptLine(label, amount, item)
             }
-        if (lines.isEmpty()) throw RecognitionException("На снимках не найдено ни одной позиции чека")
+        if (lines.isEmpty()) {
+            throw RecognitionException(I18n.t("recognition.no_lines", "No receipt items found in the images"))
+        }
 
         fun id(name: String) = o[name]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
         return ReceiptProposalInput(
@@ -335,10 +364,16 @@ private const val ANTHROPIC_MAX_TOKENS = 8192
 private const val MODEL_REPLY_SNIPPET = 200
 
 private fun throwUnexpectedReply(cause: Throwable): Nothing =
-    throw RecognitionException("Неожиданный ответ сервиса распознавания", cause)
+    throw RecognitionException(
+        I18n.t("recognition.unexpected_reply", "Unexpected response from recognition service"),
+        cause,
+    )
 
 private fun throwUnreadableModelJson(cause: Throwable): Nothing =
-    throw RecognitionException("Ответ модели не разобрать как данные чека", cause)
+    throw RecognitionException(
+        I18n.t("recognition.unparseable_reply", "Could not parse model reply as receipt data"),
+        cause,
+    )
 
 private fun buildAnthropicRequest(
     config: RecognizerConfig,
@@ -441,7 +476,14 @@ private fun buildUserContent(
             add(
                 buildJsonObject {
                     put("type", "text")
-                    put("text", "Снимок ${i + 1} из ${images.size}:")
+                    put(
+                        "text",
+                        I18n.t(
+                            "recognition.frame_label",
+                            "Photo {index} of {total}:",
+                            mapOf("index" to (i + 1), "total" to images.size),
+                        ),
+                    )
                 },
             )
             add(encodeImage(img))
@@ -498,7 +540,13 @@ private fun extractModelJsonObject(text: String): JsonObject {
     val start = text.indexOf('{')
     val end = text.lastIndexOf('}')
     if (start < 0 || end <= start) {
-        throw RecognitionException("Модель не вернула данные чека: ${text.take(MODEL_REPLY_SNIPPET)}")
+        throw RecognitionException(
+            I18n.t(
+                "recognition.no_receipt_data",
+                "Model did not return receipt data: {snippet}",
+                mapOf("snippet" to text.take(MODEL_REPLY_SNIPPET)),
+            ),
+        )
     }
     return try {
         Json.parseToJsonElement(text.substring(start, end + 1)).jsonObject
@@ -513,45 +561,45 @@ private fun extractModelJsonObject(text: String): JsonObject {
 object ReceiptPrompt {
     fun system(dataset: Dataset): String =
         buildString {
-            appendLine("Ты разбираешь фотографии кассовых чеков для программы учёта личных финансов Kalita.")
-            appendLine("Верни ТОЛЬКО один JSON-объект, без пояснений и без markdown:")
+            appendLine("You parse receipt photos for the personal finance app Kalita.")
+            appendLine("Return ONLY a single JSON object, without explanation or markdown:")
             appendLine(
-                """{"merchant": "название магазина или null", "date": "YYYY-MM-DD или null", """ +
-                    """"currencyId": число или null, "accountFromId": число или null, """ +
-                    """"total": "итог чека, например 1234.50, или null", "note": "короткая заметка или null", """ +
-                    """"lines": [{"text": "название позиции как на чеке", """ +
-                    """"amount": "сумма по позиции, например 199.99", "budgetItemId": число или null}]}""",
+                """{"merchant": "store name or null", "date": "YYYY-MM-DD or null", """ +
+                    """"currencyId": number or null, "accountFromId": number or null, """ +
+                    """"total": "receipt total, e.g. 1234.50, or null", "note": "short note or null", """ +
+                    """"lines": [{"text": "item name as printed on receipt", """ +
+                    """"amount": "line total amount, e.g. 199.99", "budgetItemId": number or null}]}""",
             )
-            appendLine("""Если чек прочитать нельзя, верни {"error": "причина по-русски"}.""")
+            appendLine("""If the receipt cannot be read, return {"error": "reason"}.""")
             appendLine()
-            appendLine("Правила:")
+            appendLine("Rules:")
             appendLine(
-                "- Все снимки — части ОДНОГО чека, по порядку сверху вниз. " +
-                    "Участки могут перекрываться: не дублируй позиции из перекрытия.",
+                "- All images are parts of the SAME receipt, ordered top to bottom. " +
+                    "Regions may overlap: do not duplicate items from overlapping areas.",
             )
             appendLine(
-                "- По одной строке `lines` на каждую покупку. `amount` — итоговая стоимость позиции " +
-                    "(количество × цена), положительное число с точкой. " +
-                    "Скидку по позиции вычти из её суммы; общую скидку на весь чек не выдумывай.",
+                "- One `lines` entry per purchased item. `amount` is the final line total " +
+                    "(quantity × price), positive number with dot decimal separator. " +
+                    "Subtract line-level discounts from that line; do not invent an overall receipt discount.",
             )
             appendLine(
-                "- Не включай в `lines` налоги (ПДВ/НДС), способ оплаты, сдачу, бонусы, итоговые строки. " +
-                    "`total` — сумма к оплате, напечатанная на чеке.",
+                "- Do not include taxes (VAT), payment method, change, loyalty points, or subtotal lines in `lines`. " +
+                    "`total` is the payable total printed on the receipt.",
             )
-            appendLine("- `text` оставляй на языке чека (можно сократить мусор), `date` — дата чека.")
+            appendLine("- Keep `text` in the receipt language (clean up noise if needed); `date` is the receipt date.")
             appendLine(
-                "- `budgetItemId` выбирай ТОЛЬКО из списка статей ниже, самую подходящую " +
-                    "(лист, а не группу, если есть); не уверен — null. " +
-                    "`currencyId` и `accountFromId` — только из списков ниже, иначе null.",
+                "- Pick `budgetItemId` ONLY from the category list below, choosing the most specific " +
+                    "(leaf over parent when available); null if unsure. " +
+                    "`currencyId` and `accountFromId` must come only from the lists below, else null.",
             )
             appendLine()
-            appendLine("Статьи расходов (id — путь):")
+            appendLine("Expense categories (id — path):")
             for (item in expenseItems(dataset)) appendLine("${item.first} — ${item.second}")
             appendLine()
-            appendLine("Валюты (id — название):")
+            appendLine("Currencies (id — name):")
             for (c in dataset.currencies.filter { !it.deleted }) appendLine("${c.id} — ${c.name}")
             appendLine()
-            appendLine("Счета (id — название):")
+            appendLine("Accounts (id — name):")
             for (a in dataset.accounts.filter { !it.deleted }) appendLine("${a.id} — ${a.name}")
         }
 
@@ -563,9 +611,9 @@ object ReceiptPrompt {
 
     fun task(imageCount: Int): String =
         if (imageCount == 1) {
-            "Разбери этот снимок чека и верни JSON по описанному формату."
+            "Parse this receipt image and return JSON matching the schema above."
         } else {
-            "Разбери эти $imageCount снимка как части одного чека и верни JSON по описанному формату."
+            "Parse these $imageCount images as parts of one receipt and return JSON matching the schema above."
         }
 
     private fun expenseItems(dataset: Dataset): List<Pair<Long, String>> {

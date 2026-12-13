@@ -18,6 +18,9 @@ import kalita.plugin.reconcile.LinkKind
 import kalita.plugin.reconcile.Proposal
 import kalita.plugin.reconcile.ReconcileConfig
 import kalita.plugin.reconcile.key
+import kalita.presentation.AppStrings
+import kalita.presentation.ImportUiStrings
+import kalita.presentation.PluginMessages
 import kalita.storage.api.SubmitResult
 import kalita.storage.mdb.createDemoFixture
 import org.junit.jupiter.api.Test
@@ -136,7 +139,7 @@ class AppControllerPluginsTest {
                 day,
             ).shouldBeInstanceOf<kalita.plugin.host.RateLoadResult.Refused>()
             .reason shouldBe
-            "Нет открытой базы"
+            AppStrings.NO_DATABASE_OPEN
         ctrl.planRateLoad("no-such-source", day, day).shouldBeInstanceOf<kalita.plugin.host.RateLoadResult.Refused>()
 
         // An applied plan lands in `Course` as one change.
@@ -188,7 +191,7 @@ class AppControllerPluginsTest {
             ).shouldBeEmpty()
         ctrl.openDatabase(db)
         ctrl.closeDatabase()
-        ctrl.consumeWarnings().single().startsWith("Резервные копии базы:") shouldBe true
+        ctrl.consumeWarnings().single().startsWith("${PluginMessages.BACKUP_NAME}:") shouldBe true
         ctrl.consumeWarnings().shouldBeEmpty()
     }
 
@@ -237,7 +240,7 @@ class AppControllerPluginsTest {
             .readHistory()
             .last()
             .changeSet.description shouldBe
-            "Импорт выписки: новых операций 1, перенесено на счёт 1"
+            ImportUiStrings.importSummary(insertCount = 1, updateCount = 1, replacedCount = 0, supplementedCount = 0)
 
         val second = ctrl.reconcile(transactions, card, rsd)
         second.skippedAlreadyLinked shouldBe 4

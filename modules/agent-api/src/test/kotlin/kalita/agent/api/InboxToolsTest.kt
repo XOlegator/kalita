@@ -6,6 +6,7 @@ package kalita.agent.api
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import kalita.core.OperationDraft
+import kalita.i18n.I18n
 import kalita.storage.api.DbLocation
 import kalita.storage.local.LocalStorageProvider
 import kalita.storage.local.defaultDataDirectory
@@ -16,6 +17,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -28,6 +31,16 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 class InboxToolsTest {
+    @BeforeEach
+    fun setUpLocale() {
+        I18n.setLanguage("en")
+    }
+
+    @AfterEach
+    fun tearDownLocale() {
+        I18n.setLanguage("system")
+    }
+
     @Test
     fun `borrowed session commits through existing storage without closing it`(
         @TempDir dir: Path,
@@ -297,13 +310,13 @@ class InboxToolsTest {
             flagged.getValue("amount").jsonPrimitive.content shouldBe "350.00"
             flagged.getValue("comment").jsonPrimitive.content shouldBe "already here"
             flagged.getValue("accountsDiffer").jsonPrimitive.boolean shouldBe false
-            inboxDuplicatesHint(entries[0]) shouldBe "#${twin.id} 05.01.2026 · 350,00"
+            inboxDuplicatesHint(entries[0]) shouldBe "#${twin.id} 05.01.2026 · 350.00"
             // A day's rows adding up to the draft are named together, with their total — and the
             // person learns at a glance that they sit on another account.
             val group = entries[1].getValue(POSSIBLE_DUPLICATES).jsonArray.map { it.jsonObject }
             group.map { it.getValue("id").jsonPrimitive.long }.sorted().let { rowIds ->
                 inboxDuplicatesHint(entries[1]) shouldBe
-                    "${rowIds.joinToString(" + ") { "#$it" }} 06.01.2026 · 310,00 (счета отличаются)"
+                    "${rowIds.joinToString(" + ") { "#$it" }} 06.01.2026 · 310.00 (accounts differ)"
             }
             group.forEach { it.getValue("accountsDiffer").jsonPrimitive.boolean shouldBe true }
             entries[2].containsKey(POSSIBLE_DUPLICATES) shouldBe false
@@ -361,7 +374,7 @@ class InboxToolsTest {
                             .jsonPrimitive.long
                     } shouldBe
                     listOf(first.id, second.id)
-                inboxDuplicatesHint(entry) shouldBe "Чек целиком: #${first.id} + #${second.id} 05.01.2026 · 300,00"
+                inboxDuplicatesHint(entry) shouldBe "Whole receipt: #${first.id} + #${second.id} 05.01.2026 · 300.00"
             }
             val alone = entries.last()
             alone.getValue("id").jsonPrimitive.content shouldBe stray.id
@@ -392,7 +405,7 @@ class InboxToolsTest {
                 entry.getValue(POSSIBLE_DUPLICATES).jsonArray.size shouldBe 1
                 entry.containsKey(WHOLE_RECEIPT) shouldBe false
             }
-            inboxDuplicatesHint(entries[1]) shouldBe "#${second.id} 05.01.2026 · 200,00"
+            inboxDuplicatesHint(entries[1]) shouldBe "#${second.id} 05.01.2026 · 200.00"
         }
     }
 

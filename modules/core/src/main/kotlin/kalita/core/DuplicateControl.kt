@@ -6,12 +6,12 @@ package kalita.core
 import java.math.BigDecimal
 import java.time.LocalDate
 
-/** When the duplicate control runs — the program setting «Контроль дублей». */
+/** When the duplicate control runs — the program setting "Duplicate control". */
 enum class DuplicateCheckMode {
     /** Every save is checked first: a receipt, a bank import, the operation form. */
     ON_SAVE,
 
-    /** Nothing is checked until the person presses «Проверить». */
+    /** Nothing is checked until the person presses "Check". */
     MANUAL,
 }
 
@@ -46,11 +46,11 @@ enum class DuplicateSource {
     /** The operation form changing an existing row. */
     EDIT,
 
-    /** An agent's draft from «Входящие». */
+    /** An agent's draft from "Pending drafts". */
     INBOX,
 }
 
-/** One checked draft and what to call it in the window («Операция 1», a bank line's description…). */
+/** One checked draft and what to call it in the window ("Operation 1", a bank line's description…). */
 data class DuplicateCandidate(
     val label: String,
     val draft: OperationDraft,
@@ -81,14 +81,13 @@ data class DuplicateReport(
 
 /** A field of a kept journal row that the new drafts know better. [column] is the `DvizhenieDeneg` column. */
 enum class EnrichField(
-    val label: String,
     val column: String,
 ) {
-    ACCOUNT_FROM("Счёт-Откуда", "AccountFrom"),
-    ACCOUNT_TO("Счёт-Куда", "AccountTo"),
-    COUNTERPARTY("Кто/Кому", "People_ID"),
-    BUDGET_ITEM("Статья", "GroupBudget_ID"),
-    COMMENT("Комментарий", "Comment"),
+    ACCOUNT_FROM("AccountFrom"),
+    ACCOUNT_TO("AccountTo"),
+    COUNTERPARTY("People_ID"),
+    BUDGET_ITEM("GroupBudget_ID"),
+    COMMENT("Comment"),
 }
 
 /** One field a kept row would take from the new drafts; [suggested] is the likely answer. */

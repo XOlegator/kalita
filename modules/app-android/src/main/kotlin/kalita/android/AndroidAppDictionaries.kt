@@ -3,6 +3,7 @@
 
 package kalita.android
 
+import kalita.presentation.HistoryStrings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
 
@@ -12,7 +13,7 @@ import kalita.storage.api.Table
 // ("перестановки делаются на компьютере"), so only the tree-shaped add/edit/delete exist.
 
 fun AndroidAppController.addAccount(name: String): SubmitResult =
-    submitChange("Добавить счёт «$name»") { builder ->
+    submitChange(HistoryStrings.histAddAccount(name)) { builder ->
         builder.insert(Table.Accounts, builder.nextTempKey(), mapOf("Name" to name))
     }
 
@@ -20,22 +21,22 @@ fun AndroidAppController.updateAccount(
     id: Long,
     name: String,
 ): SubmitResult =
-    submitChange("Изменить счёт") { builder ->
+    submitChange(HistoryStrings.HIST_EDIT_ACCOUNT) { builder ->
         builder.update(Table.Accounts, id, mapOf("Name" to name))
     }
 
 fun AndroidAppController.softDeleteAccount(id: Long): SubmitResult =
-    submitChange("Удалить счёт") { builder ->
+    submitChange(HistoryStrings.HIST_DELETE_ACCOUNT) { builder ->
         builder.softDelete(Table.Accounts, id)
     }
 
 fun AndroidAppController.restoreAccount(id: Long): SubmitResult =
-    submitChange("Восстановить счёт") { builder ->
+    submitChange(HistoryStrings.HIST_RESTORE_ACCOUNT) { builder ->
         builder.restore(Table.Accounts, id)
     }
 
 fun AndroidAppController.addCounterparty(name: String): SubmitResult =
-    submitChange("Добавить «$name»") { builder ->
+    submitChange(HistoryStrings.histAddCounterparty(name)) { builder ->
         builder.insert(Table.People, builder.nextTempKey(), mapOf("Name" to name))
     }
 
@@ -43,16 +44,16 @@ fun AndroidAppController.updateCounterparty(
     id: Long,
     name: String,
 ): SubmitResult =
-    submitChange("Изменить кто/кому") { builder ->
+    submitChange(HistoryStrings.HIST_EDIT_PARTY) { builder ->
         builder.update(Table.People, id, mapOf("Name" to name))
     }
 
 fun AndroidAppController.softDeleteCounterparty(id: Long): SubmitResult =
-    submitChange("Удалить кто/кому") { builder ->
+    submitChange(HistoryStrings.HIST_DELETE_PARTY) { builder ->
         builder.softDelete(Table.People, id)
     }
 
 fun AndroidAppController.restoreCounterparty(id: Long): SubmitResult =
-    submitChange("Восстановить кто/кому") { builder ->
+    submitChange(HistoryStrings.HIST_RESTORE_PARTY) { builder ->
         builder.restore(Table.People, id)
     }

@@ -11,6 +11,9 @@ import kalita.plugin.host.PluginHostServices
 import kalita.plugin.host.RateLoadResult
 import kalita.plugin.host.RateLoader
 import kalita.plugin.host.RateLookup
+import kalita.presentation.AndroidUiStrings
+import kalita.presentation.AppStrings
+import kalita.presentation.HistoryStrings
 import kalita.presentation.RateStrings
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
@@ -47,7 +50,7 @@ suspend fun AndroidAppController.lookupNewCurrencyRate(
 ): RateLookup {
     val dataset =
         session?.snapshot?.toDataset(defaultDataDirectory(databaseFile))
-            ?: return RateLookup.Unavailable("Нет открытой базы")
+            ?: return RateLookup.Unavailable(AppStrings.NO_DATABASE_OPEN)
     return withContext(ioDispatcher) {
         RateLoader.quoteForNewCurrency(rateSource, rateHost(), dataset, NewCurrencyQuery(name, cbId, date))
     }
@@ -61,7 +64,7 @@ suspend fun AndroidAppController.loadRates(
     from: LocalDate = LocalDate.now(),
     to: LocalDate = from,
 ): String {
-    val dataset = session?.snapshot?.toDataset(defaultDataDirectory(databaseFile)) ?: return "Нет открытой базы"
+    val dataset = session?.snapshot?.toDataset(defaultDataDirectory(databaseFile)) ?: return AppStrings.NO_DATABASE_OPEN
     val loaded =
         runCatching {
             withContext(ioDispatcher) { RateLoader.plan(rateSource, rateHost(), dataset, from, to) }
@@ -87,10 +90,10 @@ private fun AndroidAppController.applyRatePlan(plan: RateLoadResult.Plan): Strin
             "\n${Strings.RATE_LOAD_UNMATCHED}: $names"
         }
     if (plan.isEmpty) return "${Strings.RATE_LOAD_NOTHING_NEW}$unmatched"
-    return when (val submitted = submitChange("Загрузка курсов валют") { plan.applyTo(it) }) {
+    return when (val submitted = submitChange(HistoryStrings.HIST_LOAD_RATES) { plan.applyTo(it) }) {
         is SubmitResult.Applied ->
             RateStrings.rateLoadDone(plan.inserts.size, plan.updates.size, plan.unchanged) + unmatched
-        is SubmitResult.Conflicts -> "Не записано: данные изменены извне, повторите загрузку."
-        is SubmitResult.Failed -> "Не записано: ${submitted.reason}"
+        is SubmitResult.Conflicts -> AndroidUiStrings.ratesWriteFailed(null)
+        is SubmitResult.Failed -> AndroidUiStrings.ratesWriteFailed(submitted.reason)
     }
 }

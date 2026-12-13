@@ -8,6 +8,7 @@ import kalita.core.FilterCondition
 import kalita.core.JournalFilter
 import kalita.platform.SecretStore
 import kalita.plugin.api.DatabaseContext
+import kalita.plugin.api.localizedName
 import kalita.plugin.host.PluginRegistry
 import kalita.plugin.host.PluginSettingsStore
 import kalita.presentation.DictionaryPresenter
@@ -157,7 +158,7 @@ class AppController(
     fun closeDatabase() {
         databaseContext()?.let { db ->
             val failures = runBlocking { plugins.beforeClose(db) }
-            for ((descriptor, failure) in failures) warnings += "${descriptor.displayName}: ${failure.message}"
+            for ((descriptor, failure) in failures) warnings += "${descriptor.localizedName()}: ${failure.message}"
         }
         agentChannel?.close()
         agentChannel = null

@@ -5,6 +5,7 @@ package kalita.agent.api
 
 import kalita.core.OperationDraft
 import kalita.core.OperationRules
+import kalita.presentation.AgentHistoryStrings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
 import kotlinx.serialization.json.JsonArray
@@ -58,7 +59,7 @@ class UpdateOperationTool(
             } ?: draft
         return runExistingOpChange(
             session = session,
-            request = ExistingOpRequest(id, mode, clientRequestId, device, "изменена операция"),
+            request = ExistingOpRequest(id, mode, clientRequestId, device, AgentHistoryStrings::updatedOperation),
             precheck = { dataset ->
                 val errors = OperationRules(dataset).validate(merged)
                 if (errors.isEmpty()) {
@@ -93,7 +94,7 @@ class DeleteOperationTool(
     ): JsonObject =
         runExistingOpChange(
             session = session,
-            request = ExistingOpRequest(id, mode, clientRequestId, device, "удалена операция"),
+            request = ExistingOpRequest(id, mode, clientRequestId, device, AgentHistoryStrings::deletedOperation),
             mutate = { builder -> builder.softDelete(Table.Operations, id) },
         )
 }
@@ -113,7 +114,7 @@ class RestoreOperationTool(
     ): JsonObject =
         runExistingOpChange(
             session = session,
-            request = ExistingOpRequest(id, mode, clientRequestId, device, "восстановлена операция"),
+            request = ExistingOpRequest(id, mode, clientRequestId, device, AgentHistoryStrings::restoredOperation),
             mutate = { builder -> builder.restore(Table.Operations, id) },
         )
 }
@@ -123,7 +124,7 @@ private data class ExistingOpRequest(
     val mode: WriteMode,
     val clientRequestId: String,
     val device: String,
-    val verb: String,
+    val describe: (String) -> String,
 )
 
 private fun runExistingOpChange(
@@ -147,7 +148,7 @@ private fun runExistingOpChange(
             }
     if (blocked != null) return blocked
 
-    val outcome = session.submit("Агент (${request.device}): ${request.verb}", request.device, block = mutate)
+    val outcome = session.submit(request.describe(request.device), request.device, block = mutate)
     return when (val result = outcome.result) {
         is SubmitResult.Applied -> {
             val json =

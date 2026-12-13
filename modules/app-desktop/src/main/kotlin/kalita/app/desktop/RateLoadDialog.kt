@@ -20,8 +20,11 @@ import io.qt.widgets.QTableWidget
 import io.qt.widgets.QTableWidgetItem
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
+import kalita.plugin.api.localizedName
 import kalita.plugin.host.RateLoadResult
+import kalita.presentation.DesktopStrings
 import kalita.presentation.Formatter
+import kalita.presentation.ImportUiStrings
 import kalita.presentation.RateStrings
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
@@ -59,7 +62,7 @@ class RateLoadDialog(
         if (sources.size > 1) {
             for ((descriptor, source) in sources) {
                 sourceCombo.addItem(
-                    "${source.sourceName} — ${descriptor.displayName}",
+                    "${source.sourceName} — ${descriptor.localizedName()}",
                 )
             }
             layout.addWidget(sourceCombo)
@@ -97,7 +100,7 @@ class RateLoadDialog(
                 Strings.RATE_LOAD_NO_SOURCE
             } else {
                 sources.first().second.let {
-                    "${it.sourceName}, курсы в валюте «${it.quoteCurrencyName}»"
+                    ImportUiStrings.rateSourceSummary(it.sourceName, it.quoteCurrencyName)
                 }
             },
         )
@@ -157,15 +160,15 @@ class RateLoadDialog(
         }
         val lines = mutableListOf<String>()
         if (plan.isEmpty) {
-            lines += "${Strings.RATE_LOAD_NOTHING_NEW} (без изменений: ${plan.unchanged})"
+            lines += ImportUiStrings.rateNothingNew(Strings.RATE_LOAD_NOTHING_NEW, plan.unchanged)
         } else {
             when (val submitted = controller.applyRateLoad(plan)) {
                 is SubmitResult.Applied -> {
                     changed = true
                     lines += RateStrings.rateLoadDone(plan.inserts.size, plan.updates.size, plan.unchanged)
                 }
-                is SubmitResult.Conflicts -> lines += "Не записано: данные изменены извне, повторите загрузку."
-                is SubmitResult.Failed -> lines += "Не записано: ${submitted.reason}"
+                is SubmitResult.Conflicts -> lines += DesktopStrings.RATE_SAVE_CONFLICTS
+                is SubmitResult.Failed -> lines += ImportUiStrings.rateSaveFailed(submitted.reason)
             }
         }
         if (plan.unmatched.isNotEmpty()) {

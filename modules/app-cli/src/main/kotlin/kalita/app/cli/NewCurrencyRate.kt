@@ -18,6 +18,7 @@ import kalita.plugin.host.NewCurrencyQuery
 import kalita.plugin.host.PluginHostServices
 import kalita.plugin.host.RateLoader
 import kalita.plugin.host.RateLookup
+import kalita.presentation.AgentHistoryStrings
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -96,7 +97,7 @@ internal fun addDictionaryItemWithRate(
         when (val found = lookup(session.dataset, spec.name, spec.cbId, spec.date)) {
             is RateLookup.Found -> {
                 rate = CurrencyRate(found.date, found.value.toDouble())
-                note = "Курс взят из источника «${found.sourceName}» на ${found.date}."
+                note = AgentHistoryStrings.rateNote(found.sourceName, found.date.toString())
             }
             is RateLookup.Unavailable -> note = found.reason
             null -> Unit

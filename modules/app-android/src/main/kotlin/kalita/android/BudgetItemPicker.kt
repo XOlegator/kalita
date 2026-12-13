@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kalita.core.BudgetItem
+import kalita.presentation.AndroidWorkflowStrings
 import kalita.presentation.Strings
 
 private const val MAX_TREE_DEPTH = 5
@@ -51,6 +52,7 @@ internal data class BudgetTreeCallbacks(
     val onDismiss: () -> Unit,
     val onClear: (() -> Unit)? = null,
     val onToggle: (Long) -> Unit = {},
+    val itemLabel: (BudgetItem) -> String = { it.name ?: "id:${it.id}" },
 )
 
 private data class BudgetTreeSelection(
@@ -58,11 +60,12 @@ private data class BudgetTreeSelection(
     val multiSelect: Boolean,
 )
 
-private data class BudgetFieldPickerOptions(
+internal data class BudgetFieldPickerOptions(
     val items: List<BudgetItem>,
     val selectedId: Long?,
     val onPick: (BudgetItem?) -> Unit,
     val allowClear: Boolean = false,
+    val itemLabel: (BudgetItem) -> String = { it.name ?: "id:${it.id}" },
 )
 
 /**
@@ -95,6 +98,7 @@ fun BudgetItemMultiPickerDialog(
     selectedIds: Set<Long>,
     onChange: (Set<Long>) -> Unit,
     onDismiss: () -> Unit,
+    itemLabel: (BudgetItem) -> String = { it.name ?: "id:${it.id}" },
 ) {
     BudgetItemTreeDialog(
         items = items,
@@ -103,6 +107,7 @@ fun BudgetItemMultiPickerDialog(
             BudgetTreeCallbacks(
                 onSelect = { onChange(BudgetPickerTree.toggle(selectedIds, it.id)) },
                 onDismiss = onDismiss,
+                itemLabel = itemLabel,
             ),
         multiSelect = true,
     )
@@ -156,13 +161,13 @@ private fun BudgetTreeHeader(
     ) {
         Text(Strings.BUDGET_ITEM, style = MaterialTheme.typography.titleLarge)
         TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(if (multiSelect) "Готово" else Strings.CANCEL)
+            Text(if (multiSelect) AndroidWorkflowStrings.PICKER_DONE else Strings.CANCEL)
         }
     }
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        label = { Text("Поиск") },
+        label = { Text(Strings.SEARCH) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
     )
@@ -177,7 +182,6 @@ private fun BudgetTreeRowList(
 ) {
     val selectedIds = selection.selectedIds
     val multiSelect = selection.multiSelect
-    val onToggle = callbacks.onToggle
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
         callbacks.onClear?.let { onClear ->
             item(key = "clear") {
@@ -200,8 +204,7 @@ private fun BudgetTreeRowList(
                 row = row,
                 selected = row.item.id in selectedIds,
                 multiSelect = multiSelect,
-                onToggle = { onToggle(row.item.id) },
-                onPick = { callbacks.onSelect(row.item) },
+                callbacks = callbacks,
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
@@ -213,10 +216,11 @@ private fun BudgetPickerRowView(
     row: BudgetPickerRow,
     selected: Boolean,
     multiSelect: Boolean,
-    onToggle: () -> Unit,
-    onPick: () -> Unit,
+    callbacks: BudgetTreeCallbacks,
 ) {
     val background = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
+    val onPick = { callbacks.onSelect(row.item) }
+    val onToggle = { callbacks.onToggle(row.item.id) }
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).background(background),
         verticalAlignment = Alignment.CenterVertically,
@@ -231,7 +235,7 @@ private fun BudgetPickerRowView(
                         if (row.hasChildren) {
                             Modifier.clickable(onClick = onToggle).semantics {
                                 contentDescription =
-                                    if (row.expanded) "Свернуть" else "Развернуть"
+                                    if (row.expanded) AndroidWorkflowStrings.COLLAPSE else AndroidWorkflowStrings.EXPAND
                             }
                         } else {
                             Modifier
@@ -243,7 +247,7 @@ private fun BudgetPickerRowView(
         }
         if (multiSelect) Checkbox(checked = selected, onCheckedChange = { onPick() })
         Text(
-            text = row.item.name ?: "id:${row.item.id}",
+            text = callbacks.itemLabel(row.item),
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (row.hasChildren) FontWeight.Medium else FontWeight.Normal,
             maxLines = 2,
@@ -287,12 +291,12 @@ internal fun ClearableBudgetItemField(
 }
 
 @Composable
-private fun BudgetItemFieldBox(
+internal fun BudgetItemFieldBox(
     label: String,
     selectedText: String,
     options: BudgetFieldPickerOptions,
 ) {
-    val (items, selectedId, onPick, allowClear) = options
+    val (items, selectedId, onPick, allowClear, itemLabel) = options
     var open by remember { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -306,23 +310,28 @@ private fun BudgetItemFieldBox(
         Box(modifier = Modifier.matchParentSize().clickable { open = true })
     }
     if (open) {
-        BudgetItemPickerDialog(
+        BudgetItemTreeDialog(
             items = items,
-            selectedId = selectedId,
-            onSelect = {
-                open = false
-                onPick(it)
-            },
-            onDismiss = { open = false },
-            onClear =
-                if (allowClear) {
-                    {
+            selectedIds = listOfNotNull(selectedId).toSet(),
+            callbacks =
+                BudgetTreeCallbacks(
+                    onSelect = {
                         open = false
-                        onPick(null)
-                    }
-                } else {
-                    null
-                },
+                        onPick(it)
+                    },
+                    onDismiss = { open = false },
+                    onClear =
+                        if (allowClear) {
+                            {
+                                open = false
+                                onPick(null)
+                            }
+                        } else {
+                            null
+                        },
+                    itemLabel = itemLabel,
+                ),
+            multiSelect = false,
         )
     }
 }

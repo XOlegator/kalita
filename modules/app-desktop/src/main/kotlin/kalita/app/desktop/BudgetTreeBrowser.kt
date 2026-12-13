@@ -18,6 +18,7 @@ import io.qt.widgets.QTreeView
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
 import kalita.core.BudgetItem
+import kalita.presentation.DesktopStrings
 import kalita.presentation.DictKind
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
@@ -112,7 +113,8 @@ class BudgetTreeBrowser(
     }
 
     fun refreshData() {
-        treeModel.setTree(controller.dictionary.state.value.budgetTree)
+        val dict = controller.dictionary.state.value
+        treeModel.setTree(dict.budgetTree, operationTypes = dict.operationTypes)
         treeView.expandAll()
         updateInfo()
     }
@@ -178,7 +180,7 @@ class BudgetTreeBrowser(
         }
         val tree = controller.dictionary.state.value.budgetTree
         val path = tree.path(item.id).mapNotNull { it.name }.joinToString(" → ")
-        val deleted = if (item.deleted) " [удалён]" else ""
+        val deleted = if (item.deleted) DesktopStrings.DELETED_BADGE else ""
         infoLabel.setText("$path$deleted (id: ${item.id})")
     }
 

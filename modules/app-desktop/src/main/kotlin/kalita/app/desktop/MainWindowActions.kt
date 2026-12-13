@@ -13,12 +13,14 @@ import io.qt.widgets.QFileDialog
 import io.qt.widgets.QMessageBox
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
+import kalita.presentation.AppStrings
 import kalita.presentation.Strings
 import kalita.sync.NextcloudClient
 import java.io.File
 
 internal fun setupMainWindowDocks(window: MainWindow) {
     fun dock(
+        id: DockId,
         title: String,
         objectName: String,
         widget: QWidget,
@@ -33,30 +35,44 @@ internal fun setupMainWindowDocks(window: MainWindow) {
                 QDockWidget.DockWidgetFeature.DockWidgetFloatable,
             )
             d.setAllowedAreas(Qt.DockWidgetArea.AllDockWidgetAreas)
-            window.dockWidgets[title] = d
+            window.dockWidgets[id] = d
             window.addDockWidget(area, d)
         }
 
-    val saldoDock = dock(Strings.SALDO_TITLE, "saldoDock", window.saldoPanel, Qt.DockWidgetArea.RightDockWidgetArea)
+    val saldoDock =
+        dock(DockId.Saldo, Strings.SALDO_TITLE, "saldoDock", window.saldoPanel, Qt.DockWidgetArea.RightDockWidgetArea)
     val infoDock =
         dock(
+            DockId.Information,
             Strings.INFORMATION_TITLE,
             "informationDock",
             window.informationPanel,
             Qt.DockWidgetArea.RightDockWidgetArea,
         )
     window.tabifyDockWidget(saldoDock, infoDock)
-    dock(Strings.HISTORY_TITLE, "historyDock", window.historyPanel, Qt.DockWidgetArea.BottomDockWidgetArea)
-    dock(Strings.FILTER_TITLE, "filterDock", window.filterPanel, Qt.DockWidgetArea.LeftDockWidgetArea)
-    dock(Strings.QUICK_FILTER_TITLE, "quickFilterDock", window.quickFilterPanel, Qt.DockWidgetArea.TopDockWidgetArea)
+    dock(
+        DockId.History,
+        Strings.HISTORY_TITLE,
+        "historyDock",
+        window.historyPanel,
+        Qt.DockWidgetArea.BottomDockWidgetArea,
+    )
+    dock(DockId.Filter, Strings.FILTER_TITLE, "filterDock", window.filterPanel, Qt.DockWidgetArea.LeftDockWidgetArea)
+    dock(
+        DockId.QuickFilter,
+        Strings.QUICK_FILTER_TITLE,
+        "quickFilterDock",
+        window.quickFilterPanel,
+        Qt.DockWidgetArea.TopDockWidgetArea,
+    )
 }
 
 internal fun showWindowPanelVisibilityDialog(window: MainWindow) {
     val dialog = QDialog(window)
     dialog.setWindowTitle(Strings.PANEL_VISIBILITY_TITLE)
     val layout = QVBoxLayout(dialog)
-    for ((title, dock) in window.dockWidgets) {
-        val check = QCheckBox(title)
+    for (dock in window.dockWidgets.values) {
+        val check = QCheckBox(dock.windowTitle())
         check.setChecked(!dock.isHidden)
         check.toggled.connect(
             QMetaObject.Slot1 { visible: Boolean ->
@@ -66,7 +82,9 @@ internal fun showWindowPanelVisibilityDialog(window: MainWindow) {
         )
         layout.addWidget(check)
     }
-    val buttons = QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Close))
+    val buttons =
+        QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Close))
+            .localizeStandardButtons()
     buttons.rejected.connect(dialog::accept)
     buttons.accepted.connect(dialog::accept)
     layout.addWidget(buttons)
@@ -80,9 +98,9 @@ internal fun promptWindowLocalOpen(
     val dialogResult =
         QFileDialog.getOpenFileName(
             window,
-            "Открыть базу данных",
+            AppStrings.OPEN_DB_DIALOG_TITLE,
             settings.lastDatabasePath?.let { File(it).parent } ?: System.getProperty("user.home"),
-            "Microsoft Access (*.mdb);;Все файлы (*)",
+            AppStrings.MDB_FILE_FILTER,
         )
     dialogResult?.result?.takeIf { it.isNotEmpty() }?.let { window.openFile(File(it)) }
 }

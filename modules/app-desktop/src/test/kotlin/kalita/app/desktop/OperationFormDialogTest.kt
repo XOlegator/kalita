@@ -19,11 +19,16 @@ import io.qt.widgets.QApplication
 import io.qt.widgets.QLabel
 import io.qt.widgets.QMessageBox
 import io.qt.widgets.QPushButton
+import kalita.core.JournalColumn
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
+import kalita.i18n.I18n
+import kalita.presentation.Strings
 import kalita.storage.mdb.createOperationFormFixture
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
@@ -44,6 +49,16 @@ class OperationFormDialogTest {
     @BeforeAll
     fun qt() {
         QApplication.initialize(arrayOf("test", "-platform", "offscreen"))
+    }
+
+    @BeforeEach
+    fun forceEnglish() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun resetLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
     }
 
     @AfterAll
@@ -96,7 +111,7 @@ class OperationFormDialogTest {
         val model = treeModel(dialog)
         model.rowCount(QModelIndex()) shouldBe 3
         (0 until model.rowCount(QModelIndex())).map { model.index(it, 0, QModelIndex()).data().toString() } shouldBe
-            listOf("Приход", "Расход", "Перемещение")
+            listOf("Income", "Expense", "Transfer")
     }
 
     @Test
@@ -109,12 +124,12 @@ class OperationFormDialogTest {
         // «Продукты» under «Расход»
         val expenseBranch = model.index(1, 0, QModelIndex())
         select.setCurrentIndex(model.index(0, 0, expenseBranch), flags)
-        dialog.typeCombo.currentText() shouldBe "Расход"
+        dialog.typeCombo.currentText() shouldBe "Expense"
 
         // Then «Зарплата» under «Приход» — the type follows the new branch.
         val incomeBranch = model.index(0, 0, QModelIndex())
         select.setCurrentIndex(model.index(0, 0, incomeBranch), flags)
-        dialog.typeCombo.currentText() shouldBe "Приход"
+        dialog.typeCombo.currentText() shouldBe "Income"
     }
 
     @Test
@@ -134,14 +149,18 @@ class OperationFormDialogTest {
         dialog.show()
         QApplication.processEvents()
 
-        dialog.typeCombo.currentText() shouldBe "Расход"
+        dialog.typeCombo.currentText() shouldBe "Expense"
         dialog.budgetItemPicker.selectedId shouldBe incomeItemId
     }
 
     @Test
     fun `the amount label is level with its field and the currency shares its row`() {
         val dialog = dialog(controller())
-        val sumLabel = dialog.findChildren(QLabel::class.java).first { it.text() == "Сумма" }
+        val sumLabel =
+            dialog.findChildren(QLabel::class.java).first {
+                it.text() ==
+                    Strings.columnName(JournalColumn.Amount)
+            }
         // Label and field live in different parent widgets — compare in the dialog's own coordinates.
         val fieldTop = dialog.amountField.mapTo(dialog, QPoint(0, 0)).y()
         val labelTop = sumLabel.mapTo(dialog, QPoint(0, 0)).y()
@@ -201,7 +220,7 @@ class OperationFormDialogTest {
         click(popup, "%")
         click(popup, "Ok")
 
-        dialog.amountField.text() shouldBe "220,00"
+        dialog.amountField.text() shouldBe "220.00"
         popup.isVisible shouldBe false
 
         // Abandoned input: Esc restores what the field had before the popup opened. The reopened
@@ -211,7 +230,7 @@ class OperationFormDialogTest {
         press(popup, Qt.Key.Key_7, "7")
         dialog.amountField.text() shouldBe "2207" // the live mirror typed along
         press(popup, Qt.Key.Key_Escape, "")
-        dialog.amountField.text() shouldBe "220,00"
+        dialog.amountField.text() shouldBe "220.00"
         popup.isVisible shouldBe false
 
         // The field opens a fresh calculator again after both a save and a cancel.
@@ -271,6 +290,6 @@ class OperationFormDialogTest {
         }
 
         shownText shouldContain "#$journalId"
-        shownText shouldContain "350,00"
+        shownText shouldContain "350.00"
     }
 }

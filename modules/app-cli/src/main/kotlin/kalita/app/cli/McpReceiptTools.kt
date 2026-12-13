@@ -113,7 +113,7 @@ internal fun registerProposeReceiptTool(
     server.addTool(
         name = "propose_receipt",
         description =
-            "Send a recognized receipt directly into unified «Входящие черновики» for review instead of " +
+            "Send a recognized receipt directly into Unified Inbox for review instead of " +
                 "writing operations yourself. It creates a collapsible receipt group and opens the review " +
                 "window automatically when Kalita has this database open; nothing is written until the person " +
                 "saves or rejects. Resolve ids first (get_context, resolve) and call get_receipt_hints for the " +

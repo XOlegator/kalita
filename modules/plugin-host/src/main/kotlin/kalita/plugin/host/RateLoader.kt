@@ -6,6 +6,7 @@ package kalita.plugin.host
 import kalita.core.Currency
 import kalita.core.CurrencyCatalog
 import kalita.core.Dataset
+import kalita.i18n.I18n
 import kalita.plugin.api.PluginHost
 import kalita.plugin.api.RateFetchResult
 import kalita.plugin.api.RateQuote
@@ -60,7 +61,7 @@ data class NewCurrencyQuery(
 )
 
 /**
- * The host side of «Курсы из Интернета» (dev_plan.md FR-R12), shared by every shell: checks that
+ * The host side of "Download rates" (dev_plan.md FR-R12), shared by every shell: checks that
  * the source's quote currency is this database's base currency, fetches, and compares with the
  * rates already stored. Nothing is written here (§9.11) — see [RateLoadResult.Plan.applyTo].
  */
@@ -74,7 +75,7 @@ object RateLoader {
     ): RateLoadResult {
         val refusalReason =
             if (from.isAfter(to)) {
-                "Начало периода позже его конца."
+                I18n.t("rates.loader.range_invalid", "Start date is after end date.")
             } else {
                 refusal(source, dataset)
             }
@@ -161,17 +162,25 @@ object RateLoader {
         val incompatibleBase = hasRatesInQuoteCurrency || (base != null && base !in quoteIds)
         return when {
             quoteIds.isEmpty() ->
-                "${source.sourceName} задаёт курсы в валюте «${source.quoteCurrencyName}», а в справочнике валют такой нет."
+                I18n.t(
+                    "rates.loader.quote_missing",
+                    "{source} quotes rates in \"{currency}\", which is not in the Currencies dictionary.",
+                    mapOf("source" to source.sourceName, "currency" to source.quoteCurrencyName),
+                )
             incompatibleBase ->
-                "${source.sourceName} задаёт курсы в валюте «${source.quoteCurrencyName}», " +
-                    "а базовая валюта этой базы другая — такие курсы в неё загружать нельзя."
+                I18n.t(
+                    "rates.loader.base_mismatch",
+                    "{source} quotes rates in \"{currency}\", while this database uses another base currency — " +
+                        "these rates cannot be imported.",
+                    mapOf("source" to source.sourceName, "currency" to source.quoteCurrencyName),
+                )
             else -> null
         }
     }
 
     /**
      * The rate in force on [NewCurrencyQuery.date] for a currency that is not in the database yet —
-     * what «Добавить валюту» offers to store with it, so the new currency is usable at once.
+     * what "Add currency" offers to store with it, so the new currency is usable at once.
      * Never throws: a source that does not know the currency, the wrong base currency and a
      * network failure all come back as [RateLookup.Unavailable] with a reason the user can read.
      */
@@ -185,7 +194,11 @@ object RateLoader {
         val preRefusal =
             refusal(source, dataset)
                 ?: if (source.isQuoteCurrency(candidate)) {
-                    "Это валюта, в которой ${source.sourceName} задаёт курсы, — курс ей не нужен."
+                    I18n.t(
+                        "rates.loader.is_quote",
+                        "This is the currency {source} quotes rates in — it does not need a rate.",
+                        mapOf("source" to source.sourceName),
+                    )
                 } else {
                     null
                 }
@@ -212,17 +225,38 @@ object RateLoader {
                 quote != null -> RateLookup.Found(quote.date, quote.value, source.sourceName)
                 fetched.unmatched.isNotEmpty() ->
                     RateLookup.Unavailable(
-                        "${source.sourceName} не знает валюту «${query.name}» — укажите её код (например, USD).",
+                        I18n.t(
+                            "rates.loader.unknown_currency",
+                            "{source} does not recognize currency \"{currency}\" — enter its code (e.g. USD).",
+                            mapOf("source" to source.sourceName, "currency" to query.name),
+                        ),
                     )
-                else -> RateLookup.Unavailable("${source.sourceName}: на эту дату курса нет.")
+                else ->
+                    RateLookup.Unavailable(
+                        I18n.t(
+                            "rates.loader.no_rate_on_date",
+                            "{source}: no rate available for this date.",
+                            mapOf("source" to source.sourceName),
+                        ),
+                    )
             }
         } catch (e: java.io.IOException) {
-            RateLookup.Unavailable("Не удалось получить курс (${source.sourceName}): ${e.message ?: e}")
+            RateLookup.Unavailable(fetchError(source, e))
         } catch (e: IllegalStateException) {
-            RateLookup.Unavailable("Не удалось получить курс (${source.sourceName}): ${e.message ?: e}")
+            RateLookup.Unavailable(fetchError(source, e))
         } catch (e: IllegalArgumentException) {
-            RateLookup.Unavailable("Не удалось получить курс (${source.sourceName}): ${e.message ?: e}")
+            RateLookup.Unavailable(fetchError(source, e))
         }
+
+    private fun fetchError(
+        source: RateSource,
+        e: Throwable,
+    ): String =
+        I18n.t(
+            "rates.loader.fetch_error",
+            "Failed to fetch rate ({source}): {reason}",
+            mapOf("source" to source.sourceName, "reason" to (e.message ?: e)),
+        )
 
     private const val NEW_CURRENCY_ID = Long.MIN_VALUE
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kalita.core.Currency
 import kalita.core.Rate
+import kalita.presentation.AppStrings
 import kalita.presentation.Formatter
 import kalita.presentation.RateStrings
 import kalita.presentation.Strings
@@ -127,7 +128,7 @@ private fun RatesHeaderAndChips(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(Strings.RATES_TITLE, style = MaterialTheme.typography.titleLarge)
-        TextButton(onClick = onBack) { Text("Назад") }
+        TextButton(onClick = onBack) { Text(AppStrings.BACK) }
     }
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),

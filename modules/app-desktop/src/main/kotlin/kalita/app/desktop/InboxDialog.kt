@@ -21,6 +21,8 @@ import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
 import kalita.core.Dataset
 import kalita.core.OperationKind
+import kalita.presentation.DesktopStrings
+import kalita.presentation.InboxUiStrings
 import kalita.presentation.Strings
 
 internal class InboxDialog(
@@ -49,9 +51,9 @@ internal class InboxDialog(
     private val agentStatus = QLabel()
     private val recoveryStatus = QLabel()
     internal val reconcileButton = QPushButton(Strings.INBOX_RECONCILE_STATEMENTS)
-    internal val approveButton = QPushButton("Подтвердить")
+    internal val approveButton = QPushButton(InboxUiStrings.INBOX_APPROVE)
     internal val checkDuplicatesButton = QPushButton(Strings.DUPLICATES_CHECK_BUTTON)
-    internal val rejectButton = QPushButton("Отклонить")
+    internal val rejectButton = QPushButton(Strings.RECEIPT_REJECT)
 
     init {
         setWindowTitle(Strings.INBOX_TITLE)
@@ -88,24 +90,24 @@ internal class InboxDialog(
         rejectButton.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = false) })
         agentButtons.addWidget(rejectButton)
         agentLayout.addLayout(agentButtons)
-        tabs.addTab(agentPage, "Черновики агентов")
+        tabs.addTab(agentPage, InboxUiStrings.INBOX_TAB_DRAFTS)
 
         val recoveryPage = QWidget()
         val recoveryLayout = QVBoxLayout(recoveryPage)
         recoveryLayout.addWidget(recoveryStatus)
         recoveryLayout.addWidget(recovery, 1)
         val recoveryButtons = QHBoxLayout()
-        val committed = QPushButton("Операция записана")
+        val committed = QPushButton(InboxUiStrings.INBOX_COMMITTED)
         committed.clicked.connect(QMetaObject.Slot0 { resolveAgent(true) })
         recoveryButtons.addWidget(committed)
-        val notCommitted = QPushButton("Операция не записана")
+        val notCommitted = QPushButton(InboxUiStrings.INBOX_NOT_COMMITTED)
         notCommitted.clicked.connect(QMetaObject.Slot0 { resolveAgent(false) })
         recoveryButtons.addWidget(notCommitted)
         recoveryLayout.addLayout(recoveryButtons)
-        tabs.addTab(recoveryPage, "Прерванные подтверждения")
+        tabs.addTab(recoveryPage, InboxUiStrings.INBOX_TAB_RECOVERY)
         layout.addWidget(tabs, 1)
 
-        val refreshButton = QPushButton(MaterialIcons.icon("refresh"), "Обновить")
+        val refreshButton = QPushButton(MaterialIcons.icon("refresh"), Strings.REFRESH)
         refreshButton.clicked.connect(QMetaObject.Slot0 { refresh() })
         layout.addWidget(refreshButton)
         refresh()
@@ -127,21 +129,18 @@ internal class InboxDialog(
             populateRecoveryTable(recovery, recoveryRows)
             reconcileButton.setVisible(snap.hasBankStatements)
             agentStatus.setText(
-                if (snap.pendingCount == 0) {
-                    "Черновиков: 0. Прерванных подтверждений: ${recoveryRows.size}."
-                } else {
-                    "Черновиков: ${snap.pendingCount} " +
-                        "(чеков: ${snap.receiptCount}, операций: ${snap.operationCount}). " +
-                        "Прерванных подтверждений: ${recoveryRows.size}."
-                },
+                InboxUiStrings.inboxStatus(
+                    pending = snap.pendingCount,
+                    receipts = snap.receiptCount,
+                    ops = snap.operationCount,
+                    recovery = recoveryRows.size,
+                ),
             )
-            recoveryStatus.setText(
-                "Проверьте журнал базы и историю изменений. Неоднозначные операции оставьте без восстановления.",
-            )
+            recoveryStatus.setText(InboxUiStrings.INBOX_RECOVERY_HINT)
         }.onFailure {
             treeModel.setNodes(emptyList(), ready.dataset)
-            agentStatus.setText("Не удалось прочитать черновики: ${it.message ?: it}")
-            recoveryStatus.setText("Не удалось прочитать прерванные подтверждения: ${it.message ?: it}")
+            agentStatus.setText(DesktopStrings.inboxLoadFailed(it.message ?: it.toString()))
+            recoveryStatus.setText(DesktopStrings.recoveryLoadFailed(it.message ?: it.toString()))
         }
     }
 
@@ -194,7 +193,7 @@ internal class InboxDialog(
         } else {
             val proposal = controller.inboxEntryProposal(row.node.id)
             if (proposal == null) {
-                QMessageBox.information(this, Strings.INBOX_TITLE, "Черновик больше не ожидает подтверждения.")
+                QMessageBox.information(this, Strings.INBOX_TITLE, DesktopStrings.INBOX_NO_LONGER_PENDING)
                 refresh()
             } else if (openReceiptReviewForTarget(this, controller, proposal)) {
                 onChanged()
@@ -253,7 +252,7 @@ internal class InboxDialog(
         val rows = selectedTreeRows()
         val ids = selectedAgentIds()
         if (ids.isEmpty()) {
-            QMessageBox.information(this, Strings.INBOX_TITLE, "Выберите черновик.")
+            QMessageBox.information(this, Strings.INBOX_TITLE, InboxUiStrings.INBOX_SELECT_PROMPT)
         } else if (!(approve && openIncompleteRowIfNeeded(rows))) {
             val hasBank =
                 rows.any {

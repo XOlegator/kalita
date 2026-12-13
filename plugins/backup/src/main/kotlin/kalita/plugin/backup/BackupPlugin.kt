@@ -3,6 +3,7 @@
 
 package kalita.plugin.backup
 
+import kalita.i18n.I18n
 import kalita.plugin.api.ActionOutcome
 import kalita.plugin.api.ActionProvider
 import kalita.plugin.api.DatabaseContext
@@ -25,7 +26,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Snapshot copies of the whole database file, on demand («Создать резервную копию сейчас») and,
+ * Snapshot copies of the whole database file, on demand ("Create backup now") and,
  * when enabled, every time the database or the application closes. Distinct from the
  * before-every-write backups `storage-local` keeps under `<name>.kalita-data/backups/` (NFR-4):
  * those guard a single commit and rotate quickly; these are the user's own restore points,
@@ -41,15 +42,15 @@ class BackupPlugin :
     override val descriptor =
         PluginDescriptor(
             id = ID,
-            displayName = "Резервные копии базы",
+            displayName = "Database backups",
             version = PluginVersion(1, 0, 0),
             requiredApiVersion = PluginVersion(1, 1, 0),
             settings =
                 SettingsSchema(
                     listOf(
-                        SettingsField.Toggle(ON_CLOSE, "Создавать копию перед закрытием программы", default = false),
-                        SettingsField.Path(DIRECTORY, "Каталог для копий", placeholder = "рядом с базой"),
-                        SettingsField.Number(KEEP, "Хранить последних копий", default = 5.0),
+                        SettingsField.Toggle(ON_CLOSE, "Create backup before closing the program", default = false),
+                        SettingsField.Path(DIRECTORY, "Backup folder", placeholder = "next to database"),
+                        SettingsField.Number(KEEP, "Keep last copies", default = 5.0),
                     ),
                 ),
         )
@@ -64,7 +65,7 @@ class BackupPlugin :
         this.settings = settings
     }
 
-    override val actions = listOf(PluginAction(ACTION_BACKUP_NOW, "Создать резервную копию сейчас"))
+    override val actions = listOf(PluginAction(ACTION_BACKUP_NOW, "Create backup now"))
 
     override suspend fun perform(
         actionId: String,
@@ -72,8 +73,11 @@ class BackupPlugin :
     ): ActionOutcome {
         val db = host.database()
         return when {
-            actionId != ACTION_BACKUP_NOW -> ActionOutcome.Failed("Неизвестное действие: $actionId")
-            db == null -> ActionOutcome.Failed("Нет открытой базы")
+            actionId != ACTION_BACKUP_NOW ->
+                ActionOutcome.Failed(
+                    I18n.t("plugin.backup.unknown_action", "Unknown action: {actionId}", mapOf("actionId" to actionId)),
+                )
+            db == null -> ActionOutcome.Failed(I18n.t("plugin.backup.no_db", "No database is open"))
             else -> backup(db, host)
         }
     }
@@ -97,15 +101,25 @@ class BackupPlugin :
             val copy = copyNow(db.file, directory, LocalDateTime.now(host.clock))
             val removed = prune(directory, db.file.nameWithoutExtension, keep)
             host.logger.log(PluginLogLevel.Info, "backup written: $copy, pruned ${removed.size}")
-            ActionOutcome.Done("Копия сохранена: ${copy.path}")
+            ActionOutcome.Done(I18n.t("plugin.backup.done", "Backup saved: {path}", mapOf("path" to copy.path)))
         } catch (e: IOException) {
             host.logger.log(PluginLogLevel.Error, "backup failed: $e")
-            ActionOutcome.Failed("Не удалось создать копию в «${directory.path}»: ${e.message ?: e}")
+            ActionOutcome.Failed(backupFailedMsg(directory, e))
         } catch (e: SecurityException) {
             host.logger.log(PluginLogLevel.Error, "backup failed: $e")
-            ActionOutcome.Failed("Не удалось создать копию в «${directory.path}»: ${e.message ?: e}")
+            ActionOutcome.Failed(backupFailedMsg(directory, e))
         }
     }
+
+    private fun backupFailedMsg(
+        directory: File,
+        e: Throwable,
+    ): String =
+        I18n.t(
+            "plugin.backup.failed",
+            "Failed to create backup in \"{dir}\": {reason}",
+            mapOf("dir" to directory.path, "reason" to (e.message ?: e)),
+        )
 
     companion object {
         const val ID = "backup"

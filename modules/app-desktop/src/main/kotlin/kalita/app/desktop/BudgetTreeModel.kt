@@ -8,6 +8,8 @@ import io.qt.core.QModelIndex
 import io.qt.core.Qt
 import kalita.core.BudgetItem
 import kalita.core.BudgetTree
+import kalita.core.OperationType
+import kalita.presentation.DesktopStrings
 import kalita.presentation.Strings
 
 /**
@@ -19,6 +21,7 @@ import kalita.presentation.Strings
  */
 class BudgetTreeModel : QAbstractItemModel() {
     private var tree = BudgetTree(emptyList())
+    private var operationTypes: List<OperationType> = emptyList()
 
     /** When set, only [scopeRootId]'s own subtree is shown — [scopeRootId] itself stays hidden,
      * its children become the view's top level. Used by [BudgetItemPicker] to restrict the field
@@ -33,10 +36,12 @@ class BudgetTreeModel : QAbstractItemModel() {
     fun setTree(
         newTree: BudgetTree,
         scopeRootId: Long? = null,
+        operationTypes: List<OperationType> = emptyList(),
     ) {
         beginResetModel()
         tree = newTree
         this.scopeRootId = scopeRootId
+        this.operationTypes = operationTypes
         endResetModel()
     }
 
@@ -91,7 +96,9 @@ class BudgetTreeModel : QAbstractItemModel() {
         role: Int,
     ): Any? {
         val item = if (role == Qt.ItemDataRole.DisplayRole) itemAt(index) else null
-        return item?.let { it.name.orEmpty() + if (it.deleted) " [удалён]" else "" }
+        return item?.let {
+            Strings.budgetItemName(operationTypes, it) + if (it.deleted) DesktopStrings.DELETED_BADGE else ""
+        }
     }
 
     override fun headerData(

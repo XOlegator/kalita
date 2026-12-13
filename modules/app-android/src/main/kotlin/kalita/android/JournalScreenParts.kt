@@ -36,7 +36,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import kalita.core.Dataset
+import kalita.presentation.AndroidScreenStrings
+import kalita.presentation.AndroidUiStrings
+import kalita.presentation.AppStrings
 import kalita.presentation.Formatter
+import kalita.presentation.LanguageStrings
 import kalita.presentation.Strings
 
 private const val MENU_DARK_CONTAINER_ARGB = 0xFF353A41L
@@ -68,14 +72,17 @@ internal fun JournalTopBar(
             if (!state.readOnly) {
                 FilledTonalButton(onClick = actions.onCaptureReceipt) {
                     Icon(painterResource(R.drawable.material_photo_camera), contentDescription = null)
-                    Text(" Чек")
+                    Text(" ${AndroidUiStrings.RECEIPT_BUTTON}")
                 }
                 IconButton(onClick = actions.onAddOperation) {
                     Icon(painterResource(R.drawable.material_add_circle), contentDescription = Strings.ADD)
                 }
             }
             IconButton(onClick = onToggleFilters) {
-                Icon(painterResource(R.drawable.material_filter_list), contentDescription = "Фильтры")
+                Icon(
+                    painterResource(R.drawable.material_filter_list),
+                    contentDescription = AndroidUiStrings.FILTERS_DESC,
+                )
             }
             JournalOverflowMenu(state, actions, darkJournal, showSummary, onToggleSummary)
         }
@@ -99,7 +106,10 @@ private fun JournalOverflowMenu(
     }
     Box {
         IconButton(onClick = { menuExpanded = true }) {
-            Icon(painterResource(R.drawable.material_menu_open), contentDescription = "Меню")
+            Icon(
+                painterResource(R.drawable.material_menu_open),
+                contentDescription = AndroidUiStrings.MENU_DESC,
+            )
         }
         DropdownMenu(
             expanded = menuExpanded,
@@ -109,42 +119,64 @@ private fun JournalOverflowMenu(
                 if (darkJournal) Color(MENU_DARK_CONTAINER_ARGB) else MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             DropdownMenuItem(
-                text = { Text("Итоги за период") },
+                text = { Text(AndroidUiStrings.SUMMARY_TOGGLE) },
                 trailingIcon = { Switch(checked = showSummary, onCheckedChange = null) },
-                modifier = Modifier.semantics { stateDescription = if (showSummary) "Включено" else "Выключено" },
+                modifier =
+                    Modifier.semantics {
+                        stateDescription = if (showSummary) AndroidUiStrings.STATE_ON else AndroidUiStrings.STATE_OFF
+                    },
                 onClick = runAndClose(onToggleSummary),
             )
-            val inboxLabel =
-                if (state.pendingInboxCount > 0) {
-                    "${Strings.INBOX_TITLE} (${state.pendingInboxCount})"
-                } else {
-                    Strings.INBOX_TITLE
-                }
-            DropdownMenuItem(text = { Text(inboxLabel) }, onClick = runAndClose(actions.onOpenInbox))
-            DropdownMenuItem(text = { Text(Strings.SALDO_TITLE) }, onClick = runAndClose(actions.onOpenSaldo))
-            if (!state.readOnly) JournalWriteMenuItems(actions, runAndClose)
-            DropdownMenuItem(
-                text = { Text(Strings.DUPLICATES_SETTINGS_MENU) },
-                onClick = runAndClose(actions.onOpenDuplicateCheck),
-            )
-            DropdownMenuItem(text = { Text("Справочники") }, onClick = runAndClose(actions.onOpenDictionaries))
-            DropdownMenuItem(
-                text = { Text("Правила и словарь чеков") },
-                onClick = runAndClose(actions.onOpenReceiptRules),
-            )
-            DropdownMenuItem(text = { Text("Экспорт") }, onClick = runAndClose(actions.onExport))
-            if (!state.readOnly) {
-                DropdownMenuItem(
-                    text = { Text("Переместить в Nextcloud…") },
-                    onClick = runAndClose(actions.onMoveToNextcloud),
-                )
-            }
-            DropdownMenuItem(
-                text = { Text("Открыть из Nextcloud…") },
-                onClick = runAndClose(actions.onOpenFromNextcloud),
-            )
+            JournalNavigationMenuItems(state, actions, runAndClose)
         }
     }
+}
+
+@Composable
+private fun JournalNavigationMenuItems(
+    state: JournalScreenState,
+    actions: JournalScreenActions,
+    runAndClose: (() -> Unit) -> () -> Unit,
+) {
+    val inboxLabel =
+        if (state.pendingInboxCount > 0) {
+            "${Strings.INBOX_TITLE} (${state.pendingInboxCount})"
+        } else {
+            Strings.INBOX_TITLE
+        }
+    DropdownMenuItem(text = { Text(inboxLabel) }, onClick = runAndClose(actions.onOpenInbox))
+    DropdownMenuItem(text = { Text(Strings.SALDO_TITLE) }, onClick = runAndClose(actions.onOpenSaldo))
+    if (!state.readOnly) JournalWriteMenuItems(actions, runAndClose)
+    DropdownMenuItem(
+        text = { Text(Strings.DUPLICATES_SETTINGS_MENU) },
+        onClick = runAndClose(actions.onOpenDuplicateCheck),
+    )
+    DropdownMenuItem(
+        text = { Text(AndroidUiStrings.DICTIONARIES_MENU) },
+        onClick = runAndClose(actions.onOpenDictionaries),
+    )
+    DropdownMenuItem(
+        text = { Text(Strings.RECEIPT_CATEGORIZATION_TITLE) },
+        onClick = runAndClose(actions.onOpenReceiptRules),
+    )
+    DropdownMenuItem(
+        text = { Text(AndroidUiStrings.EXPORT_MENU) },
+        onClick = runAndClose(actions.onExport),
+    )
+    if (!state.readOnly) {
+        DropdownMenuItem(
+            text = { Text(AppStrings.MENU_MOVE_TO_NEXTCLOUD) },
+            onClick = runAndClose(actions.onMoveToNextcloud),
+        )
+    }
+    DropdownMenuItem(
+        text = { Text(AppStrings.MENU_OPEN_FROM_NEXTCLOUD) },
+        onClick = runAndClose(actions.onOpenFromNextcloud),
+    )
+    DropdownMenuItem(
+        text = { Text(LanguageStrings.MENU_LANGUAGE) },
+        onClick = runAndClose(actions.onOpenLanguage),
+    )
 }
 
 @Composable
@@ -152,14 +184,14 @@ private fun JournalWriteMenuItems(
     actions: JournalScreenActions,
     runAndClose: (() -> Unit) -> () -> Unit,
 ) {
-    DropdownMenuItem(text = { Text("Импорт выписки…") }, onClick = runAndClose(actions.onOpenStatement))
+    DropdownMenuItem(text = { Text(Strings.IMPORT_STATEMENT) }, onClick = runAndClose(actions.onOpenStatement))
     DropdownMenuItem(
-        text = { Text("Соответствие счетов и валют…") },
+        text = { Text(Strings.BANK_MAPPINGS) },
         onClick = runAndClose(actions.onOpenMappings),
     )
-    DropdownMenuItem(text = { Text("Правила категоризации…") }, onClick = runAndClose(actions.onOpenRules))
+    DropdownMenuItem(text = { Text(Strings.RULES_MENU) }, onClick = runAndClose(actions.onOpenRules))
     DropdownMenuItem(
-        text = { Text("Загрузить чек из файла…") },
+        text = { Text(AndroidUiStrings.LOAD_RECEIPT_MENU) },
         onClick = runAndClose(actions.onImportReceipt),
     )
 }
@@ -188,7 +220,7 @@ internal fun FilterChipsRow(
                     label = Strings.OPERATION_TYPE,
                     items = dataset.operationTypes.filter { !it.deleted },
                     idOf = { it.id },
-                    nameOf = { it.name ?: "—" },
+                    nameOf = { Strings.operationTypeName(it).ifEmpty { "—" } },
                     selectedIds = chips.typeIds,
                 ),
             onChange = { onChipsChange(chips.copy(typeIds = it)) },
@@ -243,6 +275,7 @@ private fun BudgetItemsFilterChip(
             selectedIds = chips.budgetItemIds,
             onChange = { onChipsChange(chips.copy(budgetItemIds = it)) },
             onDismiss = { pickingBudgetItems = false },
+            itemLabel = { Strings.budgetItemName(dataset.operationTypes, it).ifEmpty { "id:${it.id}" } },
         )
     }
 }
@@ -292,7 +325,10 @@ internal fun DayHeader(
         modifier = Modifier.fillMaxWidth().background(background).padding(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(group.date?.let(Formatter::date) ?: "Без даты", style = MaterialTheme.typography.labelLarge)
+        Text(
+            group.date?.let(Formatter::date) ?: AndroidScreenStrings.NO_DATE_TITLE,
+            style = MaterialTheme.typography.labelLarge,
+        )
         Text(group.total?.let(::journalAmount) ?: "—", style = MaterialTheme.typography.labelLarge)
     }
 }

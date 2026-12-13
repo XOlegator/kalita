@@ -27,6 +27,7 @@ import kalita.plugin.reconcile.LinkKind
 import kalita.plugin.reconcile.Proposal
 import kalita.plugin.reconcile.ReconcileConfig
 import kalita.plugin.reconcile.ReconciliationReport
+import kalita.presentation.DesktopStrings
 import kalita.presentation.ImportStrings
 import kalita.presentation.Strings
 import java.math.BigDecimal
@@ -76,14 +77,14 @@ private fun BigDecimal?.fmt(): String = this?.setScale(2, java.math.RoundingMode
 internal class ReconcileConfigDialog(
     parent: QWidget?,
 ) : QDialog(parent) {
-    internal val enabled = QCheckBox("Сопоставлять операции в другой валюте по курсу")
+    internal val enabled = QCheckBox(DesktopStrings.RECON_CROSS_CURRENCY)
     internal val percent = QDoubleSpinBox()
     internal val amountTolerance = QDoubleSpinBox()
 
     init {
-        setWindowTitle("Настройки сверки выписки")
+        setWindowTitle(DesktopStrings.RECON_SETTINGS_TITLE)
         val layout = QFormLayout(this)
-        layout.addRow(QLabel("Отмена оставит выписки во входящих без обработки."))
+        layout.addRow(QLabel(DesktopStrings.RECON_CANCEL_HINT))
         enabled.setChecked(true)
         layout.addRow(enabled)
         percent.setDecimals(2)
@@ -91,7 +92,7 @@ internal class ReconcileConfigDialog(
         percent.setSuffix(" %")
         percent.setValue(ReconcileConfig().rateTolerance * MAX_PERCENT)
         enabled.toggled.connect(percent::setEnabled)
-        layout.addRow("Допустимое отклонение от суммы выписки:", percent)
+        layout.addRow(DesktopStrings.RECON_TOLERANCE_PCT, percent)
         amountTolerance.setDecimals(2)
         amountTolerance.setRange(0.0, MAX_AMOUNT_TOLERANCE)
         amountTolerance.setSingleStep(1.0)
@@ -102,8 +103,7 @@ internal class ReconcileConfigDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
-        buttons.button(QDialogButtonBox.StandardButton.Cancel)?.setText(Strings.CANCEL)
+            ).localizeStandardButtons()
         buttons.accepted.connect(this::accept)
         buttons.rejected.connect(this::reject)
         layout.addRow(buttons)
@@ -176,8 +176,7 @@ class BankMappingDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
-        buttons.button(QDialogButtonBox.StandardButton.Cancel)?.setText(Strings.CANCEL)
+            ).localizeStandardButtons()
         buttons.accepted.connect(QMetaObject.Slot0 { onOk() })
         buttons.rejected.connect(this::reject)
         layout.addRow(buttons)
@@ -528,7 +527,7 @@ class StatementImportDialog(
         ) {
             val ready =
                 controller.state.value as? AppState.Ready ?: run {
-                    QMessageBox.information(parent, Strings.BANK_MAPPINGS_TITLE, "Сначала откройте базу.")
+                    QMessageBox.information(parent, Strings.BANK_MAPPINGS_TITLE, Strings.RECEIPT_NO_DATABASE)
                     return
                 }
             val store = controller.bankMappings() ?: return

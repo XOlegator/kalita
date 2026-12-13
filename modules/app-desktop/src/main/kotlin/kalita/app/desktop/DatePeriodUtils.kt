@@ -15,29 +15,24 @@ import io.qt.widgets.QWidget
 import kalita.core.DateAnchor
 import kalita.core.DateBound
 import kalita.core.DateInterval
+import kalita.i18n.I18n
+import kalita.presentation.AppStrings
 import kalita.presentation.Formatter
 import kalita.presentation.Strings
 import java.time.LocalDate
+import java.time.Month
 import java.time.YearMonth
+import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 
-internal val DATE_MONTH_NAMES =
-    listOf(
-        "Январь",
-        "Февраль",
-        "Март",
-        "Апрель",
-        "Май",
-        "Июнь",
-        "Июль",
-        "Август",
-        "Сентябрь",
-        "Октябрь",
-        "Ноябрь",
-        "Декабрь",
-    )
+internal fun localizedMonthName(monthValue: Int): String {
+    val locale = I18n.currentLocale
+    return Month.of(monthValue).getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { ch ->
+        if (ch.isLowerCase()) ch.titlecase(locale) else ch.toString()
+    }
+}
 
-internal val INTERVAL_PRESETS =
+internal fun intervalPresets(): List<Pair<DateAnchor, String>> =
     listOf(
         DateAnchor.Today to Strings.DATE_ANCHOR_TODAY,
         DateAnchor.YearStart to Strings.DATE_ANCHOR_YEAR_START,
@@ -111,10 +106,12 @@ internal class IntervalBoundControl(
         private set
     private var updating = false
 
+    private val presets = intervalPresets()
+
     init {
         dateEdit.setCalendarPopup(true)
         dateEdit.setDisplayFormat(DATE_DISPLAY_FORMAT)
-        for ((_, label) in INTERVAL_PRESETS) presetCombo.addItem(label)
+        for ((_, label) in presets) presetCombo.addItem(label)
         dateEdit.dateChanged.connect(
             QMetaObject.Slot1<QDate> {
                 if (!updating) {
@@ -128,8 +125,8 @@ internal class IntervalBoundControl(
         )
         presetCombo.currentIndexChanged.connect(
             QMetaObject.Slot1<Int> { index ->
-                if (!updating && index in INTERVAL_PRESETS.indices) {
-                    applyAnchor(INTERVAL_PRESETS[index].first)
+                if (!updating && index in presets.indices) {
+                    applyAnchor(presets[index].first)
                     onTouched()
                 }
             },
@@ -140,7 +137,7 @@ internal class IntervalBoundControl(
     fun applyAnchor(anchor: DateAnchor) {
         updating = true
         relativeAnchor = anchor
-        presetCombo.setCurrentIndex(INTERVAL_PRESETS.indexOfFirst { it.first == anchor })
+        presetCombo.setCurrentIndex(presets.indexOfFirst { it.first == anchor })
         dateEdit.setDate(toQDate(anchor.resolve(LocalDate.now())))
         updating = false
     }
@@ -150,7 +147,7 @@ internal class IntervalBoundControl(
         when (bound) {
             is DateBound.Relative -> {
                 relativeAnchor = bound.anchor
-                presetCombo.setCurrentIndex(INTERVAL_PRESETS.indexOfFirst { it.first == bound.anchor })
+                presetCombo.setCurrentIndex(presets.indexOfFirst { it.first == bound.anchor })
                 dateEdit.setDate(toQDate(bound.anchor.resolve(LocalDate.now())))
             }
             is DateBound.Fixed -> {
@@ -179,13 +176,13 @@ internal class MultiIntervalPanel(
     internal val addBtn =
         QToolButton().apply {
             setText(">")
-            setToolTip("Добавить выбранный период в список")
+            setToolTip(AppStrings.DATE_ADD_INTERVAL_TIP)
             clicked.connect(QMetaObject.Slot1<Boolean> { add(onRequestActiveInterval()) })
         }
     internal val removeBtn =
         QToolButton().apply {
             setText("<")
-            setToolTip("Удалить выбранный период из списка")
+            setToolTip(AppStrings.DATE_REMOVE_INTERVAL_TIP)
             clicked.connect(QMetaObject.Slot1<Boolean> { removeSelected() })
         }
 

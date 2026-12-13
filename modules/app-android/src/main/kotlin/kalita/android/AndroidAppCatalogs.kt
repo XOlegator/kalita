@@ -4,6 +4,7 @@
 package kalita.android
 
 import kalita.core.CurrencyCatalog
+import kalita.presentation.HistoryStrings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
 import java.time.LocalDate
@@ -19,7 +20,7 @@ fun AndroidAppController.addCurrency(
     rate: Double? = null,
     rateDate: LocalDate = LocalDate.now(),
 ): SubmitResult =
-    submitChange("Добавить валюту «$name»") { builder ->
+    submitChange(HistoryStrings.histAddCurrency(name)) { builder ->
         val key = builder.nextTempKey()
         builder.insert(
             Table.Currencies,
@@ -40,17 +41,17 @@ fun AndroidAppController.updateCurrency(
     name: String,
     cbId: String?,
 ): SubmitResult =
-    submitChange("Изменить валюту") { builder ->
+    submitChange(HistoryStrings.HIST_EDIT_CURRENCY) { builder ->
         builder.update(Table.Currencies, id, mapOf("Name" to name, "CB_ID" to cbId))
     }
 
 fun AndroidAppController.softDeleteCurrency(id: Long): SubmitResult =
-    submitChange("Удалить валюту") { builder ->
+    submitChange(HistoryStrings.HIST_DELETE_CURRENCY) { builder ->
         builder.softDelete(Table.Currencies, id)
     }
 
 fun AndroidAppController.restoreCurrency(id: Long): SubmitResult =
-    submitChange("Восстановить валюту") { builder ->
+    submitChange(HistoryStrings.HIST_RESTORE_CURRENCY) { builder ->
         builder.restore(Table.Currencies, id)
     }
 
@@ -58,7 +59,7 @@ fun AndroidAppController.addBudgetItem(
     parentId: Long?,
     name: String,
 ): SubmitResult =
-    submitChange("Добавить статью «$name»") { builder ->
+    submitChange(HistoryStrings.histAddCategory(name)) { builder ->
         builder.insert(Table.BudgetItems, builder.nextTempKey(), mapOf("Name" to name, "Parent_ID" to parentId))
     }
 
@@ -66,16 +67,16 @@ fun AndroidAppController.updateBudgetItem(
     id: Long,
     name: String,
 ): SubmitResult =
-    submitChange("Изменить статью") { builder ->
+    submitChange(HistoryStrings.HIST_EDIT_CATEGORY) { builder ->
         builder.update(Table.BudgetItems, id, mapOf("Name" to name))
     }
 
 fun AndroidAppController.softDeleteBudgetItem(id: Long): SubmitResult =
-    submitChange("Удалить статью") { builder ->
+    submitChange(HistoryStrings.HIST_DELETE_CATEGORY) { builder ->
         builder.softDelete(Table.BudgetItems, id)
     }
 
 fun AndroidAppController.restoreBudgetItem(id: Long): SubmitResult =
-    submitChange("Восстановить статью") { builder ->
+    submitChange(HistoryStrings.HIST_RESTORE_CATEGORY) { builder ->
         builder.restore(Table.BudgetItems, id)
     }

@@ -11,7 +11,10 @@ import kalita.plugin.api.ActionProvider
 import kalita.plugin.api.Plugin
 import kalita.plugin.api.RateSource
 import kalita.plugin.api.StatementImporter
+import kalita.plugin.api.localizedLabel
+import kalita.plugin.api.localizedName
 import kalita.plugin.host.PluginEntry
+import kalita.presentation.StatementUiStrings
 import kalita.presentation.Strings
 import kotlinx.coroutines.runBlocking
 
@@ -32,13 +35,13 @@ internal fun rebuildMainWindowPluginsMenu(
     val hasDatabase = controller.state.value is AppState.Ready
     for (entry in controller.plugins.entries.filter { it.active }) {
         val plugin = entry.plugin
-        val sub = if (plugin != null) menu.addMenu(entry.descriptor.displayName) else null
+        val sub = if (plugin != null) menu.addMenu(entry.descriptor.localizedName()) else null
         if (plugin != null && sub != null) {
             populatePluginSubmenu(PluginSubmenuContext(sub, entry, window, controller, hasDatabase), plugin)
         }
     }
     if (!menu.isEmpty) menu.addSeparator()
-    menu.addAction("Продолжить ожидающие выписки…")?.let { action ->
+    menu.addAction(StatementUiStrings.STATEMENT_PENDING_MENU)?.let { action ->
         action.setEnabled(hasDatabase)
         action.triggered.connect(
             QMetaObject.Slot0 {
@@ -98,9 +101,9 @@ private fun addPluginActionItems(
     plugin: ActionProvider,
 ) {
     val pluginId = ctx.entry.descriptor.id
-    val displayName = ctx.entry.descriptor.displayName
+    val displayName = ctx.entry.descriptor.localizedName()
     for (item in plugin.actions) {
-        ctx.sub.addAction(item.label)?.let { qa ->
+        ctx.sub.addAction(item.localizedLabel(pluginId))?.let { qa ->
             qa.setEnabled(!item.requiresDatabase || ctx.hasDatabase)
             val actionId = item.id
             qa.triggered.connect(

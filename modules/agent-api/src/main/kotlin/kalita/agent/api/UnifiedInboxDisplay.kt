@@ -10,6 +10,7 @@ import kalita.core.DuplicateOperation
 import kalita.core.OperationKind
 import kalita.core.OperationRules
 import kalita.core.ReceiptDuplicateCheck
+import kalita.i18n.I18n
 import kalita.presentation.Formatter
 import kalita.presentation.Strings
 import kalita.storage.local.DatabaseSettings
@@ -147,7 +148,7 @@ private fun buildGroupNode(
         when (items.size) {
             0 -> "—"
             1 -> dataset.budgetItem(items.single())?.name ?: "—"
-            else -> "Разные (${items.size})"
+            else -> I18n.t("inbox.mixed_categories", "Mixed ({count})", mapOf("count" to items.size))
         }
     val dupSummary = groupDuplicateSummary(model, entries, dataset, options)
     val lineHints = entries.associate { it.id to entryDuplicateHint(it, dataset, options).first }

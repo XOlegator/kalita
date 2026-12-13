@@ -42,7 +42,10 @@ import kalita.agent.api.budgetPath
 import kalita.core.BudgetItem
 import kalita.core.Dataset
 import kalita.core.DuplicateSession
+import kalita.presentation.AndroidUiStrings
+import kalita.presentation.AppStrings
 import kalita.presentation.Formatter
+import kalita.presentation.InboxUiStrings
 import kalita.presentation.ReceiptDuplicateKind
 import kalita.presentation.ReceiptDuplicateLine
 import kalita.presentation.Strings
@@ -120,7 +123,7 @@ internal fun ReceiptReviewBodyContent(
         val shown = review.saveError ?: review.problems.joinToString("\n").ifEmpty { null }
         shown?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (review.readOnly) {
-            Text("База открыта только для чтения — сохранить нельзя", color = MaterialTheme.colorScheme.error)
+            Text(AndroidUiStrings.READ_ONLY_CANNOT_SAVE, color = MaterialTheme.colorScheme.error)
         }
         if (review.duplicateLines.isNotEmpty()) {
             ReceiptDuplicateBanner(review.duplicateLines, review.duplicateTruncated)
@@ -178,18 +181,18 @@ private fun ReceiptReviewMetaSection(
     val accounts = remember(dataset) { dataset.accounts.filter { !it.deleted } }
     val currencies = remember(dataset) { dataset.currencies.filter { !it.deleted } }
     if (review.frames.isNotEmpty()) {
-        Text("Снимки чека: ${review.frames.size}", style = MaterialTheme.typography.titleSmall)
+        Text(AndroidUiStrings.framesCount(review.frames.size), style = MaterialTheme.typography.titleSmall)
         review.frames.forEachIndexed { index, _ ->
             OutlinedButton(onClick = { cb.onSelectFrame(index) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Открыть кадр ${index + 1}")
+                Text(AndroidUiStrings.openFrame(index + 1))
             }
         }
-        TextButton(onClick = cb.onDeleteFrames) { Text("Удалить снимки чека") }
+        TextButton(onClick = cb.onDeleteFrames) { Text(AndroidUiStrings.DELETE_PHOTOS_BUTTON) }
     }
     review.frameError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     review.proposal.note?.takeIf { it.isNotBlank() }?.let {
         Text(
-            "Агент: $it",
+            InboxUiStrings.receiptAgentNote(it),
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -208,7 +211,7 @@ private fun ReceiptReviewMetaSection(
         onValueChange = {},
         readOnly = true,
         label = { Text(Strings.RECEIPT_DATE) },
-        trailingIcon = { TextButton(onClick = cb.onPickDate) { Text("Выбрать") } },
+        trailingIcon = { TextButton(onClick = cb.onPickDate) { Text(AppStrings.CHOOSE) } },
         modifier = Modifier.fillMaxWidth(),
     )
     PickerField(
@@ -326,10 +329,16 @@ private fun ReceiptTotalsSummary(
     val diff = model.difference()
     Text(
         buildString {
-            append("Итого по строкам: ${Formatter.amount(total)}")
-            proposal.total?.let { append(" · По чеку: ${Formatter.amount(it)}") }
+            append("${InboxUiStrings.RECEIPT_LINES_TOTAL} ${Formatter.amount(total)}")
+            proposal.total?.let { append(" · ${InboxUiStrings.RECEIPT_TICKET_TOTAL} ${Formatter.amount(it)}") }
             if (diff != null) {
-                append(if (diff.signum() == 0) " · ✓ сходится" else " · расхождение ${Formatter.amount(diff)}")
+                append(
+                    if (diff.signum() == 0) {
+                        " · ✓ ${InboxUiStrings.RECEIPT_MATCH}"
+                    } else {
+                        " · ${InboxUiStrings.receiptTotalDiff(Formatter.amount(diff))}"
+                    },
+                )
             }
         },
         style = MaterialTheme.typography.titleSmall,
@@ -372,7 +381,7 @@ internal fun ReceiptReviewDecisionDialogs(
                     Strings.DUPLICATES_NONE + if (state.truncatedInfo) "\n" + Strings.DUPLICATES_TRUNCATED else "",
                 )
             },
-            confirmButton = { TextButton(onClick = actions.onDismissClean) { Text("OK") } },
+            confirmButton = { TextButton(onClick = actions.onDismissClean) { Text(AppStrings.OK) } },
         )
     }
     if (state.rejecting) {
@@ -406,7 +415,7 @@ private fun ReceiptRejectDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = ignoreBankTx, onCheckedChange = { ignoreBankTx = it })
                         Text(
-                            "Пометить банковскую строку как игнорируемую",
+                            InboxUiStrings.RECEIPT_IGNORE_BANK_PROMPT,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }

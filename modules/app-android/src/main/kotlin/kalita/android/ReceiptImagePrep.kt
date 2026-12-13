@@ -11,6 +11,7 @@ import android.net.Uri
 import androidx.core.graphics.scale
 import androidx.exifinterface.media.ExifInterface
 import kalita.agent.api.ReceiptImage
+import kalita.presentation.AndroidWorkflowStrings
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 
@@ -31,7 +32,7 @@ object ReceiptImagePrep {
         context: Context,
         uri: Uri,
     ): ReceiptImage {
-        val bitmap = decode(context, uri, LONG_RECEIPT_MAX_SIDE) ?: error("Не удалось прочитать снимок")
+        val bitmap = decode(context, uri, LONG_RECEIPT_MAX_SIDE) ?: error(AndroidWorkflowStrings.IMAGE_DECODE_FAILED)
         val rotated = rotate(bitmap, exifRotation(context, uri))
         val longSide = max(rotated.width, rotated.height)
         val shortSide = minOf(rotated.width, rotated.height)

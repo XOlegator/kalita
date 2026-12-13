@@ -135,8 +135,8 @@ internal fun printResolveFailure(
             ),
         )
     } else {
-        output.err.println("не удалось однозначно определить $label «$query»:")
-        if (candidates.isEmpty()) output.err.println("  (нет совпадений)")
+        output.err.println("could not uniquely resolve $label \"$query\":")
+        if (candidates.isEmpty()) output.err.println("  (no matches)")
         candidates.forEach { c ->
             val o = c.jsonObject
             output.err.println(
@@ -188,7 +188,7 @@ internal fun agentAccessError(
     modeFlag: String?,
 ): String =
     if (connectionName != null) {
-        "no such agent connection: $connectionName (configure it with `kalita agent add`, or in the desktop app's «Агенты» dialog)"
+        "no such agent connection: $connectionName (configure it with `kalita agent add`, or in the desktop app's Agents dialog)"
     } else {
         "unknown --mode: $modeFlag (expected read-only|draft|write)"
     }

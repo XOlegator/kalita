@@ -39,6 +39,7 @@ import kalita.core.Dataset
 import kalita.core.JournalColumn
 import kalita.core.JournalRow
 import kalita.core.OperationKind
+import kalita.presentation.AndroidScreenStrings
 import kalita.presentation.JournalRowFormatter
 import kalita.presentation.Strings
 
@@ -89,9 +90,10 @@ internal fun JournalRowItem(
 
     Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            dataset.operationType(row.operation.typeId)?.name?.let {
-                Text(it, style = MaterialTheme.typography.labelMedium)
-            }
+            Strings
+                .operationTypeName(dataset.operationType(row.operation.typeId))
+                .takeIf { it.isNotEmpty() }
+                ?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     JournalRowFormatter.cellText(dataset, row, JournalColumn.BudgetItem),
@@ -166,7 +168,10 @@ private fun JournalRowActionMenu(
             modifier =
                 Modifier.padding(4.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
         ) {
-            Icon(painterResource(R.drawable.material_more_vert), contentDescription = "Действия с операцией")
+            Icon(
+                painterResource(R.drawable.material_more_vert),
+                contentDescription = AndroidScreenStrings.OPERATION_ACTIONS_DESC,
+            )
         }
         DropdownMenu(
             expanded = menuExpanded,

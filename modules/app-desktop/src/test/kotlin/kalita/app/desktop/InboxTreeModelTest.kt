@@ -18,6 +18,7 @@ import kalita.agent.api.WriteMode
 import kalita.core.Dataset
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
+import kalita.presentation.ImportUiStrings
 import kalita.storage.mdb.createOperationFormFixture
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterAll
@@ -62,7 +63,7 @@ class InboxTreeModelTest {
             val groupIdx = model.index(0, 0, QModelIndex())
             model.rowCount(groupIdx) shouldBe 2
             model.data(model.index(0, INBOX_COL_TYPE, QModelIndex()), Qt.ItemDataRole.DisplayRole) shouldBe
-                "Чек (2 поз.)"
+                ImportUiStrings.receiptGroupLabel(2)
             model.data(model.index(0, INBOX_COL_AMOUNT, groupIdx), Qt.ItemDataRole.DisplayRole) shouldBe "150.00"
             model.data(model.index(1, INBOX_COL_COMMENT, groupIdx), Qt.ItemDataRole.DisplayRole) shouldBe "Milk"
 

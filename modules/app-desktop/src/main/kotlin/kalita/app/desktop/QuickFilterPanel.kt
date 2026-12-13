@@ -15,6 +15,7 @@ import io.qt.widgets.QToolButton
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
 import kalita.core.JournalFilterJson
+import kalita.presentation.AppStrings
 import kalita.presentation.Strings
 
 private const val QUICK_ICON_SIZE = 18
@@ -77,7 +78,7 @@ class QuickFilterPanel(
         syncing = true
         listWidget.clear()
         for (filter in filters) {
-            val suffix = if (filter.showInJournal) " · в журнале" else ""
+            val suffix = if (filter.showInJournal) AppStrings.QUICK_FILTER_IN_JOURNAL else ""
             val item = QListWidgetItem(MaterialIcons.icon(filter.iconId), "${filter.name}$suffix")
             item.setFlags(Qt.ItemFlag.ItemIsSelectable, Qt.ItemFlag.ItemIsEnabled, Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(if (filter.name in activeNames) Qt.CheckState.Checked else Qt.CheckState.Unchecked)

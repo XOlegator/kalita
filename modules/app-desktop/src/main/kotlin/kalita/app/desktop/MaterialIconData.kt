@@ -4,25 +4,28 @@
 
 package kalita.app.desktop
 
+import kalita.presentation.AppStrings
+
 internal data class FilterIconOption(
     val id: String,
     val label: String,
 )
 
 internal object MaterialIconData {
-    val filterOptions: List<FilterIconOption> =
-        listOf(
-            FilterIconOption("filter_alt", "Фильтр (по умолчанию)"),
-            FilterIconOption("calendar_month", "Период / месяц"),
-            FilterIconOption("today", "День / дата"),
-            FilterIconOption("shopping_cart", "Покупки / продукты"),
-            FilterIconOption("payments", "Суммы / наличные"),
-            FilterIconOption("account_balance_wallet", "Счета / кошелёк"),
-            FilterIconOption("credit_card", "Банковская карта"),
-            FilterIconOption("swap_horiz", "Переводы / обмен"),
-            FilterIconOption("receipt_long", "Чеки / выписки"),
-            FilterIconOption("sell", "Статья / категория"),
-        )
+    val filterOptions: List<FilterIconOption>
+        get() =
+            listOf(
+                FilterIconOption("filter_alt", AppStrings.ICON_FILTER_ALT),
+                FilterIconOption("calendar_month", AppStrings.ICON_CALENDAR_MONTH),
+                FilterIconOption("today", AppStrings.ICON_TODAY),
+                FilterIconOption("shopping_cart", AppStrings.ICON_SHOPPING_CART),
+                FilterIconOption("payments", AppStrings.ICON_PAYMENTS),
+                FilterIconOption("account_balance_wallet", AppStrings.ICON_WALLET),
+                FilterIconOption("credit_card", AppStrings.ICON_CREDIT_CARD),
+                FilterIconOption("swap_horiz", AppStrings.ICON_SWAP_HORIZ),
+                FilterIconOption("receipt_long", AppStrings.ICON_RECEIPT_LONG),
+                FilterIconOption("sell", AppStrings.ICON_SELL),
+            )
 
     val paths: Map<String, String> =
         mapOf(

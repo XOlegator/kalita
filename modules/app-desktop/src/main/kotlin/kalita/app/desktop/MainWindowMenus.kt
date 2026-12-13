@@ -3,12 +3,16 @@
 
 package kalita.app.desktop
 
+import io.qt.core.QLocale
 import io.qt.core.QMetaObject
 import io.qt.gui.QKeySequence
 import io.qt.widgets.QApplication
 import io.qt.widgets.QMenu
 import io.qt.widgets.QMenuBar
 import io.qt.widgets.QMessageBox
+import kalita.i18n.I18n
+import kalita.presentation.AppStrings
+import kalita.presentation.LanguageStrings
 import kalita.presentation.Strings
 import java.io.File
 
@@ -21,12 +25,12 @@ internal fun setupMainWindowMenuBar(
     buildFileMenu(bar, window, settings)
     buildDictionariesAndJournalMenus(bar, window, controller)
     buildFilterMenu(bar, window)
-    buildViewMenu(bar, window)
+    buildViewMenu(bar, window, settings)
     buildAgentsAndHelpMenus(bar, window, controller)
     bar.addMenu(window.pluginsMenu)
     rebuildMainWindowPluginsMenu(window, controller)
-    val helpMenu = bar.addMenu("&Справка")
-    helpMenu?.addAction("О &программе")?.triggered?.connect(QMetaObject.Slot0 { showAboutDialog(window) })
+    val helpMenu = bar.addMenu(AppStrings.MENU_HELP)
+    helpMenu?.addAction(AppStrings.MENU_ABOUT)?.triggered?.connect(QMetaObject.Slot0 { showAboutDialog(window) })
 }
 
 private fun buildFileMenu(
@@ -34,15 +38,15 @@ private fun buildFileMenu(
     window: MainWindow,
     settings: AppSettings,
 ) {
-    val fileMenu = bar.addMenu("&Файл") ?: return
-    fileMenu.addAction("&Открыть…")?.also {
+    val fileMenu = bar.addMenu(AppStrings.MENU_FILE) ?: return
+    fileMenu.addAction(AppStrings.MENU_OPEN)?.also {
         it.setShortcut(QKeySequence(QKeySequence.StandardKey.Open))
         it.triggered.connect(QMetaObject.Slot0 { promptWindowLocalOpen(window, settings) })
     }
     fileMenu.addMenu(window.recentMenu)
     rebuildMainWindowRecentMenu(window, settings)
     fileMenu.addSeparator()
-    fileMenu.addAction("О&бновить")?.also {
+    fileMenu.addAction(AppStrings.MENU_REFRESH)?.also {
         it.setShortcut(QKeySequence("F5"))
         it.triggered.connect(
             QMetaObject.Slot0 {
@@ -52,14 +56,14 @@ private fun buildFileMenu(
         )
     }
     fileMenu.addSeparator()
-    fileMenu.addAction("Переместить базу в Nextcloud…")?.triggered?.connect(
+    fileMenu.addAction(AppStrings.MENU_MOVE_TO_NEXTCLOUD)?.triggered?.connect(
         QMetaObject.Slot0 { connectWindowNextcloud(window, window.controllerRef, moveExisting = true) },
     )
-    fileMenu.addAction("Открыть базу из Nextcloud…")?.triggered?.connect(
+    fileMenu.addAction(AppStrings.MENU_OPEN_FROM_NEXTCLOUD)?.triggered?.connect(
         QMetaObject.Slot0 { connectWindowNextcloud(window, window.controllerRef, moveExisting = false) },
     )
     fileMenu.addSeparator()
-    fileMenu.addAction("&Закрыть базу")?.also {
+    fileMenu.addAction(AppStrings.MENU_CLOSE_DATABASE)?.also {
         it.setShortcut(QKeySequence("Ctrl+W"))
         it.triggered.connect(
             QMetaObject.Slot0 {
@@ -70,7 +74,7 @@ private fun buildFileMenu(
         )
     }
     fileMenu.addSeparator()
-    fileMenu.addAction("&Выход")?.also {
+    fileMenu.addAction(AppStrings.MENU_QUIT)?.also {
         it.setShortcut(QKeySequence(QKeySequence.StandardKey.Quit))
         it.triggered.connect(QMetaObject.Slot0 { QApplication.quit() })
     }
@@ -81,7 +85,7 @@ private fun buildDictionariesAndJournalMenus(
     window: MainWindow,
     controller: AppController,
 ) {
-    val dictMenu = bar.addMenu("&Справочники")
+    val dictMenu = bar.addMenu(AppStrings.MENU_DICTIONARIES)
     dictMenu?.addAction(Strings.ACCOUNTS_TITLE)?.triggered?.connect(
         QMetaObject.Slot0 { window.openTab(window.accountsBrowser, Strings.ACCOUNTS_TITLE) },
     )
@@ -102,7 +106,7 @@ private fun buildDictionariesAndJournalMenus(
         QMetaObject.Slot0 { loadWindowRatesFromInternet(window, controller) },
     )
 
-    val journalMenu = bar.addMenu("&Журналы") ?: return
+    val journalMenu = bar.addMenu(AppStrings.MENU_JOURNALS) ?: return
     journalMenu.addAction(Strings.JOURNAL_MENU)?.triggered?.connect(
         QMetaObject.Slot0 { window.openTab(window.journalGrid, Strings.JOURNAL_MENU) },
     )
@@ -130,7 +134,7 @@ private fun addDuplicatesDialogAction(
             if (controller.state.value is AppState.Ready) {
                 onReady()
             } else {
-                QMessageBox.information(menu, Strings.DUPLICATES_TITLE, "Сначала откройте базу.")
+                QMessageBox.information(menu, Strings.DUPLICATES_TITLE, Strings.RECEIPT_NO_DATABASE)
             }
         },
     )
@@ -140,19 +144,19 @@ private fun buildFilterMenu(
     bar: QMenuBar,
     window: MainWindow,
 ) {
-    val filterMenu = bar.addMenu("&Фильтр")
+    val filterMenu = bar.addMenu(AppStrings.MENU_FILTER)
     val toggleFilterAction =
         filterMenu?.addAction(Strings.FILTER_PANEL_VISIBLE)?.also { action ->
             action.setCheckable(true)
             action.setChecked(true)
             action.setShortcut(QKeySequence("Ctrl+Shift+F"))
             action.toggled.connect(
-                QMetaObject.Slot1<Boolean> { visible -> window.dockWidgets[Strings.FILTER_TITLE]?.setVisible(visible) },
+                QMetaObject.Slot1<Boolean> { visible -> window.dockWidgets[DockId.Filter]?.setVisible(visible) },
             )
         }
     filterMenu?.aboutToShow?.connect(
         QMetaObject.Slot0 {
-            val dock = window.dockWidgets[Strings.FILTER_TITLE]
+            val dock = window.dockWidgets[DockId.Filter]
             if (dock != null && toggleFilterAction != null) {
                 toggleFilterAction.blockSignals(true)
                 toggleFilterAction.setChecked(dock.isVisible)
@@ -180,8 +184,9 @@ private fun buildFilterMenu(
 private fun buildViewMenu(
     bar: QMenuBar,
     window: MainWindow,
+    settings: AppSettings,
 ) {
-    val viewMenu = bar.addMenu("&Вид") ?: return
+    val viewMenu = bar.addMenu(AppStrings.MENU_VIEW) ?: return
     viewMenu.addAction(Strings.PANEL_VISIBILITY)?.triggered?.connect(
         QMetaObject.Slot0 { showWindowPanelVisibilityDialog(window) },
     )
@@ -191,7 +196,7 @@ private fun buildViewMenu(
             action.setChecked(true)
             action.toggled.connect(
                 QMetaObject.Slot1<Boolean> { visible ->
-                    val dock = window.dockWidgets[Strings.INFORMATION_TITLE] ?: return@Slot1
+                    val dock = window.dockWidgets[DockId.Information] ?: return@Slot1
                     dock.setVisible(visible)
                     if (visible) dock.raise()
                 },
@@ -201,7 +206,7 @@ private fun buildViewMenu(
         QMetaObject.Slot0 {
             toggleInfoAction?.let {
                 it.blockSignals(true)
-                it.setChecked(window.dockWidgets[Strings.INFORMATION_TITLE]?.let { d -> !d.isHidden } ?: false)
+                it.setChecked(window.dockWidgets[DockId.Information]?.let { d -> !d.isHidden } ?: false)
                 it.blockSignals(false)
             }
         },
@@ -219,6 +224,15 @@ private fun buildViewMenu(
         it.setShortcut(QKeySequence("Alt+L"))
         it.triggered.connect(QMetaObject.Slot0 { window.journalGrid.showLoadViewDialog() })
     }
+    viewMenu.addSeparator()
+    viewMenu.addAction(LanguageStrings.MENU_LANGUAGE)?.triggered?.connect(
+        QMetaObject.Slot0 {
+            if (LanguageDialog.pickAndApply(window, settings)) {
+                QLocale.setDefault(QLocale(I18n.currentLocale.toLanguageTag()))
+                window.relocalizeWindow()
+            }
+        },
+    )
 }
 
 private fun buildAgentsAndHelpMenus(
@@ -231,7 +245,7 @@ private fun buildAgentsAndHelpMenus(
         QMetaObject.Slot0 {
             val store = controller.agentConnectionsStore()
             if (store == null) {
-                QMessageBox.information(window, Strings.AGENT_CONNECTIONS_TITLE, "Сначала откройте базу.")
+                QMessageBox.information(window, Strings.AGENT_CONNECTIONS_TITLE, Strings.RECEIPT_NO_DATABASE)
             } else {
                 AgentConnectionsDialog(window, store).exec()
             }
@@ -242,7 +256,7 @@ private fun buildAgentsAndHelpMenus(
             action.triggered.connect(
                 QMetaObject.Slot0 {
                     if (controller.state.value !is AppState.Ready) {
-                        QMessageBox.information(window, Strings.INBOX_TITLE, "Сначала откройте базу.")
+                        QMessageBox.information(window, Strings.INBOX_TITLE, Strings.RECEIPT_NO_DATABASE)
                     } else {
                         InboxDialog(window, controller, onChanged = window::updateFromState).exec()
                         window.updateFromState()
@@ -274,15 +288,6 @@ internal fun rebuildMainWindowRecentMenu(
 
 private fun showAboutDialog(window: MainWindow) {
     val version = window.javaClass.`package`?.implementationVersion ?: "dev"
-    val body =
-        """
-        Kalita — программа учёта доходов и расходов.
-
-        Версия: $version
-        Автор: Oleg Ekhlakov <o.ekhlakov@protonmail.com>
-
-        Совместима с X-Cash 2.1 (Data.mdb).
-        Лицензия: GPL-3.0-only
-        """.trimIndent()
-    QMessageBox.about(window, "О программе Kalita", body)
+    val body = AppStrings.aboutBody(version)
+    QMessageBox.about(window, AppStrings.ABOUT_TITLE, body)
 }

@@ -92,6 +92,7 @@ internal data class ReadyHostEnv(
     val syncText: String?,
     val syncing: Boolean,
     val onSync: () -> Unit,
+    val onOpenLanguage: () -> Unit,
     val launchers: AppDocumentLaunchers,
     val snoozedReceipts: MutableSet<String>,
     val receiptImportTick: Int,

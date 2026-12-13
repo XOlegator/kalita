@@ -3,6 +3,7 @@
 
 package kalita.agent.api
 
+import kalita.presentation.AgentHistoryStrings
 import kalita.storage.api.Op
 import kalita.storage.api.RowRef
 import kalita.storage.api.SubmitResult
@@ -54,7 +55,7 @@ class UndoChangesTool(
                 } else {
                     val outcome =
                         session.submit(
-                            "Агент ($device): откат «${resolved.changeSet.description}»",
+                            AgentHistoryStrings.undo(device, resolved.changeSet.description),
                             device,
                         ) { builder ->
                             applyInverseOps(builder, resolved)

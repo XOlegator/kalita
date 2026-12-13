@@ -21,6 +21,7 @@ import kalita.plugin.reconcile.LinkKind
 import kalita.plugin.reconcile.ReconcileConfig
 import kalita.plugin.statement.StatementFilePlugin
 import kalita.presentation.ImportStrings
+import kalita.presentation.StatementUiStrings
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import java.io.File
@@ -63,7 +64,7 @@ internal fun runStatementImport(
     extensions: Set<String>,
 ) {
     if (controller.state.value !is AppState.Ready) {
-        QMessageBox.information(parent, Strings.IMPORT_TITLE, "Сначала откройте базу.")
+        QMessageBox.information(parent, Strings.IMPORT_TITLE, Strings.RECEIPT_NO_DATABASE)
         return
     }
     val filter = extensions.joinToString(" ") { "*.$it" }
@@ -73,7 +74,7 @@ internal fun runStatementImport(
                 parent,
                 Strings.IMPORT_OPEN_TITLE,
                 System.getProperty("user.home"),
-                "Выписка ($filter);;Все файлы (*)",
+                StatementUiStrings.statementFileFilter(filter),
             )?.result
     val transactions =
         picked
@@ -92,9 +93,17 @@ internal fun runStatementImport(
             runPendingStatements(parent, controller)
         }
     } catch (e: java.io.IOException) {
-        QMessageBox.critical(parent, Strings.IMPORT_TITLE, "Не удалось сохранить входящие:\n${e.message ?: e}")
+        QMessageBox.critical(
+            parent,
+            Strings.IMPORT_TITLE,
+            StatementUiStrings.statementSaveInboxError(e.message ?: e.toString()),
+        )
     } catch (e: IllegalStateException) {
-        QMessageBox.critical(parent, Strings.IMPORT_TITLE, "Не удалось сохранить входящие:\n${e.message ?: e}")
+        QMessageBox.critical(
+            parent,
+            Strings.IMPORT_TITLE,
+            StatementUiStrings.statementSaveInboxError(e.message ?: e.toString()),
+        )
     }
 }
 
@@ -107,8 +116,7 @@ private fun readStatementTransactions(
     val manual =
         importerId == StatementFilePlugin.ID &&
             file.extension.equals("csv", ignoreCase = true) &&
-            QMessageBox.question(parent, Strings.IMPORT_TITLE, "Сопоставить колонки CSV вручную?") ==
-            QMessageBox.StandardButton.Yes
+            askLocalizedYesNo(parent, Strings.IMPORT_TITLE, StatementUiStrings.STATEMENT_MANUAL_CSV_PROMPT)
     val result =
         if (manual) {
             runCatching {
@@ -121,7 +129,11 @@ private fun readStatementTransactions(
         }
     return result
         .getOrElse { e ->
-            QMessageBox.critical(parent, Strings.IMPORT_TITLE, "Не удалось прочитать выписку:\n${e.message ?: e}")
+            QMessageBox.critical(
+                parent,
+                Strings.IMPORT_TITLE,
+                StatementUiStrings.statementReadError(e.message ?: e.toString()),
+            )
             null
         }?.takeIf { !manual || it.isNotEmpty() }
 }
@@ -133,11 +145,23 @@ internal fun runPendingStatements(
     try {
         reconcilePendingStatements(parent, controller)
     } catch (e: java.io.IOException) {
-        QMessageBox.critical(parent, Strings.IMPORT_TITLE, "Ошибка обработки выписок:\n${e.message ?: e}")
+        QMessageBox.critical(
+            parent,
+            Strings.IMPORT_TITLE,
+            StatementUiStrings.statementProcessError(e.message ?: e.toString()),
+        )
     } catch (e: IllegalStateException) {
-        QMessageBox.critical(parent, Strings.IMPORT_TITLE, "Ошибка обработки выписок:\n${e.message ?: e}")
+        QMessageBox.critical(
+            parent,
+            Strings.IMPORT_TITLE,
+            StatementUiStrings.statementProcessError(e.message ?: e.toString()),
+        )
     } catch (e: IllegalArgumentException) {
-        QMessageBox.critical(parent, Strings.IMPORT_TITLE, "Ошибка обработки выписок:\n${e.message ?: e}")
+        QMessageBox.critical(
+            parent,
+            Strings.IMPORT_TITLE,
+            StatementUiStrings.statementProcessError(e.message ?: e.toString()),
+        )
     }
 }
 
@@ -148,7 +172,7 @@ private fun reconcilePendingStatements(
     val ready = controller.state.value as? AppState.Ready
     val transactions = if (ready != null) controller.pendingStatements() else emptyList()
     if (ready != null && transactions.isEmpty()) {
-        QMessageBox.information(parent, Strings.IMPORT_TITLE, "Нет ожидающих выписок.")
+        QMessageBox.information(parent, Strings.IMPORT_TITLE, StatementUiStrings.STATEMENT_NO_PENDING)
     }
     if (ready == null || transactions.isEmpty()) return
     val configDialog = ReconcileConfigDialog(parent)
@@ -232,7 +256,7 @@ private fun applyImportDecisions(
             QMessageBox.warning(
                 parent,
                 Strings.IMPORT_TITLE,
-                "Данные изменились во время импорта (${result.conflicts.size}). Повторите импорт.",
+                StatementUiStrings.statementConflicts(result.conflicts.size),
             )
         is SubmitResult.Failed -> QMessageBox.critical(parent, Strings.IMPORT_TITLE, result.reason)
     }

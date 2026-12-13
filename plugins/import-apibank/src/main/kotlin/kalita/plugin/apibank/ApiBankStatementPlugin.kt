@@ -34,7 +34,7 @@ class ApiBankStatementPlugin :
     override val descriptor =
         PluginDescriptor(
             id = ID,
-            displayName = "Импорт выписки API Bank (.xls)",
+            displayName = "API Bank statement import (.xls)",
             version = PluginVersion(1, 0, 0),
             requiredApiVersion = PluginVersion(1, 1, 0),
         )

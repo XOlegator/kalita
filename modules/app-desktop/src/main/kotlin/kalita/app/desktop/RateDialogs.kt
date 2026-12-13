@@ -123,7 +123,7 @@ class RateEditDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
+            ).localizeStandardButtons()
         buttons.accepted.connect(this::accept)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)

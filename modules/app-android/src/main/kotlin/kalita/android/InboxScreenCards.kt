@@ -49,7 +49,10 @@ import kalita.agent.api.InboxDisplayNode
 import kalita.agent.api.InboxEntry
 import kalita.core.Dataset
 import kalita.core.OperationKind
+import kalita.presentation.AppStrings
+import kalita.presentation.DesktopStrings
 import kalita.presentation.Formatter
+import kalita.presentation.InboxUiStrings
 import kalita.presentation.Strings
 
 internal data class InboxCardActions(
@@ -109,33 +112,30 @@ private fun ReceiptGroupCardHeader(
     onToggleExpand: () -> Unit,
     ctx: InboxCardContext,
 ) {
-    val title = node.merchant?.takeIf { it.isNotBlank() } ?: "Чек без названия"
-    val dateText = node.date?.let(Formatter::date) ?: "без даты"
-    val accountName = node.accountFromId?.let { ctx.dataset.account(it)?.name } ?: "счёт не выбран"
+    val title = node.merchant?.takeIf { it.isNotBlank() } ?: InboxUiStrings.INBOX_UNNAMED_RECEIPT
+    val dateText = node.date?.let(Formatter::date) ?: InboxUiStrings.INBOX_NO_DATE
+    val accountName = node.accountFromId?.let { ctx.dataset.account(it)?.name } ?: InboxUiStrings.INBOX_NO_ACCOUNT
+    val expandDesc = if (expanded) InboxUiStrings.INBOX_COLLAPSE_RECEIPT else InboxUiStrings.INBOX_EXPAND_RECEIPT
+    val titleStyle = MaterialTheme.typography.titleMedium
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(
             shape = RoundedCornerShape(8.dp),
             color = MaterialTheme.colorScheme.secondaryContainer,
             modifier =
-                Modifier
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .clickable(onClick = onToggleExpand)
-                    .semantics { contentDescription = if (expanded) "Свернуть чек" else "Развернуть чек" },
+                Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable(onClick = onToggleExpand).semantics {
+                    contentDescription = expandDesc
+                },
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text(
-                    if (expanded) "−" else "+",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
+                Text(if (expanded) "−" else "+", style = titleStyle, fontWeight = FontWeight.Bold)
             }
         }
         Column(modifier = Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(title, style = titleStyle, fontWeight = FontWeight.Bold)
                 Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
                     Text(
-                        "${node.entries.size} поз.",
+                        InboxUiStrings.inboxItemsShort(node.entries.size),
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     )
@@ -149,22 +149,20 @@ private fun ReceiptGroupCardHeader(
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(
-                journalAmount(node.totalAmount),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Text(journalAmount(node.totalAmount), style = titleStyle, fontWeight = FontWeight.Bold)
             Text(currency, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End)
         }
         if (!ctx.readOnly) {
-            val menuItems =
-                listOf(
-                    Strings.INBOX_OPEN_AS_RECEIPT to { ctx.actions.onOpenNode(node) },
-                    "Подтвердить" to { ctx.actions.onApprove(node) },
-                    Strings.DUPLICATES_CHECK_BUTTON to { ctx.actions.onCheckDuplicates(node) },
-                    Strings.RECEIPT_REJECT to { ctx.actions.onReject(node) },
-                )
-            InboxOverflowMenu(menuItems, enabled = !ctx.busy)
+            InboxOverflowMenu(
+                items =
+                    listOf(
+                        Strings.INBOX_OPEN_AS_RECEIPT to { ctx.actions.onOpenNode(node) },
+                        InboxUiStrings.INBOX_APPROVE to { ctx.actions.onApprove(node) },
+                        Strings.DUPLICATES_CHECK_BUTTON to { ctx.actions.onCheckDuplicates(node) },
+                        Strings.RECEIPT_REJECT to { ctx.actions.onReject(node) },
+                    ),
+                enabled = !ctx.busy,
+            )
         }
     }
 }
@@ -179,7 +177,8 @@ private fun InboxReceiptExpandedLines(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         node.entries.forEachIndexed { index, entry ->
             val itemName = entry.draft.budgetItemId?.let { dataset.budgetItem(it)?.name } ?: "—"
-            val lineText = entry.draft.comment?.takeIf { it.isNotBlank() } ?: "поз. ${index + 1}"
+            val lineText =
+                entry.draft.comment?.takeIf { it.isNotBlank() } ?: InboxUiStrings.inboxLineFallback(index + 1)
             val hint = node.lineHints[entry.id].orEmpty()
             Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenReceipt).padding(vertical = 2.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -253,10 +252,10 @@ private object SingleEntryFormatter {
         draft: kalita.core.OperationDraft,
         dataset: Dataset,
     ): SingleEntryDisplay {
-        val typeName = draft.typeId?.let { dataset.operationType(it)?.name } ?: "Расход"
+        val typeName = draft.typeId?.let { dataset.operationType(it)?.name } ?: DesktopStrings.BANK_EXPENSE
         val itemName = draft.budgetItemId?.let { dataset.budgetItem(it)?.name } ?: "—"
         val currencyName = draft.currencyId?.let { dataset.currency(it)?.name } ?: "—"
-        val dateText = draft.date?.let(Formatter::date) ?: "без даты"
+        val dateText = draft.date?.let(Formatter::date) ?: InboxUiStrings.INBOX_NO_DATE
         return SingleEntryDisplay(
             typeName = typeName,
             title = "$itemName · $dateText",
@@ -275,8 +274,8 @@ private object SingleEntryFormatter {
             when (node.kind) {
                 OperationKind.Transfer ->
                     "${accName(dataset, draft.accountFrom) ?: "?"} → ${accName(dataset, draft.accountTo) ?: "?"}"
-                OperationKind.Income -> accName(dataset, draft.accountTo) ?: "счёт не выбран"
-                else -> accName(dataset, draft.accountFrom) ?: "счёт не выбран"
+                OperationKind.Income -> accName(dataset, draft.accountTo) ?: InboxUiStrings.INBOX_NO_ACCOUNT
+                else -> accName(dataset, draft.accountFrom) ?: InboxUiStrings.INBOX_NO_ACCOUNT
             }
         return listOfNotNull(
             draft.counterpartyId?.let { dataset.counterparty(it)?.name },
@@ -342,11 +341,11 @@ private fun singleEntryMenuItems(
     buildList {
         if (node.kind == null || node.kind == OperationKind.Expense) {
             add(Strings.INBOX_OPEN_AS_RECEIPT to { actions.onOpenNode(node) })
-            add("Изменить как операцию…" to { actions.onEditAsOperation(node) })
+            add(Strings.INBOX_OPEN_AS_OPERATION to { actions.onEditAsOperation(node) })
         } else {
-            add("Изменить…" to { actions.onEditAsOperation(node) })
+            add(InboxUiStrings.INBOX_EDIT_ACTION to { actions.onEditAsOperation(node) })
         }
-        add("Подтвердить" to { actions.onApprove(node) })
+        add(InboxUiStrings.INBOX_APPROVE to { actions.onApprove(node) })
         add(Strings.DUPLICATES_CHECK_BUTTON to { actions.onCheckDuplicates(node) })
         add(Strings.RECEIPT_REJECT to { actions.onReject(node) })
     }
@@ -363,7 +362,10 @@ private fun InboxOverflowMenu(
             enabled = enabled,
             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         ) {
-            Icon(painterResource(R.drawable.material_more_vert), contentDescription = "Действия с черновиком")
+            Icon(
+                painterResource(R.drawable.material_more_vert),
+                contentDescription = InboxUiStrings.INBOX_ACTIONS_DESC,
+            )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             items.forEach { (label, onClick) ->
@@ -414,17 +416,17 @@ internal fun InboxRecoveryCard(
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("${entry.id} · $amount $currency · $item", fontWeight = FontWeight.Bold)
             Text(
-                "Результат подтверждения неизвестен. Проверьте журнал базы перед восстановлением.",
+                InboxUiStrings.INBOX_RECOVERY_ANDROID_HINT,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
             if (!readOnly) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = !busy, onClick = { onResolve(entry.id, true) }) {
-                        Text("Операция записана")
+                        Text(InboxUiStrings.INBOX_COMMITTED)
                     }
                     TextButton(enabled = !busy, onClick = { onResolve(entry.id, false) }) {
-                        Text("Операция не записана")
+                        Text(InboxUiStrings.INBOX_NOT_COMMITTED)
                     }
                 }
             }
@@ -444,7 +446,7 @@ internal fun InboxTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        TextButton(onClick = onBack) { Text("Назад") }
+        TextButton(onClick = onBack) { Text(AppStrings.BACK) }
         Text(
             Strings.INBOX_TITLE,
             style = MaterialTheme.typography.titleLarge,
@@ -453,7 +455,7 @@ internal fun InboxTopBar(
         if (showReconcile) {
             OutlinedButton(onClick = onReconcile) { Text(Strings.INBOX_RECONCILE_STATEMENTS) }
         }
-        TextButton(onClick = onRefresh) { Text("Обновить") }
+        TextButton(onClick = onRefresh) { Text(Strings.REFRESH) }
     }
 }
 
@@ -471,12 +473,12 @@ internal fun InboxTabRow(
         FilterChip(
             selected = !showRecovery,
             onClick = { onSelect(false) },
-            label = { Text("Черновики ($draftsCount)") },
+            label = { Text(InboxUiStrings.inboxDraftsChip(draftsCount)) },
         )
         FilterChip(
             selected = showRecovery,
             onClick = { onSelect(true) },
-            label = { Text("Прерванные ($recoveryCount)") },
+            label = { Text(InboxUiStrings.inboxRecoveryChip(recoveryCount)) },
         )
     }
 }

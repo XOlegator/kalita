@@ -16,6 +16,8 @@ import kalita.plugin.reconcile.ReconLinkStore
 import kalita.plugin.reconcile.ReconcileConfig
 import kalita.plugin.reconcile.Reconciler
 import kalita.plugin.reconcile.ReconciliationReport
+import kalita.presentation.AppStrings
+import kalita.presentation.ImportUiStrings
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
@@ -30,7 +32,7 @@ fun AppController.readStatement(
 ): Result<List<BankTransaction>> {
     val importer =
         statementImporters().firstOrNull { it.first.id == importerId }?.second
-            ?: return Result.failure(IllegalStateException("Плагин импорта «$importerId» не активен"))
+            ?: return Result.failure(IllegalStateException(ImportUiStrings.importerNotActive(importerId)))
     return runCatching { runBlocking { importer.import(file.readBytes(), file.name) } }
 }
 
@@ -40,7 +42,7 @@ fun AppController.reconLinks(): ReconLinkStore? = currentDataDirectory?.let(::Re
 
 fun AppController.enqueueStatement(transactions: List<BankTransaction>) {
     synchronized(this) {
-        val dir = currentDataDirectory ?: error("Нет открытой базы")
+        val dir = currentDataDirectory ?: error(AppStrings.NO_DATABASE_OPEN)
         val dataset = currentDataset()
         val categorizer =
             dataset?.let { buildBankCategorizer(dir, it, plugins.extensions<Categorizer>().map { p -> p.second }) }
@@ -50,7 +52,7 @@ fun AppController.enqueueStatement(transactions: List<BankTransaction>) {
 
 fun AppController.pendingStatements(): List<BankTransaction> =
     synchronized(this) {
-        val dir = currentDataDirectory ?: error("Нет открытой базы")
+        val dir = currentDataDirectory ?: error(AppStrings.NO_DATABASE_OPEN)
         pendingStatementTransactions(dir)
     }
 

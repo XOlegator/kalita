@@ -10,6 +10,7 @@ import kalita.agent.api.UpdateInboxTool
 import kalita.core.DuplicatePlan
 import kalita.core.DuplicateReport
 import kalita.core.OperationDraft
+import kalita.presentation.AppStrings
 import kalita.storage.api.SyncStatus
 import kalita.storage.local.toDataset
 import kotlinx.serialization.json.JsonObject
@@ -46,7 +47,7 @@ fun AppController.approveAgentInbox(
     matchedRowsByIndex: Map<Int, List<Long>> = emptyMap(),
 ): JsonObject =
     withAgentSession { agent ->
-        check(!agent.readOnly) { "База открыта только для чтения" }
+        check(!agent.readOnly) { AppStrings.READ_ONLY_SESSION }
         try {
             ApproveInboxTool(agent).executeBatch(ids, plan, matchedRowsByIndex)
         } finally {

@@ -4,46 +4,50 @@
 package kalita.presentation
 
 import io.kotest.matchers.shouldBe
+import kalita.i18n.I18n
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 
 class FormatterTest {
+    @AfterEach
+    fun restoreLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
+    }
+
     @Test
     fun `date formats as dd-MM-yyyy`() {
         Formatter.date(LocalDate.of(2026, 1, 6)) shouldBe "06.01.2026"
     }
 
     @Test
-    fun `amount with space as thousands separator and comma as decimal`() {
-        Formatter.amount(BigDecimal("64920.00")) shouldBe "64 920,00"
-    }
-
-    @Test
-    fun `amount rounds to 2 decimal places`() {
-        Formatter.amount(BigDecimal("1234.5678")) shouldBe "1 234,57"
-    }
-
-    @Test
-    fun `rate with up to 4 decimal places`() {
-        Formatter.rate(BigDecimal("28.7825")) shouldBe "28,7825"
-    }
-
-    @Test
-    fun `rate trims trailing zeros`() {
+    fun `amount formats according to active language`() {
+        KalitaTranslations.ensureBuiltInsLoaded()
+        I18n.setLanguage("en")
+        Formatter.amount(BigDecimal("64920.00")) shouldBe "64,920.00"
+        Formatter.amount(BigDecimal("1234.5678")) shouldBe "1,234.57"
+        Formatter.amount(BigDecimal.ZERO) shouldBe "0.00"
+        Formatter.rate(BigDecimal("28.7825")) shouldBe "28.7825"
         Formatter.rate(BigDecimal("1.00")) shouldBe "1"
-    }
 
-    @Test
-    fun `zero amount`() {
+        I18n.setLanguage("ru")
+        Formatter.amount(BigDecimal("64920.00")) shouldBe "64\u00a0920,00"
+        Formatter.amount(BigDecimal("1234.5678")) shouldBe "1\u00a0234,57"
         Formatter.amount(BigDecimal.ZERO) shouldBe "0,00"
+        Formatter.rate(BigDecimal("28.7825")) shouldBe "28,7825"
+        Formatter.rate(BigDecimal("1.00")) shouldBe "1"
+
+        I18n.setLanguage("sr")
+        Formatter.amount(BigDecimal("64920.00")) shouldBe "64.920,00"
     }
 
     @Test
     fun `whole amount rounds magnitude up without decimals`() {
-        Formatter.amount(BigDecimal("1234.00"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "1\u00a0234"
-        Formatter.amount(BigDecimal("1234.01"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "1\u00a0235"
+        I18n.setLanguage("en")
+        Formatter.amount(BigDecimal("1234.00"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "1,234"
+        Formatter.amount(BigDecimal("1234.01"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "1,235"
         Formatter.amount(BigDecimal("-150.00"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "-150"
         Formatter.amount(BigDecimal("-150.01"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "-151"
         Formatter.amount(BigDecimal("-0.01"), scale = 0, roundingMode = RoundingMode.UP) shouldBe "-1"
@@ -51,9 +55,12 @@ class FormatterTest {
     }
 
     @Test
-    fun `parseAmount reads back what amount wrote, including the non-breaking space`() {
+    fun `parseAmount reads back all locale formats`() {
+        I18n.setLanguage("ru")
         Formatter.parseAmount(Formatter.amount(BigDecimal("1203.39"))) shouldBe BigDecimal("1203.39")
+        I18n.setLanguage("en")
         Formatter.parseAmount(Formatter.amount(BigDecimal("12345678.90"))) shouldBe BigDecimal("12345678.90")
+        Formatter.parseAmount("1.203,39") shouldBe BigDecimal("1203.39")
         Formatter.parseAmount("1\u00a0203,39") shouldBe BigDecimal("1203.39")
         Formatter.parseAmount("1 203,39") shouldBe BigDecimal("1203.39")
         Formatter.parseAmount("1203.39") shouldBe BigDecimal("1203.39")

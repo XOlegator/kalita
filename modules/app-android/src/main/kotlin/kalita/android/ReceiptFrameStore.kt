@@ -5,6 +5,7 @@ package kalita.android
 
 import kalita.agent.api.ReceiptImage
 import kalita.agent.api.ReceiptProposalStore
+import kalita.presentation.AndroidWorkflowStrings
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -72,9 +73,9 @@ internal class ReceiptFrameStore(
         images: List<ReceiptImage>,
     ) {
         require(validId(id))
-        require(images.size <= MAX_FRAMES_PER_RECEIPT) { "Слишком много снимков чека" }
+        require(images.size <= MAX_FRAMES_PER_RECEIPT) { AndroidWorkflowStrings.TOO_MANY_FRAMES }
         if (images.isEmpty()) return
-        check(root.mkdirs() || root.isDirectory) { "Не удалось создать хранилище снимков" }
+        check(root.mkdirs() || root.isDirectory) { AndroidWorkflowStrings.FRAME_STORAGE_INIT_FAILED }
         val directory = File(root, id)
         Files.createDirectory(directory.toPath())
         runCatching {
@@ -92,8 +93,10 @@ internal class ReceiptFrameStore(
     fun deleteFrames(id: String) {
         require(validId(id))
         val directory = File(root, id)
-        require(directory.canonicalFile.parentFile == root.canonicalFile) { "Недопустимый каталог снимков" }
-        check(directory.deleteRecursively()) { "Не удалось удалить снимки чека" }
+        require(directory.canonicalFile.parentFile == root.canonicalFile) {
+            AndroidWorkflowStrings.INVALID_FRAME_DIR
+        }
+        check(directory.deleteRecursively()) { kalita.presentation.InboxUiStrings.RECEIPT_DELETE_FRAMES_ERROR }
     }
 
     fun frames(id: String): List<File> {

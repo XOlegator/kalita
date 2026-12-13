@@ -27,8 +27,10 @@ import kalita.core.DuplicateReport
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
 import kalita.core.OperationDraft
+import kalita.presentation.AppStrings
 import kalita.presentation.DuplicateTexts
 import kalita.presentation.Formatter
+import kalita.presentation.InboxUiStrings
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kotlinx.serialization.json.booleanOrNull
@@ -327,8 +329,13 @@ class OperationFormDialog(
                     loadDraftToForm()
                 }
             }
-            is SubmitResult.Conflicts -> QMessageBox.warning(this, "Конфликт", "Данные изменены извне.")
-            is SubmitResult.Failed -> QMessageBox.critical(this, "Ошибка", result.reason)
+            is SubmitResult.Conflicts ->
+                QMessageBox.warning(
+                    this,
+                    AppStrings.CONFLICT_TITLE,
+                    AppStrings.CONFLICT_EXTERNAL,
+                )
+            is SubmitResult.Failed -> QMessageBox.critical(this, AppStrings.ERROR_TITLE, result.reason)
         }
     }
 
@@ -345,13 +352,13 @@ class OperationFormDialog(
                     if (closeAfter) accept()
                 } else {
                     val reason = result["error"]?.jsonPrimitive?.contentOrNull ?: result.toString()
-                    QMessageBox.warning(this, Strings.INBOX_TITLE, "Не удалось сохранить черновик: $reason")
+                    QMessageBox.warning(this, Strings.INBOX_TITLE, InboxUiStrings.receiptDraftSaveError(reason))
                 }
             }.onFailure { err ->
                 QMessageBox.warning(
                     this,
                     Strings.INBOX_TITLE,
-                    "Не удалось сохранить черновик: ${err.message ?: err}",
+                    InboxUiStrings.receiptDraftSaveError(err.message ?: err.toString()),
                 )
             }
     }

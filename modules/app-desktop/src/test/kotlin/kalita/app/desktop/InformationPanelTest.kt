@@ -12,6 +12,7 @@ import kalita.core.JournalColumn
 import kalita.core.JournalFilter
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
+import kalita.presentation.AppStrings
 import kalita.presentation.Strings
 import kalita.storage.mdb.createDemoFixture
 import org.junit.jupiter.api.AfterAll
@@ -134,8 +135,8 @@ class InformationPanelTest {
     ) = withIsolatedQSettings {
         val (ctrl, window) = openWindowWithOperations(dir)
         try {
-            val infoDock = checkNotNull(window.dockWidgets[Strings.INFORMATION_TITLE])
-            val saldoDock = checkNotNull(window.dockWidgets[Strings.SALDO_TITLE])
+            val infoDock = checkNotNull(window.dockWidgets[DockId.Information])
+            val saldoDock = checkNotNull(window.dockWidgets[DockId.Saldo])
             infoDock.setVisible(true)
             infoDock.raise()
             flushQtEvents()
@@ -156,9 +157,9 @@ class InformationPanelTest {
         infoDock: io.qt.widgets.QDockWidget,
         saldoDock: io.qt.widgets.QDockWidget,
     ) {
-        val filterDock = window.dockWidgets[Strings.FILTER_TITLE]
-        val quickDock = window.dockWidgets[Strings.QUICK_FILTER_TITLE]
-        val histDock = window.dockWidgets[Strings.HISTORY_TITLE]
+        val filterDock = window.dockWidgets[DockId.Filter]
+        val quickDock = window.dockWidgets[DockId.QuickFilter]
+        val histDock = window.dockWidgets[DockId.History]
         val beforeSnap =
             "before(info=${infoDock.width()},central=${window.centralTabs.width()}," +
                 "cHint=${window.centralTabs.sizeHint().width()}," +
@@ -242,7 +243,7 @@ class InformationPanelTest {
     ) = withIsolatedQSettings {
         val (ctrl, window) = openWindowWithOperations(dir)
         try {
-            val infoDock = checkNotNull(window.dockWidgets[Strings.INFORMATION_TITLE])
+            val infoDock = checkNotNull(window.dockWidgets[DockId.Information])
             verifyJournalViewMenuToggle(window, infoDock)
             verifyTopViewMenuSyncAndPersistence(ctrl, window, infoDock, dir)
             ctrl.openDatabase(dir.resolve("Data.mdb").toFile())
@@ -281,7 +282,7 @@ class InformationPanelTest {
     ) {
         val topViewMenu =
             window.menuBar()?.actions()?.firstNotNullOfOrNull {
-                it?.menu()?.takeIf { m -> m.title().contains("Вид") }
+                it?.menu()?.takeIf { m -> m.title() == AppStrings.MENU_VIEW }
             }
         val topAction =
             checkNotNull(
@@ -309,7 +310,7 @@ class InformationPanelTest {
         reopened.updateFromState()
         reopened.show()
         flushQtEvents()
-        checkNotNull(reopened.dockWidgets[Strings.INFORMATION_TITLE]).isHidden shouldBe true
+        checkNotNull(reopened.dockWidgets[DockId.Information]).isHidden shouldBe true
         reopened.journalGrid.viewMenu.aboutToShow
             .emit()
         val reopenedAction =

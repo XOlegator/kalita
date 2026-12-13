@@ -8,6 +8,7 @@ plugins {
 
 dependencies {
     api(project(":modules:core"))
+    api(project(":modules:i18n"))
     api(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.kotlinx.coroutines.test)

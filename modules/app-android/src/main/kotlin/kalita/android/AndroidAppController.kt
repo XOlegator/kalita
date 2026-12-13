@@ -7,10 +7,12 @@ import kalita.agent.api.HttpVisionTransport
 import kalita.agent.api.VisionTransport
 import kalita.core.AuditStamp
 import kalita.core.Dataset
+import kalita.i18n.I18n
 import kalita.platform.NoopSecretStore
 import kalita.platform.SecretStore
 import kalita.plugin.api.PluginHttpClient
 import kalita.plugin.ratescbr.CbrRatesPlugin
+import kalita.presentation.AppStrings
 import kalita.presentation.DictionaryPresenter
 import kalita.presentation.JournalPresenter
 import kalita.presentation.OperationFormPresenter
@@ -98,6 +100,17 @@ class AndroidAppController(
     internal var visionTransport: VisionTransport = HttpVisionTransport
     internal var beforeReceiptPublication: () -> Unit = {}
 
+    init {
+        initAndroidLocalization(filesDir)
+    }
+
+    /** Persists [choice] (`"system"` or a built-in language tag), updates [I18n], and refreshes open presenters. */
+    fun setLanguageChoice(choice: String) {
+        AndroidLanguageStore(filesDir).writeChoice(choice)
+        I18n.setLanguage(choice)
+        session?.let(::publish)
+    }
+
     /** Feeds every presenter from [sess]'s snapshot and publishes a fresh [AndroidAppState.Ready] and [syncStatus]. */
     internal fun publish(sess: StorageSession) {
         val dataset = sess.snapshot.toDataset(defaultDataDirectory(databaseFile))
@@ -140,8 +153,8 @@ class AndroidAppController(
     ): SubmitResult {
         val sess = session
         return when {
-            sess == null -> SubmitResult.Failed("Нет открытой базы")
-            sess.status is SyncStatus.ReadOnly -> SubmitResult.Failed("База открыта только для чтения")
+            sess == null -> SubmitResult.Failed(AppStrings.NO_DATABASE_OPEN)
+            sess.status is SyncStatus.ReadOnly -> SubmitResult.Failed(AppStrings.READ_ONLY_SESSION)
             else -> {
                 val audit = AuditStamp(userId = sess.snapshot.auditUserId ?: 1, timestamp = LocalDateTime.now())
                 val builder = ChangeSetBuilder(sess.snapshot, audit, "android")

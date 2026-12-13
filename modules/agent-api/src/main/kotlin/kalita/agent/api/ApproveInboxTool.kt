@@ -10,6 +10,7 @@ import kalita.core.DuplicatePlan
 import kalita.core.DuplicateReport
 import kalita.core.OperationDraft
 import kalita.core.OperationRules
+import kalita.presentation.AgentHistoryStrings
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
@@ -337,25 +338,10 @@ private fun inboxBatchDescription(
     writtenCount: Int,
     plan: DuplicatePlan,
 ): String =
-    buildString {
-        append("Агент ($device): ")
-        if (totalCount == 1) {
-            append(
-                if (writtenCount > 0) {
-                    "подтверждена операция из «Входящих»"
-                } else {
-                    "черновик из «Входящих» уже есть в журнале"
-                },
-            )
-        } else {
-            append(
-                if (writtenCount > 0) {
-                    "подтверждено операций из «Входящих»: $writtenCount"
-                } else {
-                    "черновики из «Входящих» ($totalCount) уже есть в журнале"
-                },
-            )
-        }
-        if (plan.softDeletes.isNotEmpty()) append("; заменено записей ${plan.softDeletes.size}")
-        if (plan.updates.isNotEmpty()) append("; дополнено записей ${plan.updates.size}")
-    }
+    AgentHistoryStrings.inboxBatch(
+        device = device,
+        totalCount = totalCount,
+        writtenCount = writtenCount,
+        replacedCount = plan.softDeletes.size,
+        supplementedCount = plan.updates.size,
+    )

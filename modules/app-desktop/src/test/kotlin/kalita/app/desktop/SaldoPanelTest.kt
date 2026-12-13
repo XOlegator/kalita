@@ -7,6 +7,7 @@ import io.kotest.matchers.shouldBe
 import io.qt.widgets.QApplication
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
+import kalita.presentation.Strings
 import kalita.storage.mdb.createDemoFixture
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -76,7 +77,7 @@ class SaldoPanelTest {
             model.data(model.index(0, 3)).toString() shouldBe "251"
             model.data(model.index(0, 4)).toString() shouldBe "-151"
             // Total row:
-            model.data(model.index(1, 0)).toString() shouldBe "ИТОГО"
+            model.data(model.index(1, 0)).toString() shouldBe Strings.TOTAL
             model.data(model.index(1, 2)).toString() shouldBe "101"
             model.data(model.index(1, 3)).toString() shouldBe "251"
             model.data(model.index(1, 4)).toString() shouldBe "-151"

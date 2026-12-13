@@ -42,6 +42,9 @@ import androidx.core.net.toUri
 import kalita.agent.api.ReceiptImage
 import kalita.agent.api.ReceiptProposal
 import kalita.agent.api.RecognizerConfig
+import kalita.presentation.AndroidUiStrings
+import kalita.presentation.AndroidWorkflowStrings
+import kalita.presentation.AppStrings
 import kalita.presentation.Strings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -148,9 +151,9 @@ private fun CaptureHeaderBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Чек по фото", style = MaterialTheme.typography.titleLarge)
+        Text(AndroidUiStrings.CAPTURE_TITLE, style = MaterialTheme.typography.titleLarge)
         Row {
-            TextButton(onClick = onSettings, enabled = !busy) { Text("Настройки") }
+            TextButton(onClick = onSettings, enabled = !busy) { Text(AndroidWorkflowStrings.CAPTURE_SETTINGS) }
             TextButton(onClick = onCancel, enabled = !busy) { Text(Strings.CANCEL) }
         }
     }
@@ -165,16 +168,25 @@ private fun CaptureRecognizeFooter(
     Box(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
         Button(
             onClick = {
-                runWithPreparedImages(env, "Не удалось распознать чек") { images -> env.callbacks.onRecognize(images) }
+                runWithPreparedImages(
+                    env,
+                    AndroidWorkflowStrings.CAPTURE_FAILED,
+                ) { images -> env.callbacks.onRecognize(images) }
             },
             enabled = !ui.busy && ui.frames.isNotEmpty() && config != null,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         ) {
             if (ui.busy) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                Text("  Распознаём…")
+                Text(AndroidWorkflowStrings.CAPTURE_RECOGNIZING)
             } else {
-                Text(if (ui.frames.isEmpty()) "Распознать" else "Распознать (${ui.frames.size})")
+                Text(
+                    if (ui.frames.isEmpty()) {
+                        AndroidUiStrings.CAPTURE_RECOGNIZE
+                    } else {
+                        AndroidUiStrings.recognizeCount(ui.frames.size)
+                    },
+                )
             }
         }
     }
@@ -214,7 +226,7 @@ private fun runSerbianQrCapture(env: CaptureBodyEnv) {
             .onSuccess { proposal ->
                 env.ui.frames.clear()
                 env.callbacks.onRecognized(proposal)
-            }.onFailure { env.ui.error = it.message ?: "Не удалось проверить QR" }
+            }.onFailure { env.ui.error = it.message ?: AndroidWorkflowStrings.CAPTURE_QR_FAILED }
     }
 }
 
@@ -222,14 +234,14 @@ private fun sendReceiptToChat(env: CaptureBodyEnv) {
     env.ui.error = null
     val prompt = env.callbacks.onManualPrompt(env.ui.frames.size)
     if (prompt == null) {
-        env.ui.error = "Нет открытой базы"
+        env.ui.error = AppStrings.NO_DATABASE_OPEN
     } else {
         env.ui.busy = true
         val snapshot = env.ui.frames.toList()
         env.scope.launch {
             val sent = runCatching { sendReceiptFramesToApp(env.context, env.dispatchers, snapshot, prompt) }
             env.ui.busy = false
-            sent.onFailure { env.ui.error = it.message ?: "Не удалось открыть выбор приложения" }
+            sent.onFailure { env.ui.error = it.message ?: AndroidWorkflowStrings.CAPTURE_OPEN_CHOOSER_FAILED }
         }
     }
 }
@@ -238,9 +250,11 @@ private fun pasteReplyFromClipboard(env: CaptureBodyEnv) {
     env.ui.error = null
     val pasted = readClipboard(env.context)
     if (pasted.isBlank()) {
-        env.ui.error = "Буфер обмена пуст — скопируйте ответ чата"
+        env.ui.error = AndroidWorkflowStrings.CAPTURE_CLIPBOARD_EMPTY
     } else {
-        runWithPreparedImages(env, "Ответ не разобран") { images -> env.callbacks.onImportReply(pasted, images) }
+        runWithPreparedImages(env, AndroidWorkflowStrings.CAPTURE_REPLY_PARSE_FAILED) { images ->
+            env.callbacks.onImportReply(pasted, images)
+        }
     }
 }
 

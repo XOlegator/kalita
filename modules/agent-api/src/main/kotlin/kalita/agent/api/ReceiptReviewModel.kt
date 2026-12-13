@@ -8,6 +8,9 @@ import kalita.core.DuplicateCandidate
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
 import kalita.core.OperationRules
+import kalita.i18n.I18n
+import kalita.presentation.ReceiptStrings
+import kalita.presentation.Strings
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -75,7 +78,7 @@ class ReceiptReviewModel(
      * compares the receipt's grand total as a whole against itemized documents and single summary rows).
      */
     fun duplicateCandidates(): List<DuplicateCandidate> =
-        drafts().mapIndexedTo(ArrayList()) { i, d -> DuplicateCandidate("Операция ${i + 1}", d) }
+        drafts().mapIndexedTo(ArrayList()) { i, d -> DuplicateCandidate(ReceiptStrings.operationLabel(i + 1), d) }
 
     /**
      * Budget items offered for a line: the expense branch (everything when the type has no branch),
@@ -147,22 +150,43 @@ class ReceiptReviewModel(
         }
     }
 
-    /** Human-readable reasons «Сохранить» is blocked; empty when the receipt can be written. */
+    /** Human-readable reasons Save is blocked; empty when the receipt can be written. */
     fun problems(): List<String> {
         val out = ArrayList<String>()
-        if (rows.isEmpty()) out += "В чеке нет ни одной строки"
-        if (accountFromId == null) out += "Не выбран счёт, с которого оплачено"
-        if (date == null) out += "Не указана дата"
+        if (rows.isEmpty()) out += I18n.t("receipt.review.empty_lines", "Receipt has no lines")
+        if (accountFromId == null) out += I18n.t("receipt.review.no_account", "No payment account selected")
+        if (date == null) out += I18n.t("receipt.review.no_date", "No date specified")
         rows.forEachIndexed { i, r ->
             val n = i + 1
             val amt = r.amount
-            if (amt == null || amt.signum() <= 0) out += "Строка $n: сумма должна быть больше нуля"
-            if (r.budgetItemId == null) out += "Строка $n: не выбрана статья"
+            if (amt == null || amt.signum() <= 0) {
+                out +=
+                    I18n.t(
+                        "receipt.review.non_positive_amount",
+                        "Line {row}: amount must be greater than zero",
+                        mapOf("row" to n),
+                    )
+            }
+            if (r.budgetItemId == null) {
+                out +=
+                    I18n.t(
+                        "receipt.review.no_category",
+                        "Line {row}: no category selected",
+                        mapOf("row" to n),
+                    )
+            }
         }
         if (out.isEmpty()) {
             val rules = OperationRules(dataset)
             drafts().forEach { d ->
-                rules.validate(d).forEach { out += "Операция «${d.comment.orEmpty()}»: ${it.name}" }
+                rules.validate(d).forEach {
+                    out +=
+                        I18n.t(
+                            "receipt.review.op_error",
+                            "Operation \"{comment}\": {error}",
+                            mapOf("comment" to d.comment.orEmpty(), "error" to Strings.validationError(it)),
+                        )
+                }
             }
         }
         return out

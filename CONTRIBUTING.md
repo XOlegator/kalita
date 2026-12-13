@@ -112,5 +112,6 @@ The `reuse` hook itself needs the [reuse](https://github.com/fsfe/reuse-tool) CL
 
 ## Related References
 
+- Translating Kalita (GNU Gettext / Poedit guide): [docs/translating.md](docs/translating.md)
 - Release flow and version discipline: [docs/releasing.md](docs/releasing.md)
 - Project context and working rules: [AGENTS.md](AGENTS.md)

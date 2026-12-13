@@ -153,7 +153,7 @@ private fun textPrompt(
 internal fun registerPrompts(server: Server) {
     server.addPrompt(
         name = "log_daily_spending",
-        description = "Внести траты за день: расспросить про сегодняшние операции и добавить их через предпросмотр.",
+        description = "Log daily spending: ask about today's operations and add them via a preview.",
         arguments = emptyList(),
     ) { _ ->
         GetPromptResult(
@@ -161,11 +161,11 @@ internal fun registerPrompts(server: Server) {
                 listOf(
                     textPrompt(
                         Role.User,
-                        "Расспроси пользователя о сегодняшних доходах и расходах (сумма, статья, счёт, " +
-                            "контрагент). Для каждого названия вызови resolve, чтобы найти id в справочниках " +
-                            "или уточнить при неоднозначности. Собери операции и вызови add_operations с " +
-                            "dry_run=true, покажи предпросмотр пользователю и только после подтверждения " +
-                            "вызови add_operations ещё раз без dry_run (или с режимом draft/write подключения).",
+                        "Ask the user about today's income and expenses (amount, category, account, " +
+                            "counterparty). Call resolve for each name to find dictionary ids or clarify " +
+                            "ambiguities. Collect operations and call add_operations with dry_run=true, show " +
+                            "the preview to the user, and only after confirmation call add_operations again " +
+                            "without dry_run (or using the connection's draft/write mode).",
                     ),
                 ),
         )
@@ -178,32 +178,33 @@ internal fun registerPrompts(server: Server) {
 private fun registerProcessReceiptPrompt(server: Server) {
     server.addPrompt(
         name = "process_receipt",
-        description = "Разнести чек: превратить позиции чека в операции по статьям.",
+        description = "Process receipt: turn receipt items into categorized operations.",
         arguments =
             listOf(
                 PromptArgument(
                     name = "receipt",
-                    description = "Путь к файлу чека или фото",
+                    description = "Path to the receipt file or photo",
                     required = false,
                     title = null,
                 ),
             ),
     ) { request ->
         val receipt = request.arguments?.get("receipt")
-        val receiptLine = receipt?.let { "Чек: $it. " }.orEmpty()
+        val receiptLine = receipt?.let { "Receipt: $it. " }.orEmpty()
         GetPromptResult(
             messages =
                 listOf(
                     textPrompt(
                         Role.User,
                         receiptLine +
-                            "Распознай позиции чека (сам, по фото/файлу). Вызови get_context и resolve " +
-                            "для счёта оплаты и статей, затем get_receipt_hints по текстам позиций — при " +
-                            "высокой уверенности выбирай статью из подсказки. Отправь чек в «Входящие черновики» " +
-                            "через propose_receipt: в Kalita откроется окно проверки, пользователь поправит статьи и " +
-                            "сохранит или отклонит. Затем вызови get_receipt_proposal с waitSeconds и посмотри, что " +
-                            "он исправил, — это учится на будущее. Сам не записывай операции чека без проверки, " +
-                            "разве что передаёшь группу черновиков через add_operations(receipt=...).",
+                            "Recognize the receipt items from the photo/file. Call get_context and resolve " +
+                            "for the payment account and categories, then get_receipt_hints for item texts " +
+                            "— pick the hinted category when confidence is high. Send the receipt to " +
+                            "Unified Inbox via propose_receipt: Kalita will open the review window so the " +
+                            "user can adjust categories and save or reject it. Then call get_receipt_proposal " +
+                            "with waitSeconds and inspect any corrections — Kalita learns for next time. Do " +
+                            "not write receipt operations without review unless submitting drafts via " +
+                            "add_operations(receipt=...).",
                     ),
                 ),
         )
@@ -213,27 +214,28 @@ private fun registerProcessReceiptPrompt(server: Server) {
 private fun registerMonthlyAndSpendingPrompts(server: Server) {
     server.addPrompt(
         name = "monthly_summary",
-        description = "Итоги месяца: сводка операций и остатков за месяц.",
+        description = "Monthly summary: overview of operations and balances for a month.",
         arguments =
             listOf(
                 PromptArgument(
                     name = "month",
-                    description = "Месяц в формате YYYY-MM, по умолчанию текущий",
+                    description = "Month in YYYY-MM format, defaults to the current month",
                     required = false,
                     title = null,
                 ),
             ),
     ) { request ->
         val month = request.arguments?.get("month")
-        val monthLine = month?.let { "за $it" } ?: "за текущий месяц"
+        val monthLine = month?.let { "for $it" } ?: "for the current month"
         GetPromptResult(
             messages =
                 listOf(
                     textPrompt(
                         Role.User,
-                        "Собери итоги $monthLine: вызови get_spending_summary (без dateFrom/dateTo для текущего " +
-                            "месяца, иначе с границами месяца $monthLine) для сводки по статьям, затем " +
-                            "get_balances для остатков по счетам. Представь сводку по статьям и итоговые остатки.",
+                        "Gather totals $monthLine: call get_spending_summary (without dateFrom/dateTo for " +
+                            "the current month, or with the month bounds $monthLine) for the category " +
+                            "breakdown, then get_balances for account balances. Present the category summary " +
+                            "and ending balances.",
                     ),
                 ),
         )
@@ -241,12 +243,12 @@ private fun registerMonthlyAndSpendingPrompts(server: Server) {
 
     server.addPrompt(
         name = "spending_on",
-        description = "Сколько потрачено на …: сумма расходов по одной статье/контрагенту.",
+        description = "Spending on …: total expenses for a category or counterparty.",
         arguments =
             listOf(
                 PromptArgument(
                     name = "category",
-                    description = "Статья бюджета или контрагент",
+                    description = "Budget category or counterparty",
                     required = true,
                     title = null,
                 ),
@@ -258,9 +260,9 @@ private fun registerMonthlyAndSpendingPrompts(server: Server) {
                 listOf(
                     textPrompt(
                         Role.User,
-                        "Вызови resolve(\"$category\") по статьям бюджета (и, если не найдено, по контрагентам), " +
-                            "затем list_operations с найденным id и посчитай сумму из поля aggregate. Ответь " +
-                            "суммой и периодом, за который она посчитана.",
+                        "Call resolve(\"$category\") on budget items (and counterparties if not found), " +
+                            "then call list_operations with the resolved id and read the sum from `aggregate`. " +
+                            "Reply with the total amount and the period covered.",
                     ),
                 ),
         )

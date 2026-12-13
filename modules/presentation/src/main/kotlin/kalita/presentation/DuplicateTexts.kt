@@ -11,13 +11,23 @@ import kalita.core.DuplicateReport
 import kalita.core.EnrichChange
 import kalita.core.EnrichField
 import kalita.core.OperationDraft
+import kalita.presentation.MsgRegistry.str
+import kalita.presentation.MsgRegistry.tpl
 import java.math.BigDecimal
 
 /**
- * Human-readable rendering of the duplicate control's findings (dev_plan.md «Контроль дублей»),
+ * Human-readable rendering of the duplicate control's findings (dev_plan.md Duplicate control),
  * shared by the Qt dialogs and the Compose screens so the wording stays the same on both shells.
  */
 object DuplicateTexts {
+    private val noDate by str("duplicates.no_date", "no date")
+    private val fromAccountPrefix by str("duplicates.from_account_prefix", " · from account ")
+    private val toAccountPrefix by str("duplicates.to_account_prefix", " · to account ")
+    private val tplTotalNewOps by tpl(
+        "duplicates.total_new_operations",
+        "Total across {count} new operations: ",
+    )
+
     /** One draft the person is about to write. */
     fun draft(
         dataset: Dataset,
@@ -26,18 +36,18 @@ object DuplicateTexts {
     ): String =
         buildString {
             append(label).append(": ")
-            append(draft.date?.let(Formatter::date) ?: "без даты").append(" · ")
+            append(draft.date?.let(Formatter::date) ?: noDate).append(" · ")
             append(Formatter.amount(draft.amount ?: BigDecimal.ZERO))
             draft.budgetItemId?.let { append(" · ").append(nameOrId(dataset.budgetItem(it)?.name, it)) }
-            draft.accountFrom?.let { append(" · со счёта ").append(nameOrId(dataset.account(it)?.name, it)) }
-            draft.accountTo?.let { append(" · на счёт ").append(nameOrId(dataset.account(it)?.name, it)) }
+            draft.accountFrom?.let { append(fromAccountPrefix).append(nameOrId(dataset.account(it)?.name, it)) }
+            draft.accountTo?.let { append(toAccountPrefix).append(nameOrId(dataset.account(it)?.name, it)) }
             draft.counterpartyId?.let { append(" · ").append(nameOrId(dataset.counterparty(it)?.name, it)) }
             draft.comment?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
         }
 
     /**
      * One journal row a finding points at.
-     * An expense has no «Счёт-Куда» and an income no «Счёт-Откуда» — the empty one is left out.
+     * An expense has no To account and an income no From account — the empty one is left out.
      */
     fun row(
         dataset: Dataset,
@@ -52,9 +62,7 @@ object DuplicateTexts {
             op.accountTo?.let { append(" → ").append(nameOrId(dataset.account(it)?.name, it)) }
             op.counterpartyId?.let { append(" · ").append(nameOrId(dataset.counterparty(it)?.name, it)) }
             op.comment?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
-            if (d.accountFromMismatch ||
-                d.accountToMismatch
-            ) {
+            if (d.accountFromMismatch || d.accountToMismatch) {
                 append("  (").append(Strings.DUPLICATES_ACCOUNTS_DIFFER).append(")")
             }
         }
@@ -68,7 +76,7 @@ object DuplicateTexts {
         buildString {
             val drafts = finding.candidates.mapNotNull { candidates.getOrNull(it)?.draft }
             if (finding.candidates.size > 1) {
-                append("Итого по ").append(finding.candidates.size).append(" новым операциям: ")
+                append(tplTotalNewOps.format("count" to finding.candidates.size))
                 append(Formatter.amount(drafts.fold(BigDecimal.ZERO) { s, d -> s + (d.amount ?: BigDecimal.ZERO) }))
                 drafts.firstOrNull()?.date?.let { append(" · ").append(Formatter.date(it)) }
             } else {
@@ -81,11 +89,9 @@ object DuplicateTexts {
                     ),
                 )
             }
-            append(
-                "\n",
-            ).append(
-                Strings.DUPLICATES_MATCHES,
-            ).append(" (")
+            append("\n")
+                .append(Strings.DUPLICATES_MATCHES)
+                .append(" (")
                 .append(DuplicateStrings.duplicateDiff(finding.difference))
                 .append("):")
             finding.rows.forEach { append("\n  • ").append(row(dataset, it)) }
@@ -95,7 +101,7 @@ object DuplicateTexts {
             }
         }
 
-    /** The whole check's text — what «Отложить» keeps in a receipt's draft and what a manual «Проверить» shows. */
+    /** The whole check's text — what Later keeps in a receipt's draft and what a manual Check shows. */
     fun report(
         dataset: Dataset,
         candidates: List<DuplicateCandidate>,
@@ -107,11 +113,11 @@ object DuplicateTexts {
             if (report.truncated) "\n\n" + Strings.DUPLICATES_TRUNCATED else ""
     }
 
-    /** One «дополнить старую запись» line: «Статья: Продукты», «Комментарий: Хлеб, молоко». */
+    /** One "enrich old entry" line: e.g. "Category: Groceries", "Comment: Bread, milk". */
     fun change(
         dataset: Dataset,
         change: EnrichChange,
-    ): String = "${change.field.label}: ${value(dataset, change.field, change.value)}"
+    ): String = "${DuplicateStrings.enrichFieldLabel(change.field)}: ${value(dataset, change.field, change.value)}"
 
     private fun value(
         dataset: Dataset,

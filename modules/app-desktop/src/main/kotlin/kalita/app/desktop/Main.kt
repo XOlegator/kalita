@@ -3,12 +3,18 @@
 
 package kalita.app.desktop
 
+import io.qt.core.QLocale
 import io.qt.gui.QGuiApplication
 import io.qt.gui.QIcon
 import io.qt.gui.QPixmap
 import io.qt.widgets.QApplication
 import io.qt.widgets.QFileDialog
 import io.qt.widgets.QMessageBox
+import kalita.i18n.ExternalTranslations
+import kalita.i18n.I18n
+import kalita.presentation.AppStrings
+import kalita.presentation.KalitaTranslations
+import kalita.presentation.LanguageStrings
 import kalita.storage.mdb.countOperations
 import kalita.storage.mdb.createDemoFixture
 import java.io.File
@@ -80,9 +86,7 @@ internal fun launchOf(
         first in CLI_SUBCOMMANDS || first in CLI_OPTIONS -> Launch.Cli(cli(args))
         unknown != null ->
             Launch.Refused(
-                "Неизвестный параметр «$unknown».\n" +
-                    "`kalita --help` — команды для терминала и агентов (в том числе --version); " +
-                    "без параметров — запуск программы.",
+                AppStrings.cliUnknownOption(unknown),
             )
         else -> Launch.Gui
     }
@@ -133,6 +137,7 @@ fun main(args: Array<String>) {
     loadAppIcon()?.let { QApplication.setWindowIcon(it) }
 
     val settings = AppSettings.default()
+    val translationWarnings = initializeDesktopLocalization(settings)
     val controller = AppController(settings)
     val window = MainWindow(controller, settings)
 
@@ -145,16 +150,27 @@ fun main(args: Array<String>) {
         if (lastPath != null) {
             QMessageBox.warning(
                 window,
-                "Файл не найден",
-                "Последняя база «$lastPath» не найдена.\nВыберите базу вручную.",
+                AppStrings.FILE_NOT_FOUND_TITLE,
+                AppStrings.lastDbNotFound(lastPath),
             )
         }
         promptOpen(window)
     }
 
     window.show()
+    if (translationWarnings.isNotEmpty()) {
+        QMessageBox.warning(window, LanguageStrings.DIALOG_TITLE, translationWarnings.joinToString("\n"))
+    }
     QApplication.exec()
     QApplication.shutdown()
+}
+
+internal fun initializeDesktopLocalization(settings: AppSettings): List<String> {
+    KalitaTranslations.ensureInitialized()
+    val errors = ExternalTranslations.loadDirectory(settings.translationsDir)
+    I18n.setLanguage(settings.language)
+    QLocale.setDefault(QLocale(I18n.currentLocale.toLanguageTag()))
+    return errors.map { err -> LanguageStrings.loadWarning(err.filePath.fileName.toString(), err.reason) }
 }
 
 /** The same icon Linux packaging installs (`packaging/linux/kalita.png`), bundled as a plain
@@ -173,9 +189,9 @@ private fun promptOpen(window: MainWindow) {
     val dialogResult =
         QFileDialog.getOpenFileName(
             window,
-            "Открыть базу данных",
+            AppStrings.OPEN_DB_DIALOG_TITLE,
             System.getProperty("user.home"),
-            "Microsoft Access (*.mdb);;Все файлы (*)",
+            AppStrings.MDB_FILE_FILTER,
         )
     val path = dialogResult?.result
     if (!path.isNullOrEmpty()) {
@@ -204,6 +220,7 @@ private fun selfTest() {
     }
 
     val settings = AppSettings(Files.createTempDirectory("kalita-selftest-cfg"))
+    initializeDesktopLocalization(settings)
     val controller = AppController(settings)
     when (val result = controller.openDatabase(fixture)) {
         is OpenResult.Success -> {

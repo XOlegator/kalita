@@ -106,7 +106,7 @@ internal fun resolveOperationTypeOrExit(
                 }
             },
         )
-    printResolveFailure("тип операции ($typeWord)", typeWord, candidatesJson, output)
+    printResolveFailure("operation type ($typeWord)", typeWord, candidatesJson, output)
     throw ProgramResult(1)
 }
 
@@ -120,16 +120,16 @@ internal fun buildDraft(
     output: CliOutput,
 ): OperationDraft {
     val date = if (params.date.equals("today", ignoreCase = true)) today else LocalDate.parse(params.date)
-    val budgetItemId = resolveIdOrExit(resolveTool, params.category, ResolveKind.BudgetItem, "статью", output)
-    val accountFromId = resolveIdOrExit(resolveTool, params.account, ResolveKind.Account, "счёт", output)
+    val budgetItemId = resolveIdOrExit(resolveTool, params.category, ResolveKind.BudgetItem, "category", output)
+    val accountFromId = resolveIdOrExit(resolveTool, params.account, ResolveKind.Account, "account", output)
     val accountToId =
         params.accountTo?.let {
-            resolveIdOrExit(resolveTool, it, ResolveKind.Account, "счёт назначения", output)
+            resolveIdOrExit(resolveTool, it, ResolveKind.Account, "destination account", output)
         }
     val typeId = resolveOperationTypeOrExit(dataset, params.type, budgetItemId, output)
     val kind = dataset.operationType(typeId)?.kind
     val currencyId =
-        params.currency?.let { resolveIdOrExit(resolveTool, it, ResolveKind.Currency, "валюту", output) }
+        params.currency?.let { resolveIdOrExit(resolveTool, it, ResolveKind.Currency, "currency", output) }
             ?: OperationRules(dataset).defaults(kind, today).currencyId
     // Income (§5.1) credits accountTo only; expense debits accountFrom only; the single-flag CLI
     // shape only offers --account/--account-to, so an income draft's one --account names the target.

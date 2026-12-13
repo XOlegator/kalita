@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kalita.core.Dataset
 import kalita.core.JournalRow
+import kalita.presentation.AndroidScreenStrings
 import kalita.presentation.JournalState
 import kalita.presentation.Strings
 
@@ -84,6 +85,7 @@ internal data class JournalScreenActions(
     val onOpenDuplicateCheck: () -> Unit,
     val onMoveToNextcloud: () -> Unit,
     val onOpenFromNextcloud: () -> Unit,
+    val onOpenLanguage: () -> Unit,
 )
 
 @Composable
@@ -91,6 +93,7 @@ internal fun JournalScreen(
     state: JournalScreenState,
     actions: JournalScreenActions,
 ) {
+    check(LocalTranslationRevision.current >= 0L)
     // Confirms before a destructive soft-delete (FR-A4), same as the desktop grid's own QMessageBox.
     var confirmDelete by remember { mutableStateOf<JournalRow?>(null) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
@@ -108,7 +111,7 @@ internal fun JournalScreen(
         )
         JournalSyncAndFilters(state, actions, filtersOpen)
         Text(
-            "Доходы и расходы",
+            AndroidScreenStrings.INCOME_EXPENSES_TITLE,
             modifier = Modifier.padding(start = 16.dp, top = 8.dp),
             style = MaterialTheme.typography.titleLarge,
         )
@@ -121,7 +124,7 @@ internal fun JournalScreen(
         HorizontalDivider()
         if (state.readOnly) {
             Text(
-                "Только просмотр — база открыта в другом месте",
+                AndroidScreenStrings.JOURNAL_READ_ONLY_BANNER,
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
                 style = MaterialTheme.typography.labelMedium,
             )
@@ -225,7 +228,7 @@ private fun JournalOperationsList(
                 TextButton(
                     onClick = { olderCount = (olderCount + OLDER_ROWS_PAGE_SIZE).coerceAtMost(olderRows.size) },
                 ) {
-                    Text("Показать более ранние операции")
+                    Text(AndroidScreenStrings.JOURNAL_SHOW_OLDER)
                 }
             }
         }
@@ -245,11 +248,13 @@ private fun JournalSyncAndFilters(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (state.syncing) "Синхронизация…" else state.syncText,
+                if (state.syncing) AndroidScreenStrings.JOURNAL_SYNCING else state.syncText,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = actions.onSync, enabled = !state.syncing) { Text("Синхронизировать") }
+            TextButton(onClick = actions.onSync, enabled = !state.syncing) {
+                Text(AndroidScreenStrings.JOURNAL_SYNC)
+            }
         }
     }
     AnimatedVisibility(visible = filtersOpen) {

@@ -57,7 +57,7 @@ class AccountEditDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
+            ).localizeStandardButtons()
         buttons.accepted.connect(this::onAccept)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)

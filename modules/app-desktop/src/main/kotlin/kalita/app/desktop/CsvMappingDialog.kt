@@ -15,6 +15,7 @@ import io.qt.widgets.QWidget
 import kalita.plugin.api.BankTransaction
 import kalita.plugin.statement.CsvColumns
 import kalita.plugin.statement.StatementFilePlugin
+import kalita.presentation.DesktopStrings
 
 internal class CsvMappingDialog(
     parent: QWidget,
@@ -29,12 +30,11 @@ internal class CsvMappingDialog(
         private set
 
     init {
-        require(preview.rows.isNotEmpty()) { "CSV не содержит строк" }
-        setWindowTitle("Сопоставление колонок CSV")
+        require(preview.rows.isNotEmpty()) { DesktopStrings.CSV_EMPTY_ROWS }
+        setWindowTitle(DesktopStrings.CSV_TITLE)
         resize(CSV_DIALOG_WIDTH, CSV_DIALOG_HEIGHT)
         val layout = QVBoxLayout(this)
-        val hint =
-            QLabel("Выберите первую строку данных и назначение колонок. Номера строк не учитывают пустые строки.")
+        val hint = QLabel(DesktopStrings.CSV_HINT)
         hint.setWordWrap(true)
         layout.addWidget(hint)
         val form = QFormLayout()
@@ -45,7 +45,7 @@ internal class CsvMappingDialog(
             start.addItem("${index + 1}: ${row.joinToString(" | ").take(PREVIEW_MAX_CHARS)}")
         }
         start.setCurrentIndex(((preview.headerRow ?: -1) + 1).coerceIn(0, preview.rows.lastIndex))
-        form.addRow("Первая строка данных", start)
+        form.addRow(DesktopStrings.CSV_FIRST_ROW, start)
         val suggested = preview.suggestedColumns
         val defaults =
             listOf(
@@ -59,7 +59,18 @@ internal class CsvMappingDialog(
                 suggested?.id,
                 suggested?.status,
             )
-        val labels = listOf("Дата", "Сумма", "Расход", "Приход", "Валюта", "Описание", "Счёт", "ID", "Статус")
+        val labels =
+            listOf(
+                DesktopStrings.CSV_COL_DATE,
+                DesktopStrings.CSV_COL_AMOUNT,
+                DesktopStrings.CSV_COL_DEBIT,
+                DesktopStrings.CSV_COL_CREDIT,
+                DesktopStrings.CSV_COL_CURRENCY,
+                DesktopStrings.CSV_COL_DESCRIPTION,
+                DesktopStrings.CSV_COL_ACCOUNT,
+                DesktopStrings.CSV_COL_ID,
+                DesktopStrings.CSV_COL_STATUS,
+            )
         val width = preview.rows.maxOf { it.size }
         fields.forEachIndexed { i, combo ->
             combo.addItem("—")
@@ -82,7 +93,7 @@ internal class CsvMappingDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
+            ).localizeStandardButtons()
         buttons.accepted.connect(QMetaObject.Slot0 { import() })
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
@@ -92,13 +103,17 @@ internal class CsvMappingDialog(
         fun col(i: Int): Int? = (fields[i].currentIndex() - 1).takeIf { it >= 0 }
         val date = col(0)
         if (date == null) {
-            QMessageBox.warning(this, windowTitle(), "Выберите колонку даты.")
+            QMessageBox.warning(this, windowTitle(), DesktopStrings.CSV_PICK_DATE_COL)
             return
         }
         val columns = CsvColumns(date, col(1), col(2), col(3), col(4), col(5), col(6), col(7), col(8))
         transactions =
             runCatching { importer.importCsv(bytes, fileName, start.currentIndex(), columns) }.getOrElse { e ->
-                QMessageBox.warning(this, windowTitle(), "Не удалось прочитать CSV: ${e.message ?: e}")
+                QMessageBox.warning(
+                    this,
+                    windowTitle(),
+                    DesktopStrings.csvReadFailed(e.message ?: e.toString()),
+                )
                 return
             }
         accept()

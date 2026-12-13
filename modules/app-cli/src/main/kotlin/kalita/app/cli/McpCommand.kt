@@ -31,7 +31,7 @@ internal class McpCommand(
         "--connection",
         help =
             "Named agent connection (dev_plan.md §12.14/§12.15) set up in the desktop app's " +
-                "«Агенты» dialog or via `kalita agent add` — supplies mode and limits instead of " +
+                "Agents dialog or via `kalita agent add` — supplies mode and limits instead of " +
                 "--mode/--max-amount/--max-daily.",
     )
     private val mode by option("--mode")

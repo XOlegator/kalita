@@ -8,6 +8,7 @@ import kalita.core.DuplicateControl
 import kalita.core.DuplicatePlan
 import kalita.core.DuplicateScan
 import kalita.core.OperationDraft
+import kalita.presentation.HistoryStrings
 import kalita.storage.api.ChangeSetBuilder
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
@@ -24,9 +25,9 @@ fun AppController.addOperation(
 ): SubmitResult =
     submitChange(
         if (plan.updates.isEmpty() && plan.softDeletes.isEmpty()) {
-            "Добавить операцию"
+            HistoryStrings.HIST_ADD_OP
         } else {
-            "Добавить операцию (контроль дублей)"
+            HistoryStrings.HIST_ADD_OP_DUP
         },
     ) { builder ->
         if (0 in plan.inserts || plan.isEmpty) {
@@ -42,9 +43,9 @@ fun AppController.updateOperation(
 ): SubmitResult =
     submitChange(
         if (plan.updates.isEmpty() && plan.softDeletes.isEmpty()) {
-            "Изменить операцию"
+            HistoryStrings.HIST_EDIT_OP
         } else {
-            "Изменить операцию (контроль дублей)"
+            HistoryStrings.HIST_EDIT_OP_DUP
         },
     ) { builder ->
         builder.update(Table.Operations, id, draft.toOperationColumns())
@@ -60,12 +61,12 @@ internal fun applyDuplicatePlan(
 }
 
 fun AppController.softDeleteOperations(ids: List<Long>): SubmitResult =
-    submitChange("Удалить операции (${ids.size})") { builder ->
+    submitChange(HistoryStrings.histDeleteOperations(ids.size)) { builder ->
         for (id in ids) builder.softDelete(Table.Operations, id)
     }
 
 fun AppController.restoreOperations(ids: List<Long>): SubmitResult =
-    submitChange("Восстановить операции (${ids.size})") { builder ->
+    submitChange(HistoryStrings.histRestoreOperations(ids.size)) { builder ->
         for (id in ids) builder.restore(Table.Operations, id)
     }
 

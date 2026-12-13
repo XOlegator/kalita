@@ -237,8 +237,7 @@ internal class DuplicateSettingsDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
-        buttons.button(QDialogButtonBox.StandardButton.Cancel)?.setText(Strings.CANCEL)
+            ).localizeStandardButtons()
         buttons.accepted.connect(this::accept)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)

@@ -27,6 +27,9 @@ import androidx.compose.ui.platform.LocalContext
 import kalita.agent.api.ReceiptProposal
 import kalita.core.JournalColumn
 import kalita.core.SortKey
+import kalita.presentation.AndroidScreenStrings
+import kalita.presentation.AndroidUiStrings
+import kalita.presentation.AppStrings
 import kalita.presentation.Strings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,6 +58,7 @@ internal fun KalitaReadyHost(
     state: AndroidAppState.Ready,
     env: ReadyHostEnv,
 ) {
+    check(LocalTranslationRevision.current >= 0L)
     val journalState by controller.journal.state.collectAsState()
     val ui =
         remember(state) {
@@ -183,6 +187,7 @@ private fun rememberJournalActions(
         onOpenDuplicateCheck = { ui.showingDuplicateCheck = true },
         onMoveToNextcloud = { ui.nextcloudSetup = NextcloudSetupMode.MoveToNextcloud },
         onOpenFromNextcloud = { ui.nextcloudSetup = NextcloudSetupMode.OpenFromNextcloud },
+        onOpenLanguage = env.onOpenLanguage,
     )
 
 @Composable
@@ -226,7 +231,7 @@ private fun ReadySubScreenBackHandlers(
             (context as ComponentActivity).finish()
         } else {
             exitArmed = true
-            Toast.makeText(context, "Нажмите «Назад» ещё раз для выхода", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, AndroidScreenStrings.BACK_AGAIN_TO_EXIT, Toast.LENGTH_SHORT).show()
         }
     }
     BackHandler(enabled = nav.showingStatement) { nav.showingStatement = false }
@@ -332,14 +337,14 @@ private fun ReadyOverlayDialogs(
     if (ui.askNextReceipt) {
         AlertDialog(
             onDismissRequest = { ui.askNextReceipt = false },
-            title = { Text("Внести следующий чек?") },
+            title = { Text(AndroidUiStrings.CAPTURE_NEXT_QUESTION) },
             confirmButton = {
                 TextButton(onClick = {
                     ui.askNextReceipt = false
                     onNextReceipt()
-                }) { Text("📷 Следующий чек") }
+                }) { Text("📷 ${AndroidUiStrings.CAPTURE_NEXT_RECEIPT}") }
             },
-            dismissButton = { TextButton(onClick = { ui.askNextReceipt = false }) { Text("Нет") } },
+            dismissButton = { TextButton(onClick = { ui.askNextReceipt = false }) { Text(AppStrings.NO) } },
         )
     }
     ui.manualDuplicates?.let { pending ->

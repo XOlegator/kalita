@@ -18,6 +18,7 @@ import kalita.agent.api.AgentConnection
 import kalita.agent.api.AgentConnectionStore
 import kalita.agent.api.WriteLimits
 import kalita.agent.api.WriteMode
+import kalita.presentation.AppStrings
 import kalita.presentation.Strings
 import java.math.BigDecimal
 
@@ -56,7 +57,9 @@ class AgentConnectionsDialog(
         actionRow.addWidget(removeButton)
         layout.addLayout(actionRow)
 
-        val buttons = QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Close))
+        val buttons =
+            QDialogButtonBox(QDialogButtonBox.StandardButtons(QDialogButtonBox.StandardButton.Close))
+                .localizeStandardButtons()
         buttons.rejected.connect(this::accept)
         buttons.accepted.connect(this::accept)
         layout.addWidget(buttons)
@@ -163,7 +166,7 @@ private class AgentConnectionEditDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
+            ).localizeStandardButtons()
         buttons.accepted.connect(this::onOk)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
@@ -182,7 +185,8 @@ private class AgentConnectionEditDialog(
             QMessageBox.warning(
                 this,
                 Strings.EDIT_AGENT_CONNECTION_TITLE,
-                "${Strings.AGENT_CONNECTION_MAX_OPERATION}/${Strings.AGENT_CONNECTION_MAX_DAILY}: число или пусто",
+                "${Strings.AGENT_CONNECTION_MAX_OPERATION}/${Strings.AGENT_CONNECTION_MAX_DAILY}: " +
+                    AppStrings.AGENT_LIMIT_HINT,
             )
             return
         }

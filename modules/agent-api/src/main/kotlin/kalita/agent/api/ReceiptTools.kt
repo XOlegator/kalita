@@ -159,10 +159,10 @@ class ProposeReceiptTool(
             put("linesMatchReceiptTotal", p.total?.let { it.compareTo(linesTotal) == 0 })
             put(
                 "message",
-                "Окно проверки чека показано пользователю в программе Kalita " +
-                    "(если программа закрыта — появится при запуске). " +
-                    "Ничего не записано в базу: пользователь проверит статьи и сохранит или отклонит. " +
-                    "Результат — get_receipt_proposal.",
+                "Receipt review window is shown to the user in Kalita " +
+                    "(or will appear when Kalita starts). " +
+                    "Nothing has been written to the database yet: the user will review categories and save " +
+                    "or reject it. Check the outcome with get_receipt_proposal.",
             )
         }
     }

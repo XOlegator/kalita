@@ -28,7 +28,7 @@ class StatementFilePlugin :
     override val descriptor =
         PluginDescriptor(
             id = ID,
-            displayName = "Импорт выписки CSV / OFX",
+            displayName = "CSV / OFX statement import",
             version = PluginVersion(1, 0, 0),
             requiredApiVersion = PluginVersion(1, 1, 0),
         )

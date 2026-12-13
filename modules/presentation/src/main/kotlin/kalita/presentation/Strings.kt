@@ -5,434 +5,503 @@ package kalita.presentation
 
 import kalita.core.JournalColumn
 import kalita.core.ValidationError
+import kalita.presentation.MsgRegistry.str
+import kalita.presentation.MsgRegistry.tpl
+import kalita.presentation.MsgRegistry.tplPlural
 
-/** UI string resources (dev_plan.md §9.8). Default implementation is Russian — the only language. */
+/**
+ * UI string resources (dev_plan.md §9.8, §9.12).
+ * Source strings are in English and resolved dynamically through [kalita.i18n.I18n].
+ */
 object Strings {
+    private val colDate by str("column.date", "Date")
+    private val colAccountFrom by str("column.account_from", "From account")
+    private val colAmount by str("column.amount", "Amount")
+    private val colConvertedAmount by str("column.converted_amount", "Converted amount")
+    private val colOperationType by str("column.operation_type", "Type")
+    private val colBudgetItem by str("column.budget_item", "Category")
+    private val colCurrency by str("column.currency", "Currency")
+    private val colCounterparty by str("column.counterparty", "Counterparty")
+    private val colComment by str("column.comment", "Comment")
+    private val colAccountTo by str("column.account_to", "To account")
+    private val colRate by str("column.rate", "Rate")
+
+    private val errMissingDate by str("validation.missing_date", "Enter a date")
+    private val errMissingAmount by str("validation.missing_amount", "Enter an amount")
+    private val errNonPositiveAmount by str("validation.non_positive_amount", "Amount must be greater than zero")
+    private val errMissingCurrency by str("validation.missing_currency", "Select a currency")
+    private val errMissingBudgetItem by str("validation.missing_budget_item", "Select a category")
+    private val errMissingOpType by str("validation.missing_operation_type", "Select an operation type")
+    private val errMissingAccFrom by str("validation.missing_account_from", "Select a source account")
+    private val errMissingAccTo by str("validation.missing_account_to", "Select a destination account")
+    private val errOutsideSubtree by str(
+        "validation.budget_item_outside_subtree",
+        "Category does not belong to this operation type",
+    )
+
+    private val tplAccountClosed = tpl("account.closed_mark", "closed {date}")
+    private val tplConfirmDeleteRefs =
+        tplPlural(
+            "dialog.confirm_delete_with_refs",
+            """"{name}" is used in {count} operation.${'\n'}Delete anyway?""",
+            """"{name}" is used in {count} operations.${'\n'}Delete anyway?""",
+        )
+    private val tplConfirmDelete = tpl("dialog.confirm_delete", "Delete \"{name}\"?")
+    private val tplConfirmDeleteRate = tpl("dialog.confirm_delete_rate", "Delete rate {currency} on {date}?")
+    private val tplDuplicateWarning = tpl("dialog.duplicate_warning", "Item \"{name}\" already exists.")
+    private val tplConfirmDeleteOps =
+        tplPlural(
+            "journal.confirm_delete_operations",
+            "Delete the selected operation?",
+            "Delete {count} selected operations?",
+        )
+
     fun columnName(column: JournalColumn): String =
         when (column) {
-            JournalColumn.Date -> "Дата"
-            JournalColumn.AccountFrom -> "Счёт-Откуда"
-            JournalColumn.Amount -> "Сумма"
-            JournalColumn.ConvertedAmount -> "Сумма в пересчёте"
-            JournalColumn.OperationType -> "Тип операции"
-            JournalColumn.BudgetItem -> "Статья бюджета"
-            JournalColumn.Currency -> "Валюта"
-            JournalColumn.Counterparty -> "Кто/Кому"
-            JournalColumn.Comment -> "Комментарий"
-            JournalColumn.AccountTo -> "Счёт-Куда"
-            JournalColumn.Rate -> "Курс"
+            JournalColumn.Date -> colDate
+            JournalColumn.AccountFrom -> colAccountFrom
+            JournalColumn.Amount -> colAmount
+            JournalColumn.ConvertedAmount -> colConvertedAmount
+            JournalColumn.OperationType -> colOperationType
+            JournalColumn.BudgetItem -> colBudgetItem
+            JournalColumn.Currency -> colCurrency
+            JournalColumn.Counterparty -> colCounterparty
+            JournalColumn.Comment -> colComment
+            JournalColumn.AccountTo -> colAccountTo
+            JournalColumn.Rate -> colRate
         }
 
     fun validationError(error: ValidationError): String =
         when (error) {
-            ValidationError.MissingDate -> "Укажите дату"
-            ValidationError.MissingAmount -> "Укажите сумму"
-            ValidationError.NonPositiveAmount -> "Сумма должна быть больше нуля"
-            ValidationError.MissingCurrency -> "Укажите валюту"
-            ValidationError.MissingBudgetItem -> "Укажите статью бюджета"
-            ValidationError.MissingOperationType -> "Укажите тип операции"
-            ValidationError.MissingAccountFrom -> "Укажите счёт-откуда"
-            ValidationError.MissingAccountTo -> "Укажите счёт-куда"
-            ValidationError.BudgetItemOutsideTypeSubtree -> "Статья не относится к этому типу операции"
+            ValidationError.MissingDate -> errMissingDate
+            ValidationError.MissingAmount -> errMissingAmount
+            ValidationError.NonPositiveAmount -> errNonPositiveAmount
+            ValidationError.MissingCurrency -> errMissingCurrency
+            ValidationError.MissingBudgetItem -> errMissingBudgetItem
+            ValidationError.MissingOperationType -> errMissingOpType
+            ValidationError.MissingAccountFrom -> errMissingAccFrom
+            ValidationError.MissingAccountTo -> errMissingAccTo
+            ValidationError.BudgetItemOutsideTypeSubtree -> errOutsideSubtree
         }
 
-    const val JOURNAL_TITLE = "Журнал операций"
-    const val SALDO_TITLE = "Остатки"
-    const val FILTER_TITLE = "Фильтр"
-    const val OPERATION_TITLE = "Операция"
+    val JOURNAL_TITLE by str("journal.title", "Operations journal")
+    val SALDO_TITLE by str("saldo.title", "Balances")
+    val FILTER_TITLE by str("filter.title", "Filter")
+    val OPERATION_TITLE by str("operation.title", "Operation")
 
-    const val RECEIVED = "Получено"
-    const val SPENT = "Потрачено"
-    const val BALANCE = "Остаток"
-    const val TOTAL = "ИТОГО"
+    val RECEIVED by str("saldo.received", "Received")
+    val SPENT by str("saldo.spent", "Spent")
+    val BALANCE by str("saldo.balance", "Balance")
+    val TOTAL by str("saldo.total", "TOTAL")
 
-    const val SAVE = "Сохранить"
-    const val CANCEL = "Отмена"
-    const val CALCULATOR = "Калькулятор"
-    const val CALCULATOR_OK = "Ok"
-    const val DELETE = "Удалить"
-    const val NEW_OPERATION = "Новая операция"
+    val SAVE by str("common.save", "Save")
+    val CANCEL by str("common.cancel", "Cancel")
+    val CALCULATOR by str("common.calculator", "Calculator")
+    val CALCULATOR_OK by str("common.calculator_ok", "Ok")
+    val DELETE by str("common.delete", "Delete")
+    val NEW_OPERATION by str("operation.new", "New operation")
 
-    // Dictionary browser strings (FR-10…FR-14)
-    const val ACCOUNTS_TITLE = "Счета"
-    const val COUNTERPARTIES_TITLE = "Кто/Кому"
-    const val CURRENCIES_TITLE = "Валюты"
-    const val BUDGET_ITEMS_TITLE = "Статьи бюджета"
-    const val RATES_TITLE = "Курсы валют"
-    const val INFORMATION_TITLE = "Информация"
+    val ACCOUNTS_TITLE by str("dict.accounts", "Accounts")
+    val COUNTERPARTIES_TITLE by str("dict.counterparties", "Counterparties")
+    val CURRENCIES_TITLE by str("dict.currencies", "Currencies")
+    val BUDGET_ITEMS_TITLE by str("dict.budget_items", "Categories")
+    val RATES_TITLE by str("dict.rates", "Exchange rates")
+    val INFORMATION_TITLE by str("info.title", "Information")
 
-    const val ADD = "Добавить"
-    const val ADD_SUBLEVEL = "Подуровень"
-    const val EDIT = "Изменить"
-    const val RESTORE = "Восстановить"
-    const val SEARCH = "Поиск…"
-    const val SHOW_DELETED = "Показать удалённые"
-    const val MOVE_UP = "Вверх"
-    const val MOVE_DOWN = "Вниз"
-    const val RECEIPT_CATEGORIES = "Правила и словарь чеков…"
-    const val RECEIPT_CATEGORIZATION_TITLE = "Правила и словарь чеков"
-    const val RECEIPT_RULES = "Правила"
-    const val RECEIPT_DICTIONARY = "Мой словарь"
-    const val RECEIPT_BUILTIN = "Встроенный словарь"
-    const val RECEIPT_RULE_MERCHANT = "Продавец (точно)"
-    const val RECEIPT_CONTAINS = "Текст содержит"
-    const val RECEIPT_PHRASE = "Фраза"
-    const val RECEIPT_MEANING = "Значение"
-    const val RECEIPT_DEFAULT = "По умолчанию"
-    const val RECEIPT_ENABLED = "Включено"
-    const val RECEIPT_RESET = "Вернуть по умолчанию"
-    const val RECEIPT_HINT = "Правила проверяются сверху вниз. Укажите продавца и/или текст и статью расхода."
-    const val RECEIPT_DICTIONARY_HINT =
-        "Пользовательские фразы сопоставляются с текстом позиции чека; " +
-            "они не меняют встроенный словарь."
-    const val RECEIPT_BUILTIN_HINT =
-        "Встроенные сербские слова можно переназначить на статью расходов, " +
-            "отключить или вернуть исходное значение."
-    const val RECEIPT_INVALID =
-        "Проверьте строки: заполните условия и выберите доступную статью расхода; " +
-            "текст должен содержать буквы или цифры."
-    const val RECEIPT_BUILTIN_INVALID = "Укажите непустое значение для включённых встроенных слов."
-    const val RECEIPT_NO_DATABASE = "Сначала откройте базу."
-    const val RECEIPT_ERROR = "Не удалось прочитать или сохранить настройки чеков:"
-    const val RECEIPT_PARTIAL_SAVE =
-        "Часть изменений могла быть сохранена; повторите сохранение или откройте настройки заново."
+    val ADD by str("common.add", "Add")
+    val ADD_SUBLEVEL by str("dict.add_sublevel", "Subcategory")
+    val EDIT by str("common.edit", "Edit")
+    val RESTORE by str("common.restore", "Restore")
+    val SEARCH by str("common.search", "Search…")
+    val SHOW_DELETED by str("common.show_deleted", "Show deleted")
+    val MOVE_UP by str("dict.move_up", "Move up")
+    val MOVE_DOWN by str("dict.move_down", "Move down")
+    val RECEIPT_CATEGORIES by str("receipt.rules_menu", "Receipt rules & dictionary…")
+    val RECEIPT_CATEGORIZATION_TITLE by str("receipt.rules_title", "Receipt rules & dictionary")
+    val RECEIPT_RULES by str("receipt.rules_tab", "Rules")
+    val RECEIPT_DICTIONARY by str("receipt.dictionary_tab", "My dictionary")
+    val RECEIPT_BUILTIN by str("receipt.builtin_tab", "Built-in dictionary")
+    val RECEIPT_RULE_MERCHANT by str("receipt.rule_merchant", "Merchant (exact)")
+    val RECEIPT_CONTAINS by str("receipt.rule_contains", "Text contains")
+    val RECEIPT_PHRASE by str("receipt.phrase", "Phrase")
+    val RECEIPT_MEANING by str("receipt.meaning", "Meaning")
+    val RECEIPT_DEFAULT by str("receipt.default", "Default")
+    val RECEIPT_ENABLED by str("common.enabled", "Enabled")
+    val RECEIPT_RESET by str("common.reset_default", "Reset to default")
+    val RECEIPT_HINT by str(
+        "receipt.rules_hint",
+        "Rules are evaluated top to bottom. Specify a merchant and/or text and an expense category.",
+    )
+    val RECEIPT_DICTIONARY_HINT by str(
+        "receipt.dictionary_hint",
+        "Custom phrases are matched against receipt item text; they do not modify the built-in dictionary.",
+    )
+    val RECEIPT_BUILTIN_HINT by str(
+        "receipt.builtin_hint",
+        "Built-in Serbian terms can be reassigned to an expense category, disabled, or restored to defaults.",
+    )
+    val RECEIPT_INVALID by str(
+        "receipt.rules_invalid",
+        "Check rows: fill in conditions and select an active expense category; text must contain letters or digits.",
+    )
+    val RECEIPT_BUILTIN_INVALID by str(
+        "receipt.builtin_invalid",
+        "Provide a non-empty meaning for enabled built-in entries.",
+    )
+    val RECEIPT_NO_DATABASE by str("common.open_database_first", "Open a database first.")
+    val RECEIPT_ERROR by str("receipt.settings_error", "Failed to read or save receipt settings:")
+    val RECEIPT_PARTIAL_SAVE by str(
+        "receipt.partial_save",
+        "Some changes may have been saved; retry saving or reopen settings.",
+    )
 
-    const val CUT = "Вырезать"
-    const val PASTE = "Вставить"
-    const val PASTE_TO_ROOT = "Вставить в корень"
-    const val REFRESH = "Обновить"
+    val CUT by str("common.cut", "Cut")
+    val PASTE by str("common.paste", "Paste")
+    val PASTE_TO_ROOT by str("dict.paste_to_root", "Paste to root")
+    val REFRESH by str("common.refresh", "Refresh")
 
-    const val NAME = "Наименование"
-    const val ACCOUNT_CLOSED_ON = "Дата закрытия"
-    const val ACCOUNT_CLOSED_CHECK = "Ограничить срок активности (закрыт с даты):"
-    const val ACCOUNT_CLOSED_HINT =
-        "После этой даты счёт не показывается в «Остатках», если выбранный период целиком позже неё. " +
-            "Настройка хранится локально в файле Kalita, не в Data.mdb."
+    val NAME by str("common.name", "Name")
+    val ACCOUNT_CLOSED_ON by str("account.closed_on", "Closing date")
+    val ACCOUNT_CLOSED_CHECK by str("account.closed_check", "Limit active period (closed from date):")
+    val ACCOUNT_CLOSED_HINT by str(
+        "account.closed_hint",
+        "After this date, the account is hidden from Balances if the selected period is entirely later. " +
+            "Stored locally in Kalita settings, not in Data.mdb.",
+    )
 
-    fun accountClosedMark(dateText: String): String = "закрыт $dateText"
+    fun accountClosedMark(dateText: String): String = tplAccountClosed.format("date" to dateText)
 
-    const val CB_ID = "Код ЦБ"
-    const val DATE = "Дата"
-    const val RATE = "Курс"
-    const val CURRENCY = "Валюта"
-    const val ALL_CURRENCIES = "Все валюты"
-    const val FROM_DATE = "С"
-    const val TO_DATE = "По"
+    val CB_ID by str("currency.cb_code", "CB / ISO code")
+    val DATE by str("common.date", "Date")
+    val RATE by str("common.rate", "Rate")
+    val CURRENCY by str("common.currency", "Currency")
+    val ALL_CURRENCIES by str("rates.all_currencies", "All currencies")
+    val FROM_DATE by str("common.from_date", "From")
+    val TO_DATE by str("common.to_date", "To")
 
-    const val CONFIRM_DELETE_TITLE = "Подтверждение удаления"
+    val CONFIRM_DELETE_TITLE by str("dialog.confirm_delete_title", "Confirm deletion")
 
     fun confirmDeleteWithRefs(
         name: String,
         count: Int,
-    ): String = "«$name» используется в $count операциях.\nВсё равно удалить?"
+    ): String = tplConfirmDeleteRefs.format(count, "name" to name, "count" to count)
 
-    fun confirmDelete(name: String): String = "Удалить «$name»?"
+    fun confirmDelete(name: String): String = tplConfirmDelete.format("name" to name)
 
     fun confirmDeleteRate(
         currency: String,
         date: String,
-    ): String = "Удалить курс $currency на $date?"
+    ): String = tplConfirmDeleteRate.format("currency" to currency, "date" to date)
 
-    const val NAME_REQUIRED = "Наименование обязательно"
+    val NAME_REQUIRED by str("validation.name_required", "Name is required")
 
-    fun duplicateWarning(name: String): String = "Элемент «$name» уже существует."
+    fun duplicateWarning(name: String): String = tplDuplicateWarning.format("name" to name)
 
-    const val RATE_REQUIRED = "Укажите курс"
-    const val DATE_REQUIRED = "Укажите дату"
-    const val CURRENCY_REQUIRED = "Укажите валюту"
-    const val RATE_POSITIVE = "Курс должен быть больше нуля"
+    val RATE_REQUIRED by str("validation.rate_required", "Enter an exchange rate")
+    val DATE_REQUIRED by str("validation.date_required", "Enter a date")
+    val CURRENCY_REQUIRED by str("validation.currency_required", "Select a currency")
+    val RATE_POSITIVE by str("validation.rate_positive", "Exchange rate must be greater than zero")
 
-    // Journal (FR-20…FR-24)
-    const val JOURNAL_MENU = "Доходы/Расходы"
-    const val REDUCTION_CURRENCY = "Валюта приведения"
-    const val COPY = "Копировать"
-    const val SAVE_AND_CLOSE = "Сохранить и выйти"
-    const val ROW_COUNT_PREFIX = "Строк: "
-    const val SELECTED_SUM_PREFIX = "Выделено: "
-    const val EDIT_OPERATION = "Изменение операции"
-    const val COPY_OPERATION = "Копирование операции"
+    val JOURNAL_MENU by str("journal.menu", "Income / Expenses")
+    val REDUCTION_CURRENCY by str("journal.reduction_currency", "Reporting currency")
+    val COPY by str("common.copy", "Copy")
+    val SAVE_AND_CLOSE by str("operation.save_and_close", "Save and close")
+    val ROW_COUNT_PREFIX by str("journal.row_count_prefix", "Rows: ")
+    val SELECTED_SUM_PREFIX by str("journal.selected_sum_prefix", "Selected: ")
+    val EDIT_OPERATION by str("operation.edit", "Edit operation")
+    val COPY_OPERATION by str("operation.copy", "Copy operation")
 
-    const val AMOUNT = "Сумма"
-    const val OPERATION_TYPE = "Тип операции"
-    const val OPERATION_TYPE_AUTO_HINT = "Тип подставляется автоматически по выбранной статье"
-    const val BUDGET_ITEM = "Статья бюджета"
-    const val BUDGET_ITEM_CLEAR = "Без статьи"
-    const val COUNTERPARTY = "Кто/Кому"
-    const val ACCOUNT_FROM = "Счёт-Откуда"
-    const val ACCOUNT_TO = "Счёт-Куда"
-    const val COMMENT = "Комментарий"
+    val AMOUNT by str("common.amount", "Amount")
+    val OPERATION_TYPE by str("operation.type", "Operation type")
+    val OPERATION_TYPE_AUTO_HINT by str(
+        "operation.type_auto_hint",
+        "Type is filled automatically from the selected category",
+    )
+    val BUDGET_ITEM by str("common.category", "Category")
+    val BUDGET_ITEM_CLEAR by str("operation.no_category", "No category")
+    val COUNTERPARTY by str("common.counterparty", "Counterparty")
+    val ACCOUNT_FROM by str("common.account_from", "From account")
+    val ACCOUNT_TO by str("common.account_to", "To account")
+    val COMMENT by str("common.comment", "Comment")
 
-    fun confirmDeleteOperations(count: Int): String =
-        if (count == 1) {
-            "Удалить выбранную операцию?"
-        } else {
-            "Удалить выбранные операции ($count)?"
-        }
+    fun confirmDeleteOperations(count: Int): String = tplConfirmDeleteOps.format(count, "count" to count)
 
-    // History (FR-7)
-    const val HISTORY_TITLE = "История изменений"
-    const val HISTORY_TIME = "Время"
-    const val HISTORY_DESCRIPTION = "Описание"
-    const val HISTORY_DEVICE = "Источник"
-    const val HISTORY_EMPTY = "История изменений пуста"
+    val HISTORY_TITLE by str("history.title", "Change history")
+    val HISTORY_TIME by str("history.time", "Time")
+    val HISTORY_DESCRIPTION by str("history.description", "Description")
+    val HISTORY_DEVICE by str("history.source", "Source")
+    val HISTORY_EMPTY by str("history.empty", "Change history is empty")
 
-    // Aggregate footer
-    const val AGG_SUM = "Сумма"
-    const val AGG_MIN = "Мин"
-    const val AGG_MAX = "Макс"
-    const val AGG_AVG = "Среднее"
-    const val AGG_COUNT = "Количество"
+    val AGG_SUM by str("agg.sum", "Sum")
+    val AGG_MIN by str("agg.min", "Min")
+    val AGG_MAX by str("agg.max", "Max")
+    val AGG_AVG by str("agg.avg", "Avg")
+    val AGG_COUNT by str("agg.count", "Count")
 
-    // Filter panel (§6.3, FR-26…FR-28) and quick filter (§6.2)
-    const val ACCOUNT = "Счёт"
-    const val QUICK_FILTER_TITLE = "Быстрый фильтр"
-    const val FLAG_EMPTY = "Пустые"
-    const val FLAG_INVERTED = "Инверсия"
-    const val SHOW_SUBLEVELS = "Показывать подуровни"
-    const val APPLY = "Применить"
-    const val CLEAR_FILTER = "Очистить"
-    const val SAVE_FILTER = "Сохранить фильтр…"
-    const val LOAD_FILTER = "Загрузить фильтр…"
-    const val FAVORITES = "Избранное"
-    const val TO_QUICK_FILTER = "В быстрый фильтр"
-    const val ADD_INTERVAL = "Добавить интервал…"
-    const val SAVE_FILTER_PROMPT = "Имя фильтра:"
-    const val LOAD_FILTER_TITLE = "Загрузить фильтр"
-    const val NO_SAVED_FILTERS = "Нет сохранённых фильтров"
-    const val SUBSTRING_FILTER_PLACEHOLDER = "Фильтр по подстроке…"
-    const val FIND = "Найти"
-    const val FIND_NEXT = "Найти далее"
-    const val FIND_PROMPT = "Текст для поиска:"
-    const val FIND_NOT_FOUND = "Совпадений не найдено"
+    val ACCOUNT by str("common.account", "Account")
+    val QUICK_FILTER_TITLE by str("filter.quick_title", "Quick filter")
+    val FLAG_EMPTY by str("filter.empty", "Empty")
+    val FLAG_INVERTED by str("filter.inverted", "Invert")
+    val SHOW_SUBLEVELS by str("filter.show_sublevels", "Include subcategories")
+    val APPLY by str("common.apply", "Apply")
+    val CLEAR_FILTER by str("filter.clear", "Clear")
+    val SAVE_FILTER by str("filter.save_menu", "Save filter…")
+    val LOAD_FILTER by str("filter.load_menu", "Load filter…")
+    val FAVORITES by str("filter.favorites", "Favorites")
+    val TO_QUICK_FILTER by str("filter.to_quick", "To quick filter")
+    val ADD_INTERVAL by str("filter.add_interval", "Add interval…")
+    val SAVE_FILTER_PROMPT by str("filter.save_prompt", "Filter name:")
+    val LOAD_FILTER_TITLE by str("filter.load_title", "Load filter")
+    val NO_SAVED_FILTERS by str("filter.none_saved", "No saved filters")
+    val SUBSTRING_FILTER_PLACEHOLDER by str("filter.substring_placeholder", "Filter by text…")
+    val FIND by str("common.find", "Find")
+    val FIND_NEXT by str("common.find_next", "Find next")
+    val FIND_PROMPT by str("common.find_prompt", "Text to find:")
+    val FIND_NOT_FOUND by str("common.find_not_found", "No matches found")
 
-    const val DATE_MODE_TODAY = "Текущий день"
-    const val DATE_MODE_WEEK = "Текущая неделя"
-    const val DATE_MODE_MONTH = "Текущий месяц"
-    const val DATE_MODE_QUARTER = "Текущий квартал"
-    const val DATE_MODE_YEAR = "Текущий год"
-    const val DATE_MODE_ALL = "Все"
-    const val DATE_MODE_INTERVAL = "Интервал"
-    const val DATE_MODE_MULTI_INTERVAL = "Несколько интервалов"
-    const val DATE_QUARTER = "Квартал:"
-    const val DATE_MONTH = "Месяц:"
-    const val DATE_DAY = "День:"
-    const val DATE_INTERVAL = "Интервал:"
-    const val DATE_CURRENT = "Текущий"
-    const val DATE_MULTI_INTERVALS = "Интервальные периоды"
-    const val DATE_ANCHOR_TODAY = "Сегодня"
-    const val DATE_ANCHOR_YEAR_START = "Начало года"
-    const val DATE_ANCHOR_QUARTER_START = "Начало квартала"
-    const val DATE_ANCHOR_MONTH_START = "Начало месяца"
-    const val DATE_ANCHOR_WEEK_START = "Начало недели"
-    const val QUICK_FILTER_SHOW_IN_JOURNAL = "Показывать на панели «Доходы/Расходы»"
-    const val QUICK_FILTER_PICK_ICON = "Выбрать иконку"
-    const val QUICK_FILTER_REMOVE = "Убрать из быстрого фильтра"
-    const val FILTER_TOGGLE_FAVORITE = "В избранное / убрать"
-    const val FILTER_TOGGLE_QUICK = "В быстрый фильтр / убрать"
-    const val FILTER_DELETE_TOOLTIP = "Удалить сохранённый фильтр"
+    val DATE_MODE_TODAY by str("date.today", "Today")
+    val DATE_MODE_WEEK by str("date.week", "This week")
+    val DATE_MODE_MONTH by str("date.month", "This month")
+    val DATE_MODE_QUARTER by str("date.quarter", "This quarter")
+    val DATE_MODE_YEAR by str("date.year", "This year")
+    val DATE_MODE_ALL by str("date.all", "All")
+    val DATE_MODE_INTERVAL by str("date.interval", "Range")
+    val DATE_MODE_MULTI_INTERVAL by str("date.multi_interval", "Multiple ranges")
+    val DATE_QUARTER by str("date.label_quarter", "Quarter:")
+    val DATE_MONTH by str("date.label_month", "Month:")
+    val DATE_DAY by str("date.label_day", "Day:")
+    val DATE_INTERVAL by str("date.label_interval", "Range:")
+    val DATE_CURRENT by str("date.current", "Current")
+    val DATE_MULTI_INTERVALS by str("date.multi_intervals", "Date ranges")
+    val DATE_ANCHOR_TODAY by str("date.anchor_today", "Today")
+    val DATE_ANCHOR_YEAR_START by str("date.anchor_year_start", "Start of year")
+    val DATE_ANCHOR_QUARTER_START by str("date.anchor_quarter_start", "Start of quarter")
+    val DATE_ANCHOR_MONTH_START by str("date.anchor_month_start", "Start of month")
+    val DATE_ANCHOR_WEEK_START by str("date.anchor_week_start", "Start of week")
+    val QUICK_FILTER_SHOW_IN_JOURNAL by str("filter.quick_show_in_journal", "Show on Income / Expenses bar")
+    val QUICK_FILTER_PICK_ICON by str("filter.quick_pick_icon", "Choose icon")
+    val QUICK_FILTER_REMOVE by str("filter.quick_remove", "Remove from quick filter")
+    val FILTER_TOGGLE_FAVORITE by str("filter.toggle_favorite", "Toggle favorite")
+    val FILTER_TOGGLE_QUICK by str("filter.toggle_quick", "Toggle quick filter")
+    val FILTER_DELETE_TOOLTIP by str("filter.delete_tooltip", "Delete saved filter")
 
-    // Panels and layout (§6.1/§6.2, FR-40…FR-43)
-    const val PANEL_VISIBILITY = "Видимость панелей…"
-    const val PANEL_VISIBILITY_TITLE = "Видимость панелей"
-    const val FILTER_PANEL_VISIBLE = "Показывать панель фильтра"
-    const val INFORMATION_PANEL_VISIBLE = "Показывать панель информации"
-    const val COLUMN_VISIBILITY = "Видимость столбцов…"
-    const val COLUMN_VISIBILITY_TITLE = "Видимость столбцов"
-    const val HIDE_COLUMN = "Скрыть колонку"
-    const val PIN_COLUMN = "Зафиксировать колонку"
-    const val UNPIN_COLUMN = "Открепить колонку"
-    const val SHOW_ALL_COLUMNS = "Показать все колонки"
-    const val VIEW = "Вид"
-    const val TOOLBARS_SECTION = "Панели инструментов:"
-    const val TOOLBAR_OPS = "Операции"
-    const val TOOLBAR_CURRENCY = "Валюта приведения"
-    const val TOOLBAR_SEARCH = "Поиск"
-    const val TOOLBAR_QUICK_FILTERS = "Быстрые фильтры"
-    const val TOOLBAR_VIEW_LOCKED = "Вид (только перестановка)"
-    const val SAVE_VIEW = "Сохранить вид…"
-    const val LOAD_VIEW = "Загрузить вид…"
-    const val SAVE_VIEW_PROMPT = "Имя вида:"
-    const val LOAD_VIEW_TITLE = "Загрузить вид"
-    const val NO_SAVED_VIEWS = "Нет сохранённых видов"
+    val PANEL_VISIBILITY by str("view.panel_visibility_menu", "Panel visibility…")
+    val PANEL_VISIBILITY_TITLE by str("view.panel_visibility_title", "Panel visibility")
+    val FILTER_PANEL_VISIBLE by str("view.show_filter_panel", "Show filter panel")
+    val INFORMATION_PANEL_VISIBLE by str("view.show_info_panel", "Show information panel")
+    val COLUMN_VISIBILITY by str("view.column_visibility_menu", "Column visibility…")
+    val COLUMN_VISIBILITY_TITLE by str("view.column_visibility_title", "Column visibility")
+    val HIDE_COLUMN by str("view.hide_column", "Hide column")
+    val PIN_COLUMN by str("view.pin_column", "Pin column")
+    val UNPIN_COLUMN by str("view.unpin_column", "Unpin column")
+    val SHOW_ALL_COLUMNS by str("view.show_all_columns", "Show all columns")
+    val VIEW by str("view.menu_label", "View")
+    val TOOLBARS_SECTION by str("view.toolbars_section", "Toolbars:")
+    val TOOLBAR_OPS by str("view.toolbar_ops", "Operations")
+    val TOOLBAR_CURRENCY by str("view.toolbar_currency", "Reporting currency")
+    val TOOLBAR_SEARCH by str("view.toolbar_search", "Search")
+    val TOOLBAR_QUICK_FILTERS by str("view.toolbar_quick_filters", "Quick filters")
+    val TOOLBAR_VIEW_LOCKED by str("view.toolbar_view_locked", "View (reorder only)")
+    val SAVE_VIEW by str("view.save_menu", "Save view…")
+    val LOAD_VIEW by str("view.load_menu", "Load view…")
+    val SAVE_VIEW_PROMPT by str("view.save_prompt", "View name:")
+    val LOAD_VIEW_TITLE by str("view.load_title", "Load view")
+    val NO_SAVED_VIEWS by str("view.none_saved", "No saved views")
 
-    // Agent connections (§12.14/§12.15, FR-AG5)
-    const val AGENTS_MENU = "&Агенты"
-    const val AGENT_CONNECTIONS = "Подключения…"
-    const val AGENT_CONNECTIONS_TITLE = "Подключения агентов"
-    const val NO_AGENT_CONNECTIONS = "Нет подключений"
-    const val INBOX_MENU_ITEM = "Входящие черновики…"
-    const val INBOX_OPEN_AS_OPERATION = "Открыть как операцию…"
-    const val INBOX_OPEN_AS_RECEIPT = "Проверить в окне чека…"
-    const val INBOX_EXPAND_ALL = "Развернуть все"
-    const val INBOX_COLLAPSE_ALL = "Свернуть все"
-    const val INBOX_RECONCILE_STATEMENTS = "Сверка выписки…"
+    val AGENTS_MENU by str("menu.agents", "&Agents")
+    val AGENT_CONNECTIONS by str("agents.connections_menu", "Connections…")
+    val AGENT_CONNECTIONS_TITLE by str("agents.connections_title", "Agent connections")
+    val NO_AGENT_CONNECTIONS by str("agents.no_connections", "No connections")
+    val INBOX_MENU_ITEM by str("inbox.menu_item", "Pending drafts…")
+    val INBOX_OPEN_AS_OPERATION by str("inbox.open_as_operation", "Open as operation…")
+    val INBOX_OPEN_AS_RECEIPT by str("inbox.open_as_receipt", "Review in receipt window…")
+    val INBOX_EXPAND_ALL by str("inbox.expand_all", "Expand all")
+    val INBOX_COLLAPSE_ALL by str("inbox.collapse_all", "Collapse all")
+    val INBOX_RECONCILE_STATEMENTS by str("inbox.reconcile_statements", "Reconcile statement…")
 
-    // Receipt review window (§12.19)
-    const val RECEIPT_TITLE = "Чек от агента — проверка"
-    const val RECEIPT_MERCHANT = "Магазин"
-    const val RECEIPT_DATE = "Дата"
-    const val RECEIPT_ACCOUNT = "Оплачено со счёта"
-    const val RECEIPT_CURRENCY = "Валюта"
-    const val RECEIPT_MERGE = "Объединять строки с одной статьёй в одну операцию"
-    const val RECEIPT_COL_TEXT = "Позиция"
-    const val RECEIPT_COL_AMOUNT = "Сумма"
-    const val RECEIPT_COL_ITEM = "Статья"
-    const val RECEIPT_COL_AGENT = "Предложил агент"
-    const val RECEIPT_ADD_LINE = "Добавить строку"
-    const val RECEIPT_REMOVE_LINE = "Удалить строку"
-    const val RECEIPT_SHOW_IMAGE = "Показать снимок…"
-    const val RECEIPT_SAVE = "Сохранить в базу"
-    const val RECEIPT_REJECT = "Отклонить"
-    const val RECEIPT_LATER = "Позже"
-    const val RECEIPT_REJECT_REASON_TITLE = "Отклонить чек"
-    const val RECEIPT_REJECT_REASON = "Причина (агент её увидит; можно оставить пустой):"
-    const val RECEIPT_AGENT_ADDED = "— добавлена вами —"
-    const val RECEIPT_NO_ITEM = "— выберите статью —"
-    const val AGENT_CONNECTION_NAME = "Название"
-    const val AGENT_CONNECTION_MODE = "Режим"
-    const val AGENT_CONNECTION_MAX_OPERATION = "Максимум за операцию"
-    const val AGENT_CONNECTION_MAX_DAILY = "Максимум за сутки"
-    const val AGENT_MODE_READ_ONLY = "Только чтение"
-    const val AGENT_MODE_DRAFT = "Черновик (подтверждение в программе)"
-    const val AGENT_MODE_WRITE = "Запись"
-    const val EDIT_AGENT_CONNECTION_TITLE = "Подключение агента"
-    const val AGENT_CONNECTION_NAME_REQUIRED = "Укажите название подключения"
+    val RECEIPT_TITLE by str("receipt.review_title", "Receipt review")
+    val RECEIPT_MERCHANT by str("receipt.merchant", "Merchant")
+    val RECEIPT_DATE by str("receipt.date", "Date")
+    val RECEIPT_ACCOUNT by str("receipt.account", "Paid from account")
+    val RECEIPT_CURRENCY by str("receipt.currency", "Currency")
+    val RECEIPT_MERGE by str("receipt.merge_by_item", "Merge lines with the same category into one operation")
+    val RECEIPT_COL_TEXT by str("receipt.col_item", "Item")
+    val RECEIPT_COL_AMOUNT by str("receipt.col_amount", "Amount")
+    val RECEIPT_COL_ITEM by str("receipt.col_category", "Category")
+    val RECEIPT_COL_AGENT by str("receipt.col_agent", "Suggested by agent")
+    val RECEIPT_ADD_LINE by str("receipt.add_line", "Add line")
+    val RECEIPT_REMOVE_LINE by str("receipt.remove_line", "Remove line")
+    val RECEIPT_SHOW_IMAGE by str("receipt.show_image", "Show image…")
+    val RECEIPT_SAVE by str("receipt.save_to_db", "Save to database")
+    val RECEIPT_REJECT by str("receipt.reject", "Reject")
+    val RECEIPT_LATER by str("receipt.later", "Later")
+    val RECEIPT_REJECT_REASON_TITLE by str("receipt.reject_title", "Reject receipt")
+    val RECEIPT_REJECT_REASON by str("receipt.reject_reason", "Reason (visible to agent; optional):")
+    val RECEIPT_AGENT_ADDED by str("receipt.agent_added_by_user", "— added by you —")
+    val RECEIPT_NO_ITEM by str("receipt.no_category", "— choose category —")
+    val AGENT_CONNECTION_NAME by str("agents.connection_name", "Name")
+    val AGENT_CONNECTION_MODE by str("agents.connection_mode", "Mode")
+    val AGENT_CONNECTION_MAX_OPERATION by str("agents.max_per_operation", "Max per operation")
+    val AGENT_CONNECTION_MAX_DAILY by str("agents.max_per_day", "Max per day")
+    val AGENT_MODE_READ_ONLY by str("agents.mode_read_only", "Read-only")
+    val AGENT_MODE_DRAFT by str("agents.mode_draft", "Draft (confirm in app)")
+    val AGENT_MODE_WRITE by str("agents.mode_write", "Direct write")
+    val EDIT_AGENT_CONNECTION_TITLE by str("agents.edit_connection_title", "Agent connection")
+    val AGENT_CONNECTION_NAME_REQUIRED by str("agents.connection_name_required", "Enter connection name")
 
-    // Plugins (§9.11, FR-P1) and bank statement import (§11, FR-B1…FR-B6)
-    const val PLUGINS_MENU = "&Плагины"
-    const val MANAGE_PLUGINS = "Управление плагинами…"
-    const val PLUGINS_TITLE = "Плагины"
-    const val PLUGIN_SETTINGS = "Настройки…"
-    const val PLUGIN_ENABLED = "Включён"
-    const val PLUGIN_VERSION = "Версия"
-    const val PLUGIN_STATE = "Состояние"
-    const val PLUGIN_STATE_ACTIVE = "работает"
-    const val PLUGIN_STATE_DISABLED = "выключен"
-    const val PLUGIN_EXTERNAL = "внешний jar"
-    const val PLUGIN_NO_SETTINGS = "У этого плагина нет настроек"
-    const val PLUGIN_SECRET_STORED = "сохранено — введите, чтобы заменить"
-    const val PLUGIN_NONE = "Плагины не найдены"
-    const val BROWSE = "Обзор…"
+    val PLUGINS_MENU by str("menu.plugins", "&Plugins")
+    val MANAGE_PLUGINS by str("plugins.manage_menu", "Manage plugins…")
+    val PLUGINS_TITLE by str("plugins.title", "Plugins")
+    val PLUGIN_SETTINGS by str("plugins.settings_menu", "Settings…")
+    val PLUGIN_ENABLED by str("plugins.col_enabled", "Enabled")
+    val PLUGIN_VERSION by str("plugins.col_version", "Version")
+    val PLUGIN_STATE by str("plugins.col_state", "State")
+    val PLUGIN_STATE_ACTIVE by str("plugins.state_active", "active")
+    val PLUGIN_STATE_DISABLED by str("plugins.state_disabled", "disabled")
+    val PLUGIN_EXTERNAL by str("plugins.external_jar", "external jar")
+    val PLUGIN_NO_SETTINGS by str("plugins.no_settings", "This plugin has no settings")
+    val PLUGIN_SECRET_STORED by str("plugins.secret_stored", "saved — enter to replace")
+    val PLUGIN_NONE by str("plugins.none_found", "No plugins found")
+    val BROWSE by str("common.browse", "Browse…")
 
-    // Rates from the Internet (FR-R12; the original's «Сервис → Курсы из Интернета»)
-    const val RATES_FROM_INTERNET = "Курсы из Интернета…"
-    const val RATE_LOAD_TITLE = "Загрузка курсов"
-    const val RATE_LOAD_BUTTON = "Загрузить"
-    const val CLOSE = "Закрыть"
-    const val CURRENCY_CODE = "Код (ISO или ЦБ)"
-    const val BASE_CURRENCY_SET = "Сделать базовой"
-    const val BASE_CURRENCY_AUTO = "Базовая — автоматически"
-    const val BASE_CURRENCY_MARK = "базовая"
-    const val BASE_CURRENCY_MARK_AUTO = "базовая, определена автоматически"
-    const val BASE_CURRENCY_NONE =
-        "Базовая валюта не определена — выберите валюту и нажмите «Сделать базовой». " +
-            "Без неё суммы не пересчитываются."
-    const val BASE_CURRENCY_HINT =
-        "Базовая валюта — та, в которой заданы курсы остальных. " +
-            "Выбор хранится в настройках Kalita, не в файле базы."
-    const val RATES_LOAD_PERIOD = "Период"
-    const val RATES_PERIOD_TODAY = "Сегодня"
-    const val RATES_PERIOD_WEEK = "Последние 7 дней"
-    const val RATES_PERIOD_MONTH = "Последние 30 дней"
-    const val RATES_PERIOD_CUSTOM = "Свой период"
-    const val RATES_EMPTY = "Курсов пока нет"
-    const val ALL = "Все"
+    val RATES_FROM_INTERNET by str("rates.load_menu", "Download rates…")
+    val RATE_LOAD_TITLE by str("rates.load_title", "Download exchange rates")
+    val RATE_LOAD_BUTTON by str("rates.load_button", "Download")
+    val CLOSE by str("common.close", "Close")
+    val CURRENCY_CODE by str("currency.code", "Code (ISO or CB)")
+    val BASE_CURRENCY_SET by str("currency.make_base", "Set as base")
+    val BASE_CURRENCY_AUTO by str("currency.base_auto", "Base — automatic")
+    val BASE_CURRENCY_MARK by str("currency.base_mark", "base")
+    val BASE_CURRENCY_MARK_AUTO by str("currency.base_mark_auto", "base, detected automatically")
+    val BASE_CURRENCY_NONE by str(
+        "currency.base_none",
+        "No base currency detected — select a currency and click \"Set as base\". " +
+            "Amounts cannot be converted without it.",
+    )
+    val BASE_CURRENCY_HINT by str(
+        "currency.base_hint",
+        "The base currency is the one other exchange rates are quoted in. " +
+            "This choice is saved in Kalita settings, not in the database file.",
+    )
+    val RATES_LOAD_PERIOD by str("rates.period", "Period")
+    val RATES_PERIOD_TODAY by str("rates.period_today", "Today")
+    val RATES_PERIOD_WEEK by str("rates.period_week", "Last 7 days")
+    val RATES_PERIOD_MONTH by str("rates.period_month", "Last 30 days")
+    val RATES_PERIOD_CUSTOM by str("rates.period_custom", "Custom period")
+    val RATES_EMPTY by str("rates.empty", "No exchange rates yet")
+    val ALL by str("common.all", "All")
 
-    const val CURRENCY_RATE_TODAY = "Курс на сегодня"
-    const val CURRENCY_RATE_FROM_INTERNET = "Из Интернета"
-    const val CURRENCY_RATE_HINT =
-        "Сколько единиц основной валюты стоит одна единица новой. " +
-            "Без курса суммы в этой валюте не пересчитываются."
-    const val CURRENCY_RATE_INVALID = "Курс должен быть числом больше нуля"
-    const val CURRENCY_NO_RATE_QUESTION =
-        "Курс не задан — суммы в этой валюте не будут пересчитываться, пока его нет.\n\n" +
-            "Добавить валюту без курса?"
+    val CURRENCY_RATE_TODAY by str("currency.rate_today", "Rate for today")
+    val CURRENCY_RATE_FROM_INTERNET by str("currency.rate_from_internet", "From Internet")
+    val CURRENCY_RATE_HINT by str(
+        "currency.rate_hint",
+        "How many units of the base currency one unit of this currency costs. " +
+            "Without a rate, amounts in this currency are not converted.",
+    )
+    val CURRENCY_RATE_INVALID by str("currency.rate_invalid", "Rate must be a number greater than zero")
+    val CURRENCY_NO_RATE_QUESTION by str(
+        "currency.no_rate_question",
+        "No rate specified — amounts in this currency will not be converted until a rate is added.\n\n" +
+            "Add currency without a rate?",
+    )
 
-    const val RATE_LOAD_NO_SOURCE = "Нет включённого плагина загрузки курсов (меню «Плагины»)."
-    const val RATE_LOAD_NOTHING_NEW = "Новых курсов нет"
-    const val RATE_LOAD_UNMATCHED = "Нет в источнике (проверьте код валюты в справочнике)"
+    val RATE_LOAD_NO_SOURCE by str("rates.no_source", "No enabled rate-source plugin (see Plugins menu).")
+    val RATE_LOAD_NOTHING_NEW by str("rates.nothing_new", "No new rates")
+    val RATE_LOAD_UNMATCHED by str("rates.unmatched", "Not found in source (check currency code in Currencies)")
 
-    const val IMPORT_STATEMENT = "Импортировать выписку…"
-    const val BANK_MAPPINGS = "Соответствие счетов и валют…"
-    const val BANK_MAPPINGS_TITLE = "Соответствие банка и Kalita"
-    const val BANK_MAPPING_ACCOUNTS = "Клиент / счёт в банке → счёт Kalita"
-    const val BANK_MAPPING_CURRENCIES = "Валюта выписки → валюта Kalita"
-    const val BANK_MAPPING_REQUIRED = "Для импорта нужно сопоставить каждый счёт и валюту выписки"
-    const val NO_MAPPINGS = "Соответствий пока нет — они появятся при первом импорте"
-    const val IMPORT_TITLE = "Импорт выписки"
-    const val IMPORT_OPEN_TITLE = "Выберите файл выписки"
-    const val IMPORT_EXACT = "Точные совпадения"
-    const val IMPORT_SUMS = "Совпадения по сумме"
-    const val IMPORT_NEW = "Новые"
-    const val IMPORT_NOT_IN_BANK = "Нет в банке"
-    const val IMPORT_BANK_DATE = "Дата банка"
-    const val IMPORT_DESCRIPTION = "Описание"
-    const val IMPORT_JOURNAL_ROW = "Запись журнала"
-    const val IMPORT_JOURNAL_ROWS = "Записи журнала"
-    const val IMPORT_ACTION = "Действие"
-    const val IMPORT_ACTION_CREATE = "Создать"
-    const val IMPORT_ACTION_SKIP = "Пропустить"
-    const val IMPORT_ACTION_IGNORE = "Игнорировать навсегда"
-    const val IMPORT_SIMILAR = "Похожая запись на другом счёте"
-    const val IMPORT_NOTHING = "В выписке нет новых проведённых операций"
-    const val IMPORT_NOT_IN_BANK_HINT =
-        "Записи журнала по этому счёту за период выписки, которых банк не показал: " +
-            "наличные, ошибки ввода, неверный счёт."
+    val IMPORT_STATEMENT by str("import.statement_menu", "Import statement…")
+    val BANK_MAPPINGS by str("import.mappings_menu", "Account & currency mapping…")
+    val BANK_MAPPINGS_TITLE by str("import.mappings_title", "Bank & Kalita mapping")
+    val BANK_MAPPING_ACCOUNTS by str("import.mapping_accounts", "Bank client / account → Kalita account")
+    val BANK_MAPPING_CURRENCIES by str("import.mapping_currencies", "Statement currency → Kalita currency")
+    val BANK_MAPPING_REQUIRED by str(
+        "import.mapping_required",
+        "All statement accounts and currencies must be mapped before import",
+    )
+    val NO_MAPPINGS by str("import.no_mappings", "No mappings yet — they will appear on your first import")
+    val IMPORT_TITLE by str("import.title", "Statement import")
+    val IMPORT_OPEN_TITLE by str("import.open_title", "Choose statement file")
+    val IMPORT_EXACT by str("import.exact_matches", "Exact matches")
+    val IMPORT_SUMS by str("import.sum_matches", "Sum matches")
+    val IMPORT_NEW by str("import.new_entries", "New")
+    val IMPORT_NOT_IN_BANK by str("import.not_in_bank", "Not in bank")
+    val IMPORT_BANK_DATE by str("import.bank_date", "Bank date")
+    val IMPORT_DESCRIPTION by str("import.description", "Description")
+    val IMPORT_JOURNAL_ROW by str("import.journal_row", "Journal entry")
+    val IMPORT_JOURNAL_ROWS by str("import.journal_rows", "Journal entries")
+    val IMPORT_ACTION by str("import.action", "Action")
+    val IMPORT_ACTION_CREATE by str("import.action_create", "Create")
+    val IMPORT_ACTION_SKIP by str("import.action_skip", "Skip")
+    val IMPORT_ACTION_IGNORE by str("import.action_ignore", "Ignore forever")
+    val IMPORT_SIMILAR by str("import.similar_elsewhere", "Similar entry on another account")
+    val IMPORT_NOTHING by str("import.nothing_new", "No new posted transactions in this statement")
+    val IMPORT_NOT_IN_BANK_HINT by str(
+        "import.not_in_bank_hint",
+        "Journal entries for this account during the statement period not shown by the bank: " +
+            "cash, entry errors, wrong account.",
+    )
 
-    const val IMPORT_REMEMBER_RULE = "Запомнить"
-    const val IMPORT_REMEMBER_RULE_HINT =
-        "Запомнить выбранные статью и «Кто/кому» как правило для этого продавца — " +
-            "следующие выписки подставят их сами"
-    const val IMPORT_AMOUNT_TOLERANCE = "Допуск суммы (ед. валюты):"
+    val IMPORT_REMEMBER_RULE by str("import.remember_rule", "Remember")
+    val IMPORT_REMEMBER_RULE_HINT by str(
+        "import.remember_rule_hint",
+        "Save the selected category and counterparty as a rule for this merchant — " +
+            "future statements will fill them automatically",
+    )
+    val IMPORT_AMOUNT_TOLERANCE by str("import.amount_tolerance", "Amount tolerance (currency units):")
 
-    const val RULES_MENU = "Правила категоризации…"
-    const val RULES_TITLE = "Правила категоризации"
-    const val RULES_HINT =
-        "Новым операциям из выписки статья и «Кто/кому» подставляются по первому " +
-            "подходящему правилу сверху вниз, затем — по истории журнала."
-    const val RULE_FIELD = "Где искать"
-    const val RULE_MATCH = "Условие"
-    const val RULE_PATTERN = "Текст"
-    const val RULE_FIELD_MERCHANT = "Продавец"
-    const val RULE_FIELD_DESCRIPTION = "Описание"
-    const val RULE_FIELD_MCC = "MCC"
-    const val RULE_MATCH_CONTAINS = "содержит"
-    const val RULE_MATCH_STARTS = "начинается с"
-    const val RULE_MATCH_EQUALS = "равно"
+    val RULES_MENU by str("rules.menu", "Categorization rules…")
+    val RULES_TITLE by str("rules.title", "Categorization rules")
+    val RULES_HINT by str(
+        "rules.hint",
+        "New statement operations match the first applicable rule top-to-bottom, then fall back to journal history.",
+    )
+    val RULE_FIELD by str("rules.col_field", "Field")
+    val RULE_MATCH by str("rules.col_match", "Condition")
+    val RULE_PATTERN by str("rules.col_pattern", "Text")
+    val RULE_FIELD_MERCHANT by str("rules.field_merchant", "Merchant")
+    val RULE_FIELD_DESCRIPTION by str("rules.field_description", "Description")
+    val RULE_FIELD_MCC by str("rules.field_mcc", "MCC")
+    val RULE_MATCH_CONTAINS by str("rules.match_contains", "contains")
+    val RULE_MATCH_STARTS by str("rules.match_starts", "starts with")
+    val RULE_MATCH_EQUALS by str("rules.match_equals", "equals")
 
-    // Duplicate control (dev_plan.md «Контроль дублей», FR-R6)
-    const val DUPLICATES_TITLE = "Контроль дублей"
-    const val DUPLICATES_SETTINGS_MENU = "Контроль дублей…"
-    const val DUPLICATES_SCAN_MENU = "Проверить дубли за период…"
-    const val DUPLICATES_MODE = "Режим проверки"
-    const val DUPLICATES_MODE_ON_SAVE = "Проверять при каждом сохранении"
-    const val DUPLICATES_MODE_MANUAL = "Только по кнопке «Проверить»"
-    const val DUPLICATES_TOLERANCE = "Допуск суммы (ед. валюты)"
-    const val DUPLICATES_DAYS = "Окно вокруг даты, дней"
-    const val DUPLICATES_SAVE = "Сохранить настройки"
-    const val DUPLICATES_PERIOD = "Период"
-    const val DUPLICATES_SCAN = "Проверить"
-    const val DUPLICATES_CHECK_BUTTON = "Проверить дубли"
-    const val DUPLICATES_NONE = "Похожих операций в журнале не найдено."
-    const val DUPLICATES_PREFIX = "Возможные дубли в журнале (не доказательство):"
-    const val DUPLICATES_RECEIPT_HEADER = "Возможные дубли в журнале — проверка по чеку целиком (не по позициям):"
-    const val DUPLICATES_REPEAT_LABEL = "Повтор:"
-    const val DUPLICATES_EXPAND_LABEL = "Раскрытие:"
-    const val DUPLICATES_MATCHES = "Похожие записи журнала"
-    const val DUPLICATES_ALTERNATIVE = "…или:"
-    const val DUPLICATES_TRUNCATED = "Поиск был ограничен — часть похожих строк могла не попасть в проверку."
-    const val DUPLICATES_KEEP = "Оставить"
-    const val DUPLICATES_LESS_DETAIL = "менее подробная запись"
-    const val DUPLICATES_ENRICH = "Дополнить при выборе «Оставить и дополнить»:"
-    const val DUPLICATES_PERIOD_REVERSED = "Период заканчивается раньше, чем начинается."
-    const val DUPLICATES_ACCOUNTS_DIFFER = "счета отличаются"
-    const val DUPLICATES_ALL_REVIEWED = "Все похожие записи просмотрены."
+    val DUPLICATES_TITLE by str("duplicates.title", "Duplicate control")
+    val DUPLICATES_SETTINGS_MENU by str("duplicates.settings_menu", "Duplicate control…")
+    val DUPLICATES_SCAN_MENU by str("duplicates.scan_menu", "Check duplicates for period…")
+    val DUPLICATES_MODE by str("duplicates.mode", "Check mode")
+    val DUPLICATES_MODE_ON_SAVE by str("duplicates.mode_on_save", "Check on every save")
+    val DUPLICATES_MODE_MANUAL by str("duplicates.mode_manual", "Only on \"Check duplicates\" button")
+    val DUPLICATES_TOLERANCE by str("duplicates.tolerance", "Amount tolerance (currency units)")
+    val DUPLICATES_DAYS by str("duplicates.days_window", "Date window, days")
+    val DUPLICATES_SAVE by str("duplicates.save_settings", "Save settings")
+    val DUPLICATES_PERIOD by str("duplicates.period", "Period")
+    val DUPLICATES_SCAN by str("duplicates.scan", "Check")
+    val DUPLICATES_CHECK_BUTTON by str("duplicates.check_button", "Check duplicates")
+    val DUPLICATES_NONE by str("duplicates.none_found", "No similar operations found in the journal.")
+    val DUPLICATES_PREFIX by str("duplicates.prefix", "Possible duplicates in the journal (not proof):")
+    val DUPLICATES_RECEIPT_HEADER by str(
+        "duplicates.receipt_header",
+        "Possible duplicates in the journal — whole-receipt check (not per line):",
+    )
+    val DUPLICATES_REPEAT_LABEL by str("duplicates.repeat_label", "Repeat:")
+    val DUPLICATES_EXPAND_LABEL by str("duplicates.expand_label", "Expansion:")
+    val DUPLICATES_MATCHES by str("duplicates.matches", "Similar journal entries")
+    val DUPLICATES_ALTERNATIVE by str("duplicates.alternative", "…or:")
+    val DUPLICATES_TRUNCATED by str(
+        "duplicates.truncated",
+        "Search was capped — some similar rows might have been omitted.",
+    )
+    val DUPLICATES_KEEP by str("duplicates.keep", "Keep")
+    val DUPLICATES_LESS_DETAIL by str("duplicates.less_detailed", "less detailed entry")
+    val DUPLICATES_ENRICH by str("duplicates.enrich_prompt", "Fill in when choosing \"Keep and enrich\":")
+    val DUPLICATES_PERIOD_REVERSED by str("duplicates.period_reversed", "End date is earlier than start date.")
+    val DUPLICATES_ACCOUNTS_DIFFER by str("duplicates.accounts_differ", "accounts differ")
+    val DUPLICATES_ALL_REVIEWED by str("duplicates.all_reviewed", "All similar entries have been reviewed.")
 
-    // Unified inbox drafts (FR-AG4, §11.4, §12.19) and duplicate control
-    const val INBOX_TITLE = "Входящие черновики"
-    const val EDIT_INBOX_DRAFT = "Изменение черновика"
-    const val INBOX_POSSIBLE_DUPLICATES = "Похожие записи"
-    const val INBOX_DRAFT = "Черновик агента"
-    const val INBOX_WHOLE_RECEIPT = "Чек целиком"
-    const val DUPLICATES_QUESTION = "Что сделать с новыми операциями?"
+    val INBOX_TITLE by str("inbox.title", "Pending drafts")
+    val EDIT_INBOX_DRAFT by str("inbox.edit_draft", "Edit draft")
+    val INBOX_POSSIBLE_DUPLICATES by str("inbox.possible_duplicates", "Similar entries")
+    val INBOX_DRAFT by str("inbox.agent_draft", "Agent draft")
+    val INBOX_WHOLE_RECEIPT by str("inbox.whole_receipt", "Whole receipt")
+    val DUPLICATES_QUESTION by str("duplicates.question", "What should be done with the new operations?")
 }

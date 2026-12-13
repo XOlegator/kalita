@@ -22,6 +22,7 @@ import kalita.core.DateBound
 import kalita.core.DateCondition
 import kalita.core.DateInterval
 import kalita.core.FilterCondition
+import kalita.presentation.DesktopStrings
 import kalita.presentation.Strings
 import java.time.LocalDate
 import java.time.YearMonth
@@ -116,10 +117,10 @@ internal class DateFieldEditor :
 
         grid.addWidget(intervalRadio, ROW_INTERVAL, 0)
         val bounds = QGridLayout()
-        bounds.addWidget(QLabel("С"), 0, 0)
+        bounds.addWidget(QLabel(Strings.FROM_DATE), 0, 0)
         bounds.addWidget(fromControl.dateEdit, 0, 1)
         bounds.addWidget(fromControl.presetCombo, 1, 1)
-        bounds.addWidget(QLabel("По"), 0, 2)
+        bounds.addWidget(QLabel(Strings.TO_DATE), 0, 2)
         bounds.addWidget(toControl.dateEdit, 0, COL_TO_EDIT)
         bounds.addWidget(toControl.presetCombo, 1, COL_TO_EDIT)
         grid.addLayout(bounds, ROW_INTERVAL, 1, 2, GRID_SPAN_BOUNDS)
@@ -195,13 +196,13 @@ internal class DateFieldEditor :
     }
 
     private fun refreshPeriodTexts() {
-        quarterEdit.setText("${quarterValue.second} квартал ${quarterValue.first} г.")
+        quarterEdit.setText(DesktopStrings.quarterLabel(quarterValue.second, quarterValue.first))
         val qEnabled = !quarterCurrentCheck.isChecked()
         quarterEdit.setEnabled(qEnabled)
         quarterUpBtn.setEnabled(qEnabled)
         quarterDownBtn.setEnabled(qEnabled)
 
-        monthEdit.setText("${DATE_MONTH_NAMES[monthValue.monthValue - 1]} ${monthValue.year} г.")
+        monthEdit.setText("${localizedMonthName(monthValue.monthValue)} ${monthValue.year}")
         val mEnabled = !monthCurrentCheck.isChecked()
         monthEdit.setEnabled(mEnabled)
         monthUpBtn.setEnabled(mEnabled)

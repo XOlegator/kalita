@@ -11,6 +11,7 @@ import io.qt.widgets.QMessageBox
 import io.qt.widgets.QToolBar
 import io.qt.widgets.QWidget
 import kalita.core.CurrencyCatalog
+import kalita.presentation.AppStrings
 import kalita.presentation.DictionaryState
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
@@ -32,8 +33,13 @@ internal fun showSubmitOutcome(
 ) {
     when (result) {
         is SubmitResult.Applied -> onApplied()
-        is SubmitResult.Conflicts -> QMessageBox.warning(parent, "Конфликт", "Данные изменены извне.")
-        is SubmitResult.Failed -> QMessageBox.critical(parent, "Ошибка", result.reason)
+        is SubmitResult.Conflicts ->
+            QMessageBox.warning(
+                parent,
+                AppStrings.CONFLICT_TITLE,
+                AppStrings.CONFLICT_EXTERNAL,
+            )
+        is SubmitResult.Failed -> QMessageBox.critical(parent, AppStrings.ERROR_TITLE, result.reason)
     }
 }
 

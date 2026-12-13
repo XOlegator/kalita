@@ -17,8 +17,8 @@ SPDX-License-Identifier: GPL-3.0-only
     <style name="Theme.Kalita" parent="android:Theme.DeviceDefault.NoActionBar" />
 
     <!--
-        The boot splash (dev_plan.md Этап 10, FR-A8 "адаптивная компоновка и тема" — the same
-        срез's spirit, finishing the launch-time first impression): without any android:icon at
+        The boot splash (dev_plan.md stage 10, FR-A8 "adaptive layout and theme" — the same
+        slice spirit, finishing the launch-time first impression): without any android:icon at
         all (found live — the system showed a generic placeholder, not a Kalita identity, at every
         launch), the platform's own default splash had nothing to show either. Theme.SplashScreen
         (androidx.core:core-splashscreen) needs no AppCompat/Material Components, same as

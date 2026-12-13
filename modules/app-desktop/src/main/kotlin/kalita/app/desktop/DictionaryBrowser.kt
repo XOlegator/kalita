@@ -17,6 +17,7 @@ import io.qt.widgets.QTableView
 import io.qt.widgets.QToolBar
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
+import kalita.presentation.DesktopStrings
 import kalita.presentation.DictKind
 import kalita.presentation.Formatter
 import kalita.presentation.RateStrings
@@ -266,7 +267,7 @@ class DictionaryBrowser(
                 add("id: ${entry.id}")
                 if (entry.extra.isNotEmpty()) add(Strings.accountClosedMark(entry.extra))
             }
-        val deleted = if (entry.deleted) " [удалён]" else ""
+        val deleted = if (entry.deleted) DesktopStrings.DELETED_BADGE else ""
         infoLabel.setText("${entry.name ?: "—"}$deleted (${parts.joinToString(", ")})")
     }
 

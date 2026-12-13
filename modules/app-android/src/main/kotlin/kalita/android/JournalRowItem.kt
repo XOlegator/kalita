@@ -39,6 +39,7 @@ import kalita.core.Dataset
 import kalita.core.JournalColumn
 import kalita.core.JournalRow
 import kalita.core.OperationKind
+import kalita.presentation.AndroidScreenStrings
 import kalita.presentation.JournalRowFormatter
 import kalita.presentation.Strings
 
@@ -166,7 +167,10 @@ private fun JournalRowActionMenu(
             modifier =
                 Modifier.padding(4.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp)),
         ) {
-            Icon(painterResource(R.drawable.material_more_vert), contentDescription = "Действия с операцией")
+            Icon(
+                painterResource(R.drawable.material_more_vert),
+                contentDescription = AndroidScreenStrings.OPERATION_ACTIONS_DESC,
+            )
         }
         DropdownMenu(
             expanded = menuExpanded,

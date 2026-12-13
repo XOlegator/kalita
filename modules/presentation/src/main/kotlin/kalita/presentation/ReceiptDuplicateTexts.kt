@@ -8,6 +8,8 @@ import kalita.core.DuplicateFinding
 import kalita.core.DuplicateOperation
 import kalita.core.DuplicateReport
 import kalita.core.Operation
+import kalita.presentation.MsgRegistry.str
+import kalita.presentation.MsgRegistry.tpl
 import java.math.BigDecimal
 
 /** Kind of whole-receipt duplicate match shown in the receipt review window. */
@@ -19,7 +21,7 @@ enum class ReceiptDuplicateKind {
     EXPAND,
 }
 
-/** One line of the receipt review duplicate summary block (2026-12-12 mockup). */
+/** One line of the receipt review duplicate summary block. */
 data class ReceiptDuplicateLine(
     val kind: ReceiptDuplicateKind,
     val label: String,
@@ -31,6 +33,23 @@ data class ReceiptDuplicateLine(
  * shared by the desktop and Android shells.
  */
 object ReceiptDuplicateTexts {
+    private val tplOpDated by tpl("duplicates.receipt_op_dated", "operation from {date}")
+    private val repeatItemized by str(
+        "duplicates.receipt_repeat_itemized",
+        " — receipt already entered by line items, saving again is not recommended.",
+    )
+    private val repeatSingle by str(
+        "duplicates.receipt_repeat_single",
+        " — receipt already entered, saving again is not recommended.",
+    )
+    private val tplEntryDated by tpl("duplicates.receipt_entry_dated", "entry #{id} from {date}")
+    private val expandSuffix by str(
+        "duplicates.receipt_expand_suffix",
+        " — will be expanded into individual lines of this receipt.",
+    )
+    private val fromAccountPrefix by str("duplicates.from_account_prefix", " · from account ")
+    private val toAccountPrefix by str("duplicates.to_account_prefix", " · to account ")
+
     fun lines(
         dataset: Dataset,
         report: DuplicateReport,
@@ -97,18 +116,12 @@ object ReceiptDuplicateTexts {
         buildString {
             val first = finding.rows.first().operation
             val total = finding.rows.fold(BigDecimal.ZERO) { sum, d -> sum + (d.operation.amount ?: BigDecimal.ZERO) }
-            append("операция от ").append(first.date?.let(Formatter::date) ?: "—")
+            append(tplOpDated.format("date" to (first.date?.let(Formatter::date) ?: "—")))
             append(" · ").append(Formatter.amount(total))
             appendAccount(dataset, first)
             sourceLabel(dataset, finding.rows)?.let { append(" · ").append(it) }
             appendDifference(finding.difference)
-            append(
-                if (finding.rows.size > 1) {
-                    " — чек уже занесён по позициям, повторное сохранение нежелательно."
-                } else {
-                    " — чек уже занесён, повторное сохранение нежелательно."
-                },
-            )
+            append(if (finding.rows.size > 1) repeatItemized else repeatSingle)
         }
 
     private fun formatExpand(
@@ -117,8 +130,7 @@ object ReceiptDuplicateTexts {
     ): String =
         buildString {
             val op = finding.rows.single().operation
-            append("запись №").append(op.id)
-            append(" от ").append(op.date?.let(Formatter::date) ?: "—")
+            append(tplEntryDated.format("id" to op.id, "date" to (op.date?.let(Formatter::date) ?: "—")))
             append(" · ").append(Formatter.amount(op.amount ?: BigDecimal.ZERO))
             val itemName = op.budgetItemId?.let { nameOrId(dataset.budgetItem(it)?.name, it) }
             if (itemName != null) {
@@ -131,15 +143,15 @@ object ReceiptDuplicateTexts {
             }
             appendAccount(dataset, op)
             appendDifference(finding.difference)
-            append(" — будет раскрыта на отдельные строки этого чека.")
+            append(expandSuffix)
         }
 
     private fun StringBuilder.appendAccount(
         dataset: Dataset,
         op: Operation,
     ) {
-        op.accountFrom?.let { append(" · со счёта ").append(nameOrId(dataset.account(it)?.name, it)) }
-        op.accountTo?.let { append(" · на счёт ").append(nameOrId(dataset.account(it)?.name, it)) }
+        op.accountFrom?.let { append(fromAccountPrefix).append(nameOrId(dataset.account(it)?.name, it)) }
+        op.accountTo?.let { append(toAccountPrefix).append(nameOrId(dataset.account(it)?.name, it)) }
     }
 
     private fun StringBuilder.appendDifference(difference: BigDecimal) {

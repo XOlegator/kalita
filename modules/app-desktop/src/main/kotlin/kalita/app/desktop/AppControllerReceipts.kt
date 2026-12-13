@@ -19,6 +19,8 @@ import kalita.agent.api.saveUnifiedReceiptDraft
 import kalita.core.Dataset
 import kalita.core.DuplicatePlan
 import kalita.core.OperationKind
+import kalita.presentation.AppStrings
+import kalita.presentation.HistoryStrings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
 import kalita.storage.api.TempKey
@@ -71,7 +73,7 @@ fun AppController.pendingReceipts(): List<ReceiptProposal> =
 
 fun AppController.saveReceiptReviewDraft(model: ReceiptReviewModel) {
     synchronized(this) {
-        val dir = checkNotNull(currentDataDirectory) { "Нет открытой базы" }
+        val dir = checkNotNull(currentDataDirectory) { AppStrings.NO_DATABASE_OPEN }
         saveUnifiedReceiptDraft(dir, currentDataset(), model)
     }
 }
@@ -89,7 +91,7 @@ fun AppController.saveReceipt(
         val dir = currentDataDirectory
         val problems = model.problems()
         when {
-            dir == null -> SubmitResult.Failed("Нет открытой базы")
+            dir == null -> SubmitResult.Failed(AppStrings.NO_DATABASE_OPEN)
             problems.isNotEmpty() -> SubmitResult.Failed(problems.joinToString("\n"))
             else -> {
                 val drafts = model.drafts()
@@ -98,11 +100,12 @@ fun AppController.saveReceipt(
                         .filter { it in drafts.indices }
                         .map { drafts[it] }
                         .ifEmpty { if (plan.isEmpty) drafts else emptyList() }
-                val title = model.merchant?.trim()?.takeIf { it.isNotEmpty() } ?: "без названия"
-                val note = if (plan.updates.isEmpty() && plan.softDeletes.isEmpty()) "" else " (контроль дублей)"
+                val title =
+                    model.merchant?.trim()?.takeIf { it.isNotEmpty() } ?: HistoryStrings.HIST_RECEIPT_UNTITLED
+                val withDuplicates = plan.updates.isNotEmpty() || plan.softDeletes.isNotEmpty()
                 val insertedKeys = ArrayList<TempKey>(toInsert.size)
                 val (result, changeSetId) =
-                    submitChangeWithId("Чек: $title (${toInsert.size})$note") { builder ->
+                    submitChangeWithId(HistoryStrings.histReceipt(title, toInsert.size, withDuplicates)) { builder ->
                         for (draft in toInsert) {
                             val key = builder.nextTempKey()
                             insertedKeys += key

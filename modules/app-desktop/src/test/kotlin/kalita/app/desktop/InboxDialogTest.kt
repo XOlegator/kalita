@@ -26,6 +26,7 @@ import kalita.core.DuplicateAction
 import kalita.core.DuplicateCheckMode
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
+import kalita.presentation.DesktopStrings
 import kalita.presentation.Strings
 import kalita.storage.mdb.createDemoFixture
 import kalita.storage.mdb.createOperationFormFixture
@@ -461,14 +462,15 @@ class InboxDialogTest {
                         )?.toString()
                         .orEmpty()
                 }
-            row[agentHeaders.indexOf("Сумма")] shouldBe "777.00"
-            row[agentHeaders.indexOf("Валюта")] shouldBe eur.name
-            row[agentHeaders.indexOf("Тип")] shouldBe transferType.name
-            row[agentHeaders.indexOf("Статья")] shouldBe dataset.budgetItem(transferType.budgetRootId)?.name.orEmpty()
-            row[agentHeaders.indexOf("Контрагент")] shouldBe shop.name
-            row[agentHeaders.indexOf("Со счёта")] shouldBe card.name
-            row[agentHeaders.indexOf("На счёт")] shouldBe cash.name
-            row[agentHeaders.indexOf("Комментарий")] shouldBe "transfer draft"
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_AMOUNT)] shouldBe "777.00"
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_CURRENCY)] shouldBe eur.name
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_TYPE)] shouldBe transferType.name
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_CATEGORY)] shouldBe
+                dataset.budgetItem(transferType.budgetRootId)?.name.orEmpty()
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_COUNTERPARTY)] shouldBe shop.name
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_ACCOUNT_FROM)] shouldBe card.name
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_ACCOUNT_TO)] shouldBe cash.name
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_COMMENT)] shouldBe "transfer draft"
         } finally {
             ctrl.closeDatabase()
         }

@@ -22,7 +22,7 @@ data class SaldoState(
 )
 
 /**
- * Drives the «Остатки» panel (dev_plan.md §5.3, §9.8). Recomputes balances when the dataset
+ * Drives the Balances panel (dev_plan.md §5.3, §9.8). Recomputes balances when the dataset
  * or reduction currency changes.
  */
 class SaldoPresenter {

@@ -29,7 +29,9 @@ import kalita.core.Dataset
 import kalita.core.DateCondition
 import kalita.core.Operation
 import kalita.core.RateService
+import kalita.presentation.AndroidScreenStrings
 import kalita.presentation.JournalState
+import kalita.presentation.Strings
 import java.math.BigDecimal
 import java.time.LocalDate
 
@@ -142,7 +144,8 @@ internal fun PeriodSummaryPanel(
 ) {
     val lines =
         remember(dataset, state.rows, state.filter, state.reductionCurrencyId) { periodAccountSummary(dataset, state) }
-    val currency = dataset.currency(state.reductionCurrencyId)?.name ?: "валюта не определена"
+    val currency =
+        dataset.currency(state.reductionCurrencyId)?.name ?: AndroidScreenStrings.PERIOD_CURRENCY_UNKNOWN
     Column(
         Modifier
             .fillMaxWidth()
@@ -150,10 +153,14 @@ internal fun PeriodSummaryPanel(
             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
             .padding(12.dp),
     ) {
-        Text("Итоги за выбранный период", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text("$currency · курс и остаток на конец периода", style = MaterialTheme.typography.labelSmall)
+        Text(
+            AndroidScreenStrings.PERIOD_SUMMARY_HEADING,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(AndroidScreenStrings.periodCurrencyRate(currency), style = MaterialTheme.typography.labelSmall)
         if (lines.isEmpty()) {
-            Text("Нет движений за период", modifier = Modifier.padding(top = 8.dp))
+            Text(AndroidScreenStrings.PERIOD_NO_ACTIVITY, modifier = Modifier.padding(top = 8.dp))
         } else {
             PeriodSummaryTable(dataset, lines)
         }
@@ -167,7 +174,13 @@ private fun PeriodSummaryTable(
 ) {
     val horizontalScroll = rememberScrollState()
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        SummaryRow("Счёт", listOf("Приход", "Расход", "Остаток"), horizontalScroll, header = true, columnHeader = true)
+        SummaryRow(
+            AndroidScreenStrings.PERIOD_COL_ACCOUNT,
+            listOf(Strings.RECEIVED, Strings.SPENT, Strings.BALANCE),
+            horizontalScroll,
+            header = true,
+            columnHeader = true,
+        )
         Column(Modifier.heightIn(max = 100.dp).verticalScroll(rememberScrollState())) {
             lines.forEach { line ->
                 val name = dataset.account(line.accountId)?.name ?: "id:${line.accountId}"
@@ -191,16 +204,16 @@ private fun PeriodSummaryTable(
                     journalAmount(lines.fold(BigDecimal.ZERO) { t, l -> t + l.closing }),
                 )
             }
-        SummaryRow("Все счета", totals, horizontalScroll, header = true)
+        SummaryRow(AndroidScreenStrings.PERIOD_ALL_ACCOUNTS, totals, horizontalScroll, header = true)
     }
     Text(
         if (lines.any {
                 it.incomplete
             }
         ) {
-            "— нет курса, даты или суммы · прокрутите таблицу"
+            AndroidScreenStrings.PERIOD_SCROLL_MISSING_HINT
         } else {
-            "Прокрутите таблицу для просмотра счетов и сумм"
+            AndroidScreenStrings.PERIOD_SCROLL_HINT
         },
         modifier = Modifier.padding(top = 4.dp),
         style = MaterialTheme.typography.labelSmall,

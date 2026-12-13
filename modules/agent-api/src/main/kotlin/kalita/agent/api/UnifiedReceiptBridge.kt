@@ -9,6 +9,7 @@ import kalita.core.OperationKind
 import kalita.plugin.reconcile.LinkKind
 import kalita.plugin.reconcile.ReconLink
 import kalita.plugin.reconcile.ReconLinkStore
+import kalita.presentation.Strings
 import java.io.File
 import java.math.BigDecimal
 import java.time.Instant
@@ -140,7 +141,7 @@ private fun singleEntryProposal(
     val lineText =
         entry.draft.comment
             ?.trim()
-            ?.takeIf { it.isNotEmpty() } ?: entry.bankTx?.description ?: "Операция"
+            ?.takeIf { it.isNotEmpty() } ?: entry.bankTx?.description ?: Strings.OPERATION_TITLE
     val lineAmount = entry.draft.amount ?: BigDecimal.ZERO
     return ReceiptProposal(
         id = entry.id,

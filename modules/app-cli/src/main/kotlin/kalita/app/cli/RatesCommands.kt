@@ -18,6 +18,7 @@ import kalita.plugin.api.RateSource
 import kalita.plugin.host.PluginHostServices
 import kalita.plugin.host.RateLoadResult
 import kalita.plugin.host.RateLoader
+import kalita.presentation.AgentHistoryStrings
 import kalita.storage.api.SubmitResult
 import kotlinx.coroutines.runBlocking
 import java.io.PrintStream
@@ -115,7 +116,7 @@ internal class RatesLoadCommand(
         source: RateSource,
         e: Throwable,
     ): Nothing {
-        err.println("Не удалось получить курсы (${source.sourceName}): ${e.message ?: e}")
+        err.println("Could not fetch rates (${source.sourceName}): ${e.message ?: e}")
         throw ProgramResult(1)
     }
 
@@ -128,19 +129,19 @@ internal class RatesLoadCommand(
         plan.quotes.groupBy { it.currencyId }.forEach { (currencyId, quotes) ->
             val last = quotes.maxBy { it.date }
             out.println(
-                "${names[currencyId]}: ${quotes.size} курс(ов), последний ${last.date} = " +
+                "${names[currencyId]}: ${quotes.size} rate(s), latest ${last.date} = " +
                     last.value.toPlainString(),
             )
         }
         if (plan.unmatched.isNotEmpty()) {
             out.println(
-                "Нет в источнике (проверьте код валюты): " +
+                "Missing from source (check currency code): " +
                     plan.unmatched.joinToString { it.name ?: "id:${it.id}" },
             )
         }
         out.println(
-            "${source.sourceName}: новых ${plan.inserts.size}, изменённых ${plan.updates.size}, " +
-                "без изменений ${plan.unchanged}.",
+            "${source.sourceName}: new ${plan.inserts.size}, updated ${plan.updates.size}, " +
+                "unchanged ${plan.unchanged}.",
         )
     }
 
@@ -151,20 +152,20 @@ internal class RatesLoadCommand(
     ) {
         val submitted =
             session
-                .submit("Загрузка курсов валют (${source.sourceName})", RATES_DEVICE) {
+                .submit(AgentHistoryStrings.loadRates(source.sourceName), RATES_DEVICE) {
                     plan.applyTo(it)
                 }.result
         when (submitted) {
-            is SubmitResult.Applied -> out.println("Записано в базу.")
+            is SubmitResult.Applied -> out.println("Saved to database.")
             is SubmitResult.Conflicts -> {
                 err.println(
-                    "Не записано: база изменилась, пока шла загрузка " +
-                        "(${submitted.conflicts.size}). Повторите команду.",
+                    "Not saved: database changed while downloading " +
+                        "(${submitted.conflicts.size}). Retry the command.",
                 )
                 throw ProgramResult(1)
             }
             is SubmitResult.Failed -> {
-                err.println("Не записано: ${submitted.reason}")
+                err.println("Not saved: ${submitted.reason}")
                 throw ProgramResult(1)
             }
         }

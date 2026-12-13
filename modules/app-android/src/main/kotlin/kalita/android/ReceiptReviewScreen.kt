@@ -41,6 +41,9 @@ import kalita.core.DuplicatePlan
 import kalita.core.DuplicateReport
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
+import kalita.presentation.AndroidUiStrings
+import kalita.presentation.AppStrings
+import kalita.presentation.InboxUiStrings
 import kalita.presentation.ReceiptDuplicateTexts
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
@@ -123,7 +126,10 @@ fun ReceiptReviewScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ReceiptReviewTopBar {
-            callbacks.onLater(model).onFailure { ui.saveError = it.message ?: "Не удалось сохранить черновик" }
+            callbacks.onLater(model).onFailure {
+                ui.saveError =
+                    InboxUiStrings.receiptDraftSaveError(it.message ?: it.toString())
+            }
         }
         HorizontalDivider()
         ReceiptReviewBodyContent(
@@ -225,7 +231,7 @@ private fun submitReview(
         when (val result = callbacks.onSave(model, plan, matchedRowIds)) {
             is SubmitResult.Applied -> null
             is SubmitResult.Failed -> result.reason
-            is SubmitResult.Conflicts -> "База изменилась, повторите: ${result.conflicts.size} конфликт(ов)"
+            is SubmitResult.Conflicts -> InboxUiStrings.receiptConflicts(result.conflicts.size)
         }
 }
 
@@ -258,7 +264,7 @@ private fun ReceiptReviewDialogs(
                 onConfirmReject = { reason, ignoreBankTx ->
                     ui.rejecting = false
                     callbacks.onReject(model, reason, ignoreBankTx).onFailure {
-                        ui.saveError = it.message ?: "Не удалось отклонить чек"
+                        ui.saveError = InboxUiStrings.receiptRejectError(it.message ?: it.toString())
                     }
                 },
             ),
@@ -282,7 +288,7 @@ private fun ReceiptFrameAndDateDialogs(
                     ui.framesRemoved = true
                     ui.frameError = null
                 },
-                onFailure = { ui.frameError = it.message ?: "Не удалось удалить снимки чека" },
+                onFailure = { ui.frameError = it.message ?: InboxUiStrings.RECEIPT_DELETE_FRAMES_ERROR },
             )
         }
     }
@@ -318,7 +324,7 @@ private fun handleReviewDuplicateResult(
         }
         DuplicateSessionResult.LATER ->
             callbacks.onLater(model).onFailure {
-                ui.saveError = it.message ?: "Не удалось сохранить черновик"
+                ui.saveError = InboxUiStrings.receiptDraftSaveError(it.message ?: it.toString())
             }
         DuplicateSessionResult.CANCELLED -> Unit
     }
@@ -331,9 +337,9 @@ private fun ConfirmDeleteFramesDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Удалить снимки чека?") },
-        text = { Text("Локальные копии снимков будут удалены. Чек и исходные фотографии в галерее останутся.") },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Удалить") } },
+        title = { Text(AndroidUiStrings.DELETE_PHOTOS_TITLE) },
+        text = { Text(AndroidUiStrings.DELETE_PHOTOS_TEXT) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(Strings.DELETE) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
     )
 }
@@ -361,21 +367,23 @@ private fun FramePreviewDialog(
     }
     AlertDialog(
         onDismissRequest = { onIndexChange(null) },
-        title = { Text("Кадр ${index + 1} из ${frames.size}") },
+        title = { Text(AndroidUiStrings.frameTitle(index + 1, frames.size)) },
         text = {
             bitmap?.let {
                 Image(
                     it,
-                    contentDescription = "Кадр чека ${index + 1}",
+                    contentDescription = AndroidUiStrings.frameDesc(index + 1),
                     modifier = Modifier.fillMaxWidth().heightIn(max = FRAME_DIALOG_MAX_HEIGHT_DP.dp),
                 )
-            } ?: Text("Снимок недоступен или загружается")
+            } ?: Text(AndroidUiStrings.PHOTO_UNAVAILABLE)
         },
-        confirmButton = { TextButton(onClick = { onIndexChange(null) }) { Text("Закрыть") } },
+        confirmButton = { TextButton(onClick = { onIndexChange(null) }) { Text(Strings.CLOSE) } },
         dismissButton = {
             Row {
-                TextButton(onClick = { onIndexChange(index - 1) }, enabled = index > 0) { Text("Назад") }
-                TextButton(onClick = { onIndexChange(index + 1) }, enabled = index + 1 < frames.size) { Text("Далее") }
+                TextButton(onClick = { onIndexChange(index - 1) }, enabled = index > 0) { Text(AppStrings.BACK) }
+                TextButton(onClick = { onIndexChange(index + 1) }, enabled = index + 1 < frames.size) {
+                    Text(AppStrings.NEXT)
+                }
             }
         },
     )

@@ -9,7 +9,8 @@ A Windows/Linux/Android rewrite of the abandoned X-Cash 2.1 budgeting app, compa
 
 Kotlin core shared between a Qt Widgets desktop UI (QtJambi) and a Jetpack Compose Android UI (F-Droid), with Nextcloud sync and agent/MCP integration.
 
-- **User guide** (Russian — the app's own UI is Russian): [`docs/user/README.md`](docs/user/README.md)
+- **User guide** (Russian): [`docs/user/README.md`](docs/user/README.md)
+- **Translating Kalita**: [`docs/translating.md`](docs/translating.md)
 - **Connecting an AI agent**: [`docs/agents/README.md`](docs/agents/README.md)
 - **Releases**: [github.com/XOlegator/kalita/releases](https://github.com/XOlegator/kalita/releases)
 

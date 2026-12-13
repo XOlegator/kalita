@@ -13,6 +13,8 @@ import kalita.agent.api.rejectUnifiedReceipt
 import kalita.agent.api.saveUnifiedReceiptDraft
 import kalita.core.Dataset
 import kalita.core.DuplicatePlan
+import kalita.presentation.AppStrings
+import kalita.presentation.HistoryStrings
 import kalita.presentation.ReceiptDuplicateTexts
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
@@ -22,7 +24,8 @@ import java.io.File
 import java.io.InputStream
 
 /** Receipt settings, proposals and frames share the active session's data directory. */
-internal fun AndroidAppController.receiptDirectory(): File = checkNotNull(agentDataDirectory) { "Нет открытой базы" }
+internal fun AndroidAppController.receiptDirectory(): File =
+    checkNotNull(agentDataDirectory) { AppStrings.NO_DATABASE_OPEN }
 
 private fun AndroidAppController.receiptStore(): ReceiptProposalStore = ReceiptProposalStore(receiptDirectory())
 
@@ -70,12 +73,15 @@ fun AndroidAppController.saveReceipt(
             .filter { it in drafts.indices }
             .map { drafts[it] }
             .ifEmpty { if (plan.isEmpty) drafts else emptyList() }
-    val title = model.merchant?.trim()?.takeIf { it.isNotEmpty() } ?: "без названия"
-    val note = if (plan.updates.isEmpty() && plan.softDeletes.isEmpty()) "" else " (контроль дублей)"
+    val title = model.merchant?.trim()?.takeIf { it.isNotEmpty() } ?: HistoryStrings.HIST_RECEIPT_UNTITLED
+    val withDuplicates = plan.updates.isNotEmpty() || plan.softDeletes.isNotEmpty()
     var changeSetId: String? = null
     val insertedKeys = ArrayList<TempKey>(toInsert.size)
     val result =
-        submitChange("Чек: $title (${toInsert.size})$note", onBuilt = { changeSetId = it.id.toString() }) { builder ->
+        submitChange(
+            HistoryStrings.histReceipt(title, toInsert.size, withDuplicates),
+            onBuilt = { changeSetId = it.id.toString() },
+        ) { builder ->
             for (draft in toInsert) {
                 val key = builder.nextTempKey()
                 insertedKeys += key
@@ -105,7 +111,7 @@ fun AndroidAppController.saveReceipt(
 
 fun AndroidAppController.deferReceipt(model: ReceiptReviewModel): Result<Unit> =
     runCatching {
-        val dataset = (state.value as? AndroidAppState.Ready)?.dataset ?: error("Нет открытой базы")
+        val dataset = (state.value as? AndroidAppState.Ready)?.dataset ?: error(AppStrings.NO_DATABASE_OPEN)
         val report = receiptDuplicateReport(model, includeIncompleteTotal = true)
         val warning =
             if (report.clean) {

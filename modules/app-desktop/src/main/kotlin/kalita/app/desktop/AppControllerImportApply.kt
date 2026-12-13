@@ -14,6 +14,9 @@ import kalita.plugin.reconcile.ReconcileWriter
 import kalita.plugin.reconcile.ReconcileWriter.Prepared
 import kalita.plugin.reconcile.inboxKey
 import kalita.plugin.reconcile.key
+import kalita.presentation.AppStrings
+import kalita.presentation.DesktopStrings
+import kalita.presentation.ImportUiStrings
 import kalita.storage.api.ChangeSet
 import kalita.storage.api.ChangeSetBuilder
 import kalita.storage.api.StorageSession
@@ -49,7 +52,7 @@ fun AppController.applyImport(
         val linkStore = reconLinks()
         val directory = currentDataDirectory
         when {
-            sess == null || linkStore == null || directory == null -> SubmitResult.Failed("Нет открытой базы")
+            sess == null || linkStore == null || directory == null -> SubmitResult.Failed(AppStrings.NO_DATABASE_OPEN)
             decisions.isEmpty() -> SubmitResult.Applied(emptyMap())
             else -> runImportWithGuard(ImportEnv(sess, linkStore, directory), decisions, accountId, duplicates)
         }
@@ -78,7 +81,7 @@ private fun AppController.runImportWithGuard(
     applyDuplicatePlan(builder, plan)
     val hasChanges = !prepared.isEmpty || !plan.isEmpty
     return if (hasChanges && env.sess.status is SyncStatus.ReadOnly) {
-        SubmitResult.Failed("База открыта только для чтения")
+        SubmitResult.Failed(AppStrings.READ_ONLY_SESSION)
     } else {
         val changeSet = if (hasChanges) builder.build(buildImportDescription(prepared, plan)) else null
         commitGuardedImport(guard, env, ImportCommitPayload(decisions, prepared, changeSet))
@@ -103,22 +106,18 @@ private fun recoverPreviousImport(
                 }
             }
         ) {
-            ImportGuard.Recovery.RECOVERED -> SubmitResult.Failed("Предыдущий импорт восстановлен. Обновите сверку.")
+            ImportGuard.Recovery.RECOVERED -> SubmitResult.Failed(DesktopStrings.IMPORT_PREV_RECOVERED)
             ImportGuard.Recovery.BUSY,
             ImportGuard.Recovery.UNCONFIRMED,
-            ->
-                SubmitResult.Failed(
-                    "Предыдущий импорт не завершён или выполняется. " +
-                        "Проверьте журнал и банковские связи перед восстановлением.",
-                )
+            -> SubmitResult.Failed(DesktopStrings.IMPORT_PREV_INCOMPLETE)
             ImportGuard.Recovery.NO_MARKER -> null
         }
     } catch (e: IOException) {
-        SubmitResult.Failed("Не удалось восстановить импорт; проверьте журнал и связи: ${e.message ?: e}")
+        SubmitResult.Failed(ImportUiStrings.importRecoverFailed(e.message ?: e.toString()))
     } catch (e: IllegalStateException) {
-        SubmitResult.Failed("Не удалось восстановить импорт; проверьте журнал и связи: ${e.message ?: e}")
+        SubmitResult.Failed(ImportUiStrings.importRecoverFailed(e.message ?: e.toString()))
     } catch (e: IllegalArgumentException) {
-        SubmitResult.Failed("Не удалось восстановить импорт; проверьте журнал и связи: ${e.message ?: e}")
+        SubmitResult.Failed(ImportUiStrings.importRecoverFailed(e.message ?: e.toString()))
     }
 
 private fun AppController.validateImportCreates(decisions: List<Decision>): SubmitResult.Failed? {
@@ -126,7 +125,7 @@ private fun AppController.validateImportCreates(decisions: List<Decision>): Subm
     val rules = OperationRules(dataset)
     val invalidCount = decisions.filterIsInstance<Decision.Create>().count { rules.validate(it.draft).isNotEmpty() }
     return if (invalidCount > 0) {
-        SubmitResult.Failed("Не заполнены обязательные поля у $invalidCount новых операций")
+        SubmitResult.Failed(ImportUiStrings.importMissingRequired(invalidCount))
     } else {
         null
     }
@@ -136,17 +135,12 @@ private fun buildImportDescription(
     prepared: Prepared,
     plan: DuplicatePlan,
 ): String =
-    buildString {
-        append("Импорт выписки")
-        val parts =
-            buildList {
-                if (prepared.insertCount > 0) add("новых операций ${prepared.insertCount}")
-                if (prepared.updateCount > 0) add("перенесено на счёт ${prepared.updateCount}")
-                if (plan.softDeletes.isNotEmpty()) add("заменено дублей ${plan.softDeletes.size}")
-                if (plan.updates.isNotEmpty()) add("дополнено записей ${plan.updates.size}")
-            }
-        if (parts.isNotEmpty()) append(": ${parts.joinToString(", ")}")
-    }
+    ImportUiStrings.importSummary(
+        insertCount = prepared.insertCount,
+        updateCount = prepared.updateCount,
+        replacedCount = plan.softDeletes.size,
+        supplementedCount = plan.updates.size,
+    )
 
 private fun AppController.commitGuardedImport(
     guard: ImportGuard,
@@ -157,30 +151,28 @@ private fun AppController.commitGuardedImport(
         val at = Instant.now()
         val changeSet = payload.changeSet
         if (!guard.begin(payload.prepared, changeSet?.id, at, "desktop")) {
-            SubmitResult.Failed(
-                "Предыдущий импорт не завершён или выполняется. Проверьте журнал и связи перед восстановлением.",
-            )
+            SubmitResult.Failed(DesktopStrings.IMPORT_PREV_INCOMPLETE)
         } else {
             val keys = payload.decisions.map { it.proposal.transaction.key }
             if (keys.distinct().size != keys.size || keys.any { it in env.linkStore.linkedBankTransactions() }) {
                 guard.finish()
-                SubmitResult.Failed("Строки выписки уже обработаны или повторяются. Обновите сверку.")
+                SubmitResult.Failed(DesktopStrings.IMPORT_ALREADY_PROCESSED)
             } else {
                 val result = if (changeSet == null) SubmitResult.Applied(emptyMap()) else env.sess.submit(changeSet)
                 if (result is SubmitResult.Applied) {
                     finalizeAppliedImport(guard, env, payload, result, at)
                     result
                 } else {
-                    SubmitResult.Failed("Результат импорта: $result. Проверьте журнал и связи перед восстановлением.")
+                    SubmitResult.Failed(ImportUiStrings.importUnexpectedResult(result.toString()))
                 }
             }
         }
     } catch (e: IOException) {
-        SubmitResult.Failed("Импорт прерван; проверьте журнал и банковские связи: ${e.message ?: e}")
+        SubmitResult.Failed(ImportUiStrings.importInterrupted(e.message ?: e.toString()))
     } catch (e: IllegalStateException) {
-        SubmitResult.Failed("Импорт прерван; проверьте журнал и банковские связи: ${e.message ?: e}")
+        SubmitResult.Failed(ImportUiStrings.importInterrupted(e.message ?: e.toString()))
     } catch (e: IllegalArgumentException) {
-        SubmitResult.Failed("Импорт прерван; проверьте журнал и банковские связи: ${e.message ?: e}")
+        SubmitResult.Failed(ImportUiStrings.importInterrupted(e.message ?: e.toString()))
     } finally {
         guard.close()
     }
@@ -193,7 +185,7 @@ private fun AppController.finalizeAppliedImport(
     at: Instant,
 ) {
     val links = payload.prepared.links(result.tempKeys, at, "desktop")
-    check(links.size == payload.decisions.size) { "Не удалось определить все созданные операции" }
+    check(links.size == payload.decisions.size) { DesktopStrings.IMPORT_RESOLVE_LINKS_FAILED }
     env.linkStore.append(links)
     guard.finish()
     if (!payload.prepared.isEmpty) {

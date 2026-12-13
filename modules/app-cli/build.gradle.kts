@@ -10,6 +10,8 @@ plugins {
 
 dependencies {
     implementation(project(":modules:agent-api"))
+    implementation(project(":modules:i18n"))
+    implementation(project(":modules:presentation"))
     implementation(project(":modules:storage-mdb"))
     // `kalita rates load` (dev_plan.md FR-R12): the shared host-side rate loader and the built-in
     // Bank of Russia source, found through ServiceLoader like any other plugin.

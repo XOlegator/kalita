@@ -32,7 +32,7 @@ internal class ColumnVisibilityDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
+            ).localizeStandardButtons()
         buttons.accepted.connect(this::accept)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)
@@ -68,7 +68,7 @@ internal class LoadViewDialog(
                     QDialogButtonBox.StandardButton.Ok,
                     QDialogButtonBox.StandardButton.Cancel,
                 ),
-            )
+            ).localizeStandardButtons()
         buttons.accepted.connect(this::accept)
         buttons.rejected.connect(this::reject)
         layout.addWidget(buttons)

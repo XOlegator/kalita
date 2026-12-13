@@ -37,6 +37,8 @@ import kalita.core.DuplicateCheckMode
 import kalita.core.DuplicateCheckOptions
 import kalita.core.DuplicateScan
 import kalita.core.DuplicateSession
+import kalita.presentation.AndroidWorkflowStrings
+import kalita.presentation.AppStrings
 import kalita.presentation.DuplicateStrings
 import kalita.presentation.DuplicateTexts
 import kalita.presentation.Formatter
@@ -231,10 +233,10 @@ private fun DuplicatePeriodScanControls(
 ) {
     val (from, to) = period
     Text(Strings.DUPLICATES_SCAN_MENU, style = MaterialTheme.typography.titleMedium)
-    DuplicateDateField("С", from) { onPeriodChange(it, to) }
-    DuplicateDateField("По", to) { onPeriodChange(from, it) }
+    DuplicateDateField(Strings.FROM_DATE, from) { onPeriodChange(it, to) }
+    DuplicateDateField(Strings.TO_DATE, to) { onPeriodChange(from, it) }
     Button(enabled = !scanning && !from.isAfter(to), onClick = onScan) {
-        Text(if (scanning) "Проверяю…" else Strings.DUPLICATES_SCAN)
+        Text(if (scanning) AndroidWorkflowStrings.CHECKING_PROGRESS else Strings.DUPLICATES_SCAN)
     }
 }
 
@@ -258,12 +260,15 @@ private fun saveDuplicateOptions(
             ?.takeIf { it.signum() >= 0 && it <= kalita.core.DuplicateSearch.MAX_AMOUNT_TOLERANCE }
     val parsedDays = days.trim().toIntOrNull()?.takeIf { it in 0..MAX_DAYS_WINDOW }
     return if (parsedTolerance == null || parsedDays == null) {
-        "Допуск — число от 0 до ${kalita.core.DuplicateSearch.MAX_AMOUNT_TOLERANCE.toPlainString()}; " +
-            "окно — дни от 0 до $MAX_DAYS_WINDOW"
+        AndroidWorkflowStrings.duplicatesLimitsHelp(
+            kalita.core.DuplicateSearch.MAX_AMOUNT_TOLERANCE
+                .toPlainString(),
+            MAX_DAYS_WINDOW,
+        )
     } else {
         runCatching { controller.setDuplicateOptions(DuplicateCheckOptions(mode, parsedTolerance, parsedDays)) }
             .fold(
-                onSuccess = { "Настройки сохранены" },
+                onSuccess = { AndroidWorkflowStrings.SETTINGS_SAVED },
                 onFailure = { it.message ?: it.toString() },
             )
     }
@@ -391,7 +396,7 @@ private fun DuplicateDateField(
         onValueChange = {},
         readOnly = true,
         label = { Text(label) },
-        trailingIcon = { TextButton(onClick = { picking = true }) { Text("Выбрать") } },
+        trailingIcon = { TextButton(onClick = { picking = true }) { Text(AppStrings.CHOOSE) } },
         modifier = Modifier.fillMaxWidth(),
     )
     if (picking) DuplicateDateDialog(value, { picking = false }, onPick)

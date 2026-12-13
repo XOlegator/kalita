@@ -3,6 +3,7 @@
 
 package kalita.app.desktop
 
+import kalita.i18n.I18n
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Properties
@@ -53,6 +54,16 @@ class AppSettings(
             Files.newBufferedReader(file).use { props.load(it) }
         }
     }
+
+    val translationsDir: Path
+        get() = configDir.resolve("translations")
+
+    var language: String
+        get() = props.getProperty("language")?.trim()?.takeIf { it.isNotEmpty() } ?: I18n.SYSTEM_LANGUAGE
+        set(value) {
+            props.setProperty("language", value.trim().ifEmpty { I18n.SYSTEM_LANGUAGE })
+            save()
+        }
 
     var lastDatabasePath: String?
         get() = props.getProperty("lastDatabasePath")

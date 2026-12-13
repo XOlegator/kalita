@@ -23,21 +23,37 @@ import kalita.plugin.reconcile.Proposal
 import kalita.plugin.reconcile.ReconciliationReport
 import kalita.plugin.statement.CsvColumns
 import kalita.plugin.statement.CsvPreview
+import kalita.presentation.AndroidStatementStrings
+import kalita.presentation.AndroidUiStrings
+import kalita.presentation.DesktopStrings
+import kalita.presentation.Strings
 
 private const val PREVIEW_ROW_COUNT = 5
 
-private enum class CsvFieldKind(
-    val label: String,
-) {
-    DATE("Дата"),
-    AMOUNT("Сумма"),
-    DEBIT("Расход"),
-    CREDIT("Приход"),
-    CURRENCY("Валюта"),
-    DESCRIPTION("Описание"),
-    ACCOUNT("Счёт"),
-    ID("ID"),
-    STATUS("Статус"),
+private enum class CsvFieldKind {
+    DATE,
+    AMOUNT,
+    DEBIT,
+    CREDIT,
+    CURRENCY,
+    DESCRIPTION,
+    ACCOUNT,
+    ID,
+    STATUS,
+    ;
+
+    fun label(): String =
+        when (this) {
+            DATE -> DesktopStrings.CSV_COL_DATE
+            AMOUNT -> DesktopStrings.CSV_COL_AMOUNT
+            DEBIT -> DesktopStrings.CSV_COL_DEBIT
+            CREDIT -> DesktopStrings.CSV_COL_CREDIT
+            CURRENCY -> DesktopStrings.CSV_COL_CURRENCY
+            DESCRIPTION -> DesktopStrings.CSV_COL_DESCRIPTION
+            ACCOUNT -> DesktopStrings.CSV_COL_ACCOUNT
+            ID -> DesktopStrings.CSV_COL_ID
+            STATUS -> DesktopStrings.CSV_COL_STATUS
+        }
 }
 
 private fun initialCsvFieldMap(preview: CsvPreview): Map<CsvFieldKind, Int?> {
@@ -96,52 +112,59 @@ internal fun CsvMappingScreen(
 
     fun columnLabel(col: Int): String = "${col + 1}: ${headerRow?.getOrNull(col).orEmpty()}"
 
-    Text("Предпросмотр (пустые строки исключены)")
+    Text(AndroidUiStrings.CSV_PREVIEW_TITLE)
     preview.rows.take(PREVIEW_ROW_COUNT).forEachIndexed { i, row -> Text("${i + 1}: ${row.joinToString(" | ")}") }
-    OutlinedTextField(start, { start = it }, label = { Text("Первая строка данных (с 1)") })
+    OutlinedTextField(start, { start = it }, label = { Text(AndroidUiStrings.CSV_START_ROW_LABEL) })
     CsvFieldKind.entries.forEach { kind ->
+        val label = kind.label()
         val selectedColumn = fields[kind]
         ClearablePickerField(
-            label = kind.label,
+            label = label,
             selectedText = selectedColumn?.let(::columnLabel) ?: "—",
             items = (0 until width).toList(),
             itemText = ::columnLabel,
             onPick = { column -> fields = fields + (kind to column) },
         )
         if (selectedColumn != null) {
-            TextButton(onClick = { fields = fields + (kind to null) }) { Text("Очистить: ${kind.label}") }
+            TextButton(onClick = { fields = fields + (kind to null) }) { Text(AndroidUiStrings.clearColumn(label)) }
         }
     }
     val ready = validatedCsvSelection(start, preview.rows.size, fields)
     Button(
         enabled = ready != null,
         onClick = { ready?.let { (firstRow, columns) -> onImport(firstRow, columns) } },
-    ) { Text("Прочитать") }
+    ) { Text(AndroidStatementStrings.CSV_READ_BUTTON) }
 }
 
 private fun proposalChoices(proposal: Proposal): List<Pair<String, Decision?>> {
     val choices =
         mutableListOf<Pair<String, Decision?>>(
-            "Пропустить" to null,
-            "Игнорировать навсегда" to Decision.Ignore(proposal),
+            Strings.IMPORT_ACTION_SKIP to null,
+            Strings.IMPORT_ACTION_IGNORE to Decision.Ignore(proposal),
         )
     when (proposal) {
         is Proposal.Exact -> {
             choices +=
-                "Связать #${proposal.operation.id}" to
+                AndroidStatementStrings.linkSingle(proposal.operation.id) to
                 Decision.Link(proposal, listOf(proposal.operation), LinkKind.EXACT)
             proposal.alternatives.forEach { alt ->
-                choices += "Связать #${alt.id}" to Decision.Link(proposal, listOf(alt), LinkKind.MANUAL)
+                choices +=
+                    AndroidStatementStrings.linkSingle(alt.id) to
+                    Decision.Link(proposal, listOf(alt), LinkKind.MANUAL)
             }
         }
         is Proposal.Sum -> {
             val ids = proposal.operations.joinToString { "#${it.id}" }
-            choices += "Связать группу $ids" to Decision.Link(proposal, proposal.operations, LinkKind.SUM)
+            choices +=
+                AndroidStatementStrings.linkGroup(ids) to
+                Decision.Link(proposal, proposal.operations, LinkKind.SUM)
         }
         is Proposal.New -> {
-            choices += "Создать" to Decision.Create(proposal, proposal.draft)
+            choices += Strings.IMPORT_ACTION_CREATE to Decision.Create(proposal, proposal.draft)
             proposal.similarElsewhere.forEach { similar ->
-                choices += "Перенести #${similar.id}" to Decision.MoveToAccount(proposal, similar)
+                choices +=
+                    AndroidStatementStrings.moveOperation(similar.id) to
+                    Decision.MoveToAccount(proposal, similar)
             }
         }
     }
@@ -157,7 +180,7 @@ internal fun ReconciliationScreen(
 ) {
     var decisions by remember(report) { mutableStateOf<Map<Int, Decision>>(emptyMap()) }
     var rememberRules by remember(report) { mutableStateOf<Set<Int>>(emptySet()) }
-    Text("Уже связаны: ${report.skippedAlreadyLinked}; ожидают: ${report.skippedPending}")
+    Text(AndroidStatementStrings.alreadyLinked(report.skippedAlreadyLinked, report.skippedPending))
     report.proposals.forEachIndexed { i, proposal ->
         ReconciliationProposalRow(
             dataset = dataset,
@@ -170,10 +193,10 @@ internal fun ReconciliationScreen(
             },
         )
     }
-    Text("Нет в выписке:")
+    Text(AndroidStatementStrings.STATEMENT_NOT_IN_FILE)
     report.notInBank.forEach { Text("#${it.id} · ${it.date} · ${it.amount} · ${it.comment.orEmpty()}") }
     Row {
-        TextButton(onClick = onSkip) { Text("Пропустить группу") }
+        TextButton(onClick = onSkip) { Text(AndroidStatementStrings.STATEMENT_SKIP_GROUP) }
         Button(onClick = {
             val rules =
                 decisions
@@ -189,7 +212,7 @@ internal fun ReconciliationScreen(
                         )
                     }.filter { it.usable }
             onApply(decisions.toSortedMap().values.toList(), rules)
-        }) { Text("Применить") }
+        }) { Text(Strings.APPLY) }
     }
 }
 
@@ -211,24 +234,28 @@ private fun ReconciliationProposalRow(
     Text("${proposal.transaction.postedAt} · ${proposal.transaction.amount} · ${proposal.transaction.description}")
     val choices = remember(proposal) { proposalChoices(proposal) }
     PickerField(
-        label = "Действие",
+        label = Strings.IMPORT_ACTION,
         selectedText =
             choices.firstOrNull { it.second == decision }?.first
-                ?: if (decision is Decision.Create) "Создать" else "Пропустить",
+                ?: if (decision is Decision.Create) {
+                    Strings.IMPORT_ACTION_CREATE
+                } else {
+                    Strings.IMPORT_ACTION_SKIP
+                },
         items = choices,
         itemText = { it.first },
         onSelect = { onDecisionChange(it.second) },
     )
     if (decision is Decision.Create) {
         PickerField(
-            label = "Статья",
+            label = Strings.BUDGET_ITEM,
             selectedText = dataset.budgetItem(decision.draft.budgetItemId)?.name ?: "—",
             items = dataset.budgetItems.filter { !it.deleted },
             itemText = { it.name ?: "id:${it.id}" },
             onSelect = { onDecisionChange(decision.copy(draft = decision.draft.copy(budgetItemId = it.id))) },
         )
         ClearablePickerField(
-            label = "Кто/кому",
+            label = Strings.COUNTERPARTY,
             selectedText = dataset.counterparty(decision.draft.counterpartyId)?.name ?: "—",
             items = dataset.counterparties.filter { !it.deleted },
             itemText = { it.name ?: "id:${it.id}" },
@@ -237,11 +264,11 @@ private fun ReconciliationProposalRow(
             },
         )
         TextButton(onClick = { onDecisionChange(decision.copy(draft = decision.draft.copy(counterpartyId = null))) }) {
-            Text("Очистить кто/кому")
+            Text(AndroidStatementStrings.STATEMENT_CLEAR_COUNTERPARTIES)
         }
         Row {
             Checkbox(checked = rememberRule, onCheckedChange = onRememberRuleChange)
-            Text("Запомнить правило")
+            Text(Strings.IMPORT_REMEMBER_RULE)
         }
     }
 }

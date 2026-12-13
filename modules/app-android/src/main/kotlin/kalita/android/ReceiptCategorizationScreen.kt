@@ -28,6 +28,11 @@ import kalita.agent.api.ReceiptDictionaryEntry
 import kalita.core.BudgetItem
 import kalita.core.Dataset
 import kalita.core.OperationKind
+import kalita.presentation.AndroidScreenStrings
+import kalita.presentation.AndroidUiStrings
+import kalita.presentation.AndroidWorkflowStrings
+import kalita.presentation.AppStrings
+import kalita.presentation.Strings
 
 internal enum class RuleOrEntryKind { Rule, DictionaryEntry }
 
@@ -146,14 +151,14 @@ fun ReceiptCategorizationScreen(
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row {
-            TextButton(onClick = onBack) { Text("Назад") }
-            Text("Правила и словарь чеков", style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onBack) { Text(AppStrings.BACK) }
+            Text(Strings.RECEIPT_CATEGORIZATION_TITLE, style = MaterialTheme.typography.titleLarge)
         }
         ui.error?.let { err ->
-            Text("Ошибка: $err", color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { ui.reload() }) { Text("Повторить") }
+            Text(AndroidScreenStrings.errorWithReason(err), color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { ui.reload() }) { Text(AndroidWorkflowStrings.RETRY) }
         }
-        if (readOnly) Text("Только чтение")
+        if (readOnly) Text(AppStrings.READ_ONLY_TITLE)
         CategorizationList(
             modifier = Modifier.weight(1f),
             session = CategorizationSession(dataset, ui, store, canEdit),
@@ -237,19 +242,19 @@ private fun CategorizationList(
             onAdd = { onEditTarget(RuleOrEntryTarget(RuleOrEntryKind.DictionaryEntry, -1)) },
             onEdit = { i -> onEditTarget(RuleOrEntryTarget(RuleOrEntryKind.DictionaryEntry, i)) },
         )
-        item { Text("Встроенный словарь", style = MaterialTheme.typography.titleMedium) }
+        item { Text(Strings.RECEIPT_BUILTIN, style = MaterialTheme.typography.titleMedium) }
         items(ui.builtIn.size) { i ->
             val entry = ui.builtIn[i]
             Column {
-                Text("${entry.text} → ${entry.meaning ?: "отключено"} (по умолчанию: ${entry.defaultMeaning})")
+                Text(AndroidWorkflowStrings.ruleDefaultFormat(entry.text, entry.meaning, entry.defaultMeaning))
                 if (canEdit) {
                     Row {
-                        TextButton(onClick = { onEditBuiltIn(entry) }) { Text("Изменить") }
+                        TextButton(onClick = { onEditBuiltIn(entry) }) { Text(Strings.EDIT) }
                         TextButton(onClick = { ui.save { store.setBuiltInDictionaryEntry(entry.text, null) } }) {
-                            Text("Отключить")
+                            Text(AndroidUiStrings.RULE_DISABLE)
                         }
                         TextButton(onClick = { ui.save { store.resetBuiltInDictionaryEntry(entry.text) } }) {
-                            Text("Сбросить")
+                            Text(AndroidUiStrings.RULE_RESET)
                         }
                     }
                 }
@@ -266,17 +271,20 @@ private fun LazyListScope.categorizationRulesItems(
 ) {
     val (dataset, ui, store, canEdit) = session
     item {
-        Text("Правила (сверху вниз)", style = MaterialTheme.typography.titleMedium)
-        if (canEdit) TextButton(onClick = onAdd) { Text("Добавить правило") }
+        Text(AndroidUiStrings.RULES_HEADER, style = MaterialTheme.typography.titleMedium)
+        if (canEdit) TextButton(onClick = onAdd) { Text(AndroidUiStrings.RULE_ADD) }
     }
     items(ui.rules.size) { i ->
         val rule = ui.rules[i]
-        val targetName = dataset.budgetItem(rule.budgetItemId)?.name ?: "id:${rule.budgetItemId} (недоступна)"
+        val targetName =
+            dataset.budgetItem(rule.budgetItemId)?.name ?: AndroidUiStrings.unavailableCategory(rule.budgetItemId)
+        val merchant = rule.merchant ?: AndroidUiStrings.RULE_ANY_MERCHANT
+        val contains = rule.contains ?: AndroidUiStrings.RULE_ANY_ITEM
         Column {
-            Text("${i + 1}. ${rule.merchant ?: "Любой магазин"} / ${rule.contains ?: "Любой товар"} → $targetName")
+            Text("${i + 1}. $merchant / $contains → $targetName")
             if (canEdit) {
                 Row {
-                    TextButton(onClick = { onEdit(i) }) { Text("Изменить") }
+                    TextButton(onClick = { onEdit(i) }) { Text(Strings.EDIT) }
                     TextButton(
                         enabled = i > 0,
                         onClick = {
@@ -291,7 +299,7 @@ private fun LazyListScope.categorizationRulesItems(
                     ) { Text("↓") }
                     TextButton(onClick = {
                         ui.save { store.replaceRules(ui.rules.filterIndexed { idx, _ -> idx != i }) }
-                    }) { Text("Удалить") }
+                    }) { Text(Strings.DELETE) }
                 }
             }
             HorizontalDivider()
@@ -306,20 +314,21 @@ private fun LazyListScope.categorizationDictItems(
 ) {
     val (dataset, ui, store, canEdit) = session
     item {
-        Text("Свой словарь", style = MaterialTheme.typography.titleMedium)
-        if (canEdit) TextButton(onClick = onAdd) { Text("Добавить слово") }
+        Text(AndroidUiStrings.MY_DICTIONARY_HEADER, style = MaterialTheme.typography.titleMedium)
+        if (canEdit) TextButton(onClick = onAdd) { Text(AndroidUiStrings.DICT_WORD_ADD) }
     }
     items(ui.dictionary.size) { i ->
         val entry = ui.dictionary[i]
-        val targetName = dataset.budgetItem(entry.budgetItemId)?.name ?: "id:${entry.budgetItemId} (недоступна)"
+        val targetName =
+            dataset.budgetItem(entry.budgetItemId)?.name ?: AndroidUiStrings.unavailableCategory(entry.budgetItemId)
         Column {
             Text("${entry.text} → $targetName")
             if (canEdit) {
                 Row {
-                    TextButton(onClick = { onEdit(i) }) { Text("Изменить") }
+                    TextButton(onClick = { onEdit(i) }) { Text(Strings.EDIT) }
                     TextButton(onClick = {
                         ui.save { store.replaceDictionary(ui.dictionary.filterIndexed { idx, _ -> idx != i }) }
-                    }) { Text("Удалить") }
+                    }) { Text(Strings.DELETE) }
                 }
             }
             HorizontalDivider()

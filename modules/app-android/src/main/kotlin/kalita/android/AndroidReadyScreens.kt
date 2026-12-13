@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import kalita.agent.api.ReceiptProposal
 import kalita.core.DuplicateCheckMode
+import kalita.presentation.AndroidUiStrings
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kotlinx.coroutines.withContext
@@ -194,7 +195,7 @@ internal fun ReadyReceiptCapture(
                                 val url =
                                     uris.firstNotNullOfOrNull { ReceiptQrDecoder.decode(context, it) }
                                         ?: throw IllegalArgumentException(
-                                            "QR не найден. Попробуйте более чёткий снимок или распознавание по фото.",
+                                            AndroidUiStrings.QR_NOT_FOUND,
                                         )
                                 url to uris.map { ReceiptImagePrep.prepare(context, it) }
                             }

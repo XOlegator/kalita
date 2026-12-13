@@ -3,6 +3,7 @@
 
 package kalita.app.desktop
 
+import kalita.presentation.AppStrings
 import kalita.storage.api.DbLocation
 import kalita.storage.api.SyncStatus
 import kalita.storage.local.toDataset
@@ -77,7 +78,7 @@ fun AppController.moveToNextcloud(
     synchronized(this) {
         val currentFile = (mutableState.value as? AppState.Ready)?.filePath?.let(::File)
         if (currentFile == null) {
-            OpenResult.Failure("Нет открытой локальной базы")
+            OpenResult.Failure(AppStrings.NEXTCLOUD_NO_LOCAL_DB)
         } else {
             val location =
                 DbLocation.Nextcloud(
@@ -90,7 +91,7 @@ fun AppController.moveToNextcloud(
             when (val move = NextcloudStorageProvider.moveLocalDatabaseToNextcloud(currentFile, location)) {
                 is NextcloudStorageProvider.MoveResult.Moved -> openNextcloudLocation(location)
                 is NextcloudStorageProvider.MoveResult.AlreadyExistsOnServer ->
-                    OpenResult.Failure("На сервере уже есть файл по этому пути")
+                    OpenResult.Failure(AppStrings.NEXTCLOUD_ALREADY_EXISTS)
                 is NextcloudStorageProvider.MoveResult.Failed -> OpenResult.Failure(move.reason)
             }
         }

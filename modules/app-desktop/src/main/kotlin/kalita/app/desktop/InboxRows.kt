@@ -5,6 +5,7 @@ package kalita.app.desktop
 
 import io.qt.gui.QBrush
 import kalita.core.OperationKind
+import kalita.presentation.DesktopStrings
 import kalita.presentation.Strings
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -18,25 +19,27 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
-internal val agentHeaders =
-    listOf(
-        "Создано",
-        "Дата",
-        "Сумма",
-        "Валюта",
-        "Тип",
-        "Статья",
-        "Контрагент",
-        "Со счёта",
-        "На счёт",
-        "Комментарий",
-        Strings.INBOX_POSSIBLE_DUPLICATES,
-        "Агент",
-        "Запрос",
-        "ID",
-    )
+internal val agentHeaders: List<String>
+    get() =
+        listOf(
+            DesktopStrings.INBOX_COL_CREATED,
+            DesktopStrings.INBOX_COL_DATE,
+            DesktopStrings.INBOX_COL_AMOUNT,
+            DesktopStrings.INBOX_COL_CURRENCY,
+            DesktopStrings.INBOX_COL_TYPE,
+            DesktopStrings.INBOX_COL_CATEGORY,
+            DesktopStrings.INBOX_COL_COUNTERPARTY,
+            DesktopStrings.INBOX_COL_ACCOUNT_FROM,
+            DesktopStrings.INBOX_COL_ACCOUNT_TO,
+            DesktopStrings.INBOX_COL_COMMENT,
+            Strings.INBOX_POSSIBLE_DUPLICATES,
+            DesktopStrings.INBOX_COL_AGENT,
+            DesktopStrings.INBOX_COL_REQUEST,
+            "ID",
+        )
 
-internal val agentIdColumn = agentHeaders.indexOf("ID")
+internal val agentIdColumn: Int
+    get() = agentHeaders.indexOf("ID")
 
 internal fun agentInboxRows(
     result: JsonObject,

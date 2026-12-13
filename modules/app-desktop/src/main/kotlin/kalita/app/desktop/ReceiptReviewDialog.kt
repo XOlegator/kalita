@@ -34,6 +34,7 @@ import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
 import kalita.core.ReceiptDuplicateCheck
 import kalita.presentation.Formatter
+import kalita.presentation.InboxUiStrings
 import kalita.presentation.ReceiptDuplicateTexts
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
@@ -85,7 +86,7 @@ class ReceiptReviewDialog(
         val outer = QVBoxLayout(this)
 
         proposal.note?.takeIf { it.isNotBlank() }?.let { note ->
-            val noteLabel = QLabel("Агент: $note")
+            val noteLabel = QLabel(InboxUiStrings.receiptAgentNote(note))
             noteLabel.setWordWrap(true)
             outer.addWidget(noteLabel)
         }
@@ -276,15 +277,20 @@ class ReceiptReviewDialog(
         if (rebuilding) return
         val total = model.linesTotal()
         val diff = model.difference()
-        val sumText = "Итого по строкам: <b>${Formatter.amount(total)}</b>"
-        val receiptText = proposal.total?.let { " &nbsp;·&nbsp; По чеку: <b>${Formatter.amount(it)}</b>" }.orEmpty()
+        val sumText = "${InboxUiStrings.RECEIPT_LINES_TOTAL} <b>${Formatter.amount(total)}</b>"
+        val receiptText =
+            proposal.total
+                ?.let {
+                    " &nbsp;·&nbsp; ${InboxUiStrings.RECEIPT_TICKET_TOTAL} <b>${Formatter.amount(it)}</b>"
+                }.orEmpty()
         val diffText =
             when {
                 diff == null -> ""
-                diff.signum() == 0 -> " &nbsp;<span style=\"color:${successTextColor()};\">✓ сходится</span>"
+                diff.signum() == 0 ->
+                    " &nbsp;<span style=\"color:${successTextColor()};\">✓ ${InboxUiStrings.RECEIPT_MATCH}</span>"
                 else ->
                     " &nbsp;<span style=\"color:${dangerTextColor()};\">" +
-                        "расхождение ${Formatter.amount(diff)}</span>"
+                        "${InboxUiStrings.receiptTotalDiff(Formatter.amount(diff))}</span>"
             }
         totalLabel.setText(sumText + receiptText + diffText)
         model.rows.forEachIndexed { i, row ->
@@ -380,9 +386,7 @@ class ReceiptReviewDialog(
             }
             is SubmitResult.Failed -> problemsLabel.setText(result.reason)
             is SubmitResult.Conflicts ->
-                problemsLabel.setText(
-                    "База изменилась, повторите: ${result.conflicts.size} конфликт(ов)",
-                )
+                problemsLabel.setText(InboxUiStrings.receiptConflicts(result.conflicts.size))
         }
     }
 
@@ -398,11 +402,11 @@ class ReceiptReviewDialog(
                 ?: return
         val ignoreBank =
             if (controller.inboxHasBankTx(proposal.id)) {
-                QMessageBox.question(
+                askLocalizedYesNo(
                     this,
                     Strings.RECEIPT_REJECT_REASON_TITLE,
-                    "Пометить банковскую строку как игнорируемую (повторный импорт выписки не создаст её снова)?",
-                ) == QMessageBox.StandardButton.Yes
+                    InboxUiStrings.RECEIPT_IGNORE_BANK_PROMPT,
+                )
             } else {
                 false
             }
@@ -429,13 +433,13 @@ class ReceiptReviewDialog(
             controller.saveReceiptReviewDraft(model)
             true
         } catch (e: java.io.IOException) {
-            problemsLabel.setText("Не удалось сохранить черновик: ${e.message ?: e}")
+            problemsLabel.setText(InboxUiStrings.receiptDraftSaveError(e.message ?: e.toString()))
             false
         } catch (e: IllegalStateException) {
-            problemsLabel.setText("Не удалось сохранить черновик: ${e.message ?: e}")
+            problemsLabel.setText(InboxUiStrings.receiptDraftSaveError(e.message ?: e.toString()))
             false
         } catch (e: IllegalArgumentException) {
-            problemsLabel.setText("Не удалось сохранить черновик: ${e.message ?: e}")
+            problemsLabel.setText(InboxUiStrings.receiptDraftSaveError(e.message ?: e.toString()))
             false
         }
 

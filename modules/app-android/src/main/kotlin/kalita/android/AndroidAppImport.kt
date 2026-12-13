@@ -14,6 +14,10 @@ import kalita.plugin.reconcile.ReconLinkStore
 import kalita.plugin.reconcile.ReconcileWriter
 import kalita.plugin.reconcile.inboxKey
 import kalita.plugin.reconcile.key
+import kalita.presentation.AndroidStatementStrings
+import kalita.presentation.AppStrings
+import kalita.presentation.DesktopStrings
+import kalita.presentation.ImportUiStrings
 import kalita.storage.api.ChangeSetBuilder
 import kalita.storage.api.StorageSession
 import kalita.storage.api.SubmitResult
@@ -24,9 +28,6 @@ import java.io.File
 import java.time.Instant
 import java.time.LocalDateTime
 
-private const val IMPORT_IN_PROGRESS_MESSAGE =
-    "Предыдущий импорт не завершён или выполняется. Проверьте журнал и банковские связи перед восстановлением."
-
 fun AndroidAppController.applyImport(
     decisions: List<Decision>,
     accountId: Long,
@@ -36,8 +37,8 @@ fun AndroidAppController.applyImport(
         val sess = session
         val dataset = (state.value as? AndroidAppState.Ready)?.dataset
         when {
-            sess == null || dataset == null -> SubmitResult.Failed("Нет открытой базы")
-            sess.status is SyncStatus.ReadOnly -> SubmitResult.Failed("База открыта только для чтения")
+            sess == null || dataset == null -> SubmitResult.Failed(AppStrings.NO_DATABASE_OPEN)
+            sess.status is SyncStatus.ReadOnly -> SubmitResult.Failed(AppStrings.READ_ONLY_SESSION)
             decisions.isEmpty() -> SubmitResult.Applied(emptyMap())
             else -> runGuardedImport(sess, dataset, decisions, accountId, duplicates)
         }
@@ -88,12 +89,12 @@ private fun recoverPreviousImport(
                 }
             }
         when (outcome) {
-            ImportGuard.Recovery.RECOVERED -> "Предыдущий импорт восстановлен. Обновите сверку."
-            ImportGuard.Recovery.BUSY, ImportGuard.Recovery.UNCONFIRMED -> IMPORT_IN_PROGRESS_MESSAGE
+            ImportGuard.Recovery.RECOVERED -> DesktopStrings.IMPORT_PREV_RECOVERED
+            ImportGuard.Recovery.BUSY, ImportGuard.Recovery.UNCONFIRMED -> DesktopStrings.IMPORT_PREV_INCOMPLETE
             ImportGuard.Recovery.NO_MARKER -> null
         }
     }.getOrElse { err ->
-        "Не удалось восстановить импорт; проверьте журнал и банковские связи: ${err.message ?: err}"
+        ImportUiStrings.importRecoverFailed(err.message ?: err.toString())
     }
 
 private fun validateImportDecisions(
@@ -113,8 +114,15 @@ private fun validateImportDecisions(
             }
         }
     return when {
-        invalidCreate -> "Не заполнены обязательные поля новых операций"
-        rows.size != rows.distinct().size -> "Одна операция выбрана для нескольких строк выписки"
+        invalidCreate ->
+            ImportUiStrings.importMissingRequired(
+                decisions.filterIsInstance<Decision.Create>().count {
+                    OperationRules(
+                        dataset,
+                    ).validate(it.draft).isNotEmpty()
+                },
+            )
+        rows.size != rows.distinct().size -> AndroidStatementStrings.STATEMENT_DUPLICATE_ROW
         else -> null
     }
 }
@@ -146,10 +154,10 @@ private fun AndroidAppController.submitGuardedImport(
         val linkStore = checkNotNull(reconLinks())
         when {
             !guard.begin(batch.prepared, batch.changeSet?.id, at, "android") ->
-                SubmitResult.Failed(IMPORT_IN_PROGRESS_MESSAGE)
+                SubmitResult.Failed(DesktopStrings.IMPORT_PREV_INCOMPLETE)
             keys.distinct().size != keys.size || keys.any { it in linkStore.linkedBankTransactions() } -> {
                 guard.finish()
-                SubmitResult.Failed("Строки выписки уже обработаны или повторяются. Обновите сверку.")
+                SubmitResult.Failed(DesktopStrings.IMPORT_ALREADY_PROCESSED)
             }
             else ->
                 submitAfterGuardCheck(
@@ -160,7 +168,7 @@ private fun AndroidAppController.submitGuardedImport(
                 )
         }
     }.getOrElse { err ->
-        SubmitResult.Failed("Импорт прерван; проверьте журнал и банковские связи: ${err.message ?: err}")
+        SubmitResult.Failed(ImportUiStrings.importInterrupted(err.message ?: err.toString()))
     }
 }
 
@@ -179,9 +187,7 @@ private fun AndroidAppController.submitAfterGuardCheck(
     return if (result is SubmitResult.Applied) {
         recordAppliedImport(target, decisions, batch.prepared, at, result)
     } else {
-        SubmitResult.Failed(
-            "Результат импорта: $result. Проверьте журнал и банковские связи перед восстановлением.",
-        )
+        SubmitResult.Failed(ImportUiStrings.importUnexpectedResult(result.toString()))
     }
 }
 
@@ -209,15 +215,12 @@ private fun prepareImportChangeSet(
     applyDuplicatePlan(builder, plan)
     val hasChanges = !prepared.isEmpty || !plan.isEmpty
     val description =
-        buildString {
-            append("Импорт выписки")
-            if (plan.softDeletes.isNotEmpty()) append(": заменено дублей ${plan.softDeletes.size}")
-            if (plan.updates.isNotEmpty()) {
-                append(
-                    if (plan.softDeletes.isNotEmpty()) ", " else ": ",
-                ).append("дополнено записей ${plan.updates.size}")
-            }
-        }
+        ImportUiStrings.importSummary(
+            insertCount = 0,
+            updateCount = 0,
+            replacedCount = plan.softDeletes.size,
+            supplementedCount = plan.updates.size,
+        )
     return PreparedImportBatch(prepared, hasChanges, if (!hasChanges) null else builder.build(description))
 }
 
@@ -229,7 +232,7 @@ private fun AndroidAppController.recordAppliedImport(
     result: SubmitResult.Applied,
 ): SubmitResult.Applied {
     val links = prepared.links(result.tempKeys, at, "android")
-    check(links.size == decisions.size) { "Не удалось определить все созданные операции" }
+    check(links.size == decisions.size) { DesktopStrings.IMPORT_RESOLVE_LINKS_FAILED }
     target.linkStore.append(links)
     target.guard.finish()
     if (!prepared.isEmpty) publish(target.sess)

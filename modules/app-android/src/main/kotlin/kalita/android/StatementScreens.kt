@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.dp
 import kalita.core.Dataset
 import kalita.plugin.reconcile.BankMappingStore
 import kalita.plugin.reconcile.CategoryRule
+import kalita.presentation.AndroidStatementStrings
+import kalita.presentation.AndroidWorkflowStrings
+import kalita.presentation.Strings
 import java.math.BigDecimal
 
 private const val PERCENT_MAX = 100.0
@@ -70,14 +73,14 @@ internal fun BankMappingsScreen(
     val availableCurrencies = remember(dataset) { dataset.currencies.filter { !it.deleted } }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Соответствие счетов и валют")
+        Text(Strings.BANK_MAPPINGS_TITLE)
         if (original != null) {
-            if (accounts.isEmpty() && currencies.isEmpty()) Text("Сохранённых сопоставлений нет")
+            if (accounts.isEmpty() && currencies.isEmpty()) Text(AndroidStatementStrings.SAVED_MAPPINGS_NONE)
             MappingSection(
                 group =
                     MappingGroup(
-                        title = "Счета банка",
-                        missingLabel = "Недоступен",
+                        title = AndroidStatementStrings.BANK_ACCOUNTS_TITLE,
+                        missingLabel = AndroidStatementStrings.UNAVAILABLE,
                         entries = accounts,
                         items = availableAccounts,
                         itemId = { it.id },
@@ -88,8 +91,8 @@ internal fun BankMappingsScreen(
             MappingSection(
                 group =
                     MappingGroup(
-                        title = "Валюты выписки",
-                        missingLabel = "Недоступна",
+                        title = AndroidStatementStrings.BANK_CURRENCIES_TITLE,
+                        missingLabel = AndroidStatementStrings.UNAVAILABLE,
                         entries = currencies,
                         items = availableCurrencies,
                         itemId = { it.id },
@@ -100,13 +103,13 @@ internal fun BankMappingsScreen(
         }
         error?.let { Text(it) }
         Row {
-            TextButton(onClick = onBack) { Text("Отмена") }
+            TextButton(onClick = onBack) { Text(Strings.CANCEL) }
             if (original != null) {
                 Button(onClick = {
                     runCatching { saveBankMappings(store, original, accounts, currencies) }
                         .onSuccess { onBack() }
                         .onFailure { error = it.message ?: it.toString() }
-                }) { Text("Сохранить") }
+                }) { Text(Strings.SAVE) }
             }
         }
     }
@@ -164,7 +167,7 @@ internal fun CategoryRulesScreen(
     var error by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Правила категоризации — первое совпадение имеет приоритет")
+        Text(AndroidWorkflowStrings.RULES_PRIORITY_HINT)
         rules.forEachIndexed { index, rule ->
             CategoryRuleRow(
                 dataset = dataset,
@@ -179,21 +182,21 @@ internal fun CategoryRulesScreen(
         }
         TextButton(onClick = {
             rules = rules + CategoryRule(CategoryRule.Field.MERCHANT, CategoryRule.Match.CONTAINS, "", null, null)
-        }) { Text("Добавить") }
+        }) { Text(Strings.ADD) }
         error?.let { Text(it) }
         Row {
-            TextButton(onClick = onBack) { Text("Отмена") }
+            TextButton(onClick = onBack) { Text(Strings.CANCEL) }
             Button(onClick = {
                 val bad = rules.withIndex().filter { !it.value.usable }.map { it.index + 1 }
                 if (bad.isNotEmpty()) {
-                    error = "Заполните правила: ${bad.joinToString()}"
+                    error = AndroidStatementStrings.rulesInvalid(bad.joinToString())
                 } else {
                     runCatching {
                         store.write(rules)
                         onBack()
                     }.onFailure { error = it.message }
                 }
-            }) { Text("Сохранить") }
+            }) { Text(Strings.SAVE) }
         }
     }
 }
@@ -207,39 +210,39 @@ private fun CategoryRuleRow(
     val (index, lastIndex, rule) = entry
     val (onUpdate, onMove, onDelete) = callbacks
     HorizontalDivider()
-    Text("Правило ${index + 1}")
-    PickerField("Поле", rule.field.name, CategoryRule.Field.entries, { it.name }) {
+    Text(AndroidStatementStrings.ruleNumber(index + 1))
+    PickerField(Strings.RULE_FIELD, rule.field.name, CategoryRule.Field.entries, { it.name }) {
         onUpdate(rule.copy(field = it))
     }
-    PickerField("Совпадение", rule.match.name, CategoryRule.Match.entries, { it.name }) {
+    PickerField(Strings.RULE_MATCH, rule.match.name, CategoryRule.Match.entries, { it.name }) {
         onUpdate(rule.copy(match = it))
     }
     OutlinedTextField(
         value = rule.pattern,
         onValueChange = { onUpdate(rule.copy(pattern = it)) },
-        label = { Text("Образец") },
+        label = { Text(Strings.RULE_PATTERN) },
         modifier = Modifier.fillMaxWidth(),
     )
     ClearablePickerField(
-        label = "Статья",
+        label = Strings.BUDGET_ITEM,
         selectedText = dataset.budgetItem(rule.budgetItemId)?.name ?: "—",
         items = dataset.budgetItems.filter { !it.deleted },
         itemText = { it.name ?: "id:${it.id}" },
         onPick = { item -> onUpdate(rule.copy(budgetItemId = item?.id)) },
     )
     ClearablePickerField(
-        label = "Кто/кому",
+        label = Strings.COUNTERPARTY,
         selectedText = dataset.counterparty(rule.counterpartyId)?.name ?: "—",
         items = dataset.counterparties.filter { !it.deleted },
         itemText = { it.name ?: "id:${it.id}" },
         onPick = { item -> onUpdate(rule.copy(counterpartyId = item?.id)) },
     )
     TextButton(onClick = { onUpdate(rule.copy(budgetItemId = null, counterpartyId = null)) }) {
-        Text("Очистить назначения")
+        Text(AndroidStatementStrings.STATEMENT_CLEAR_ASSIGNMENTS)
     }
     Row {
         TextButton(enabled = index > 0, onClick = { onMove(index, index - 1) }) { Text("↑") }
         TextButton(enabled = index < lastIndex, onClick = { onMove(index, index + 1) }) { Text("↓") }
-        TextButton(onClick = onDelete) { Text("Удалить") }
+        TextButton(onClick = onDelete) { Text(Strings.DELETE) }
     }
 }

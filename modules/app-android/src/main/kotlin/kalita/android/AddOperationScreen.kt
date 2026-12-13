@@ -40,6 +40,7 @@ import kalita.core.BudgetTree
 import kalita.core.Dataset
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
+import kalita.presentation.AndroidScreenStrings
 import kalita.presentation.Formatter
 import kalita.presentation.OperationFormState
 import kalita.presentation.Strings
@@ -74,7 +75,7 @@ fun AddOperationScreen(
             if (formState.errors.isNotEmpty()) {
                 formState.errors.joinToString("\n") { Strings.validationError(it) }
             } else if (!action()) {
-                "Не удалось сохранить"
+                AndroidScreenStrings.COULD_NOT_SAVE
             } else {
                 null
             }
@@ -168,7 +169,9 @@ private fun AddOperationFormBody(
             readOnly = true,
             label = { Text(Strings.DATE) },
             trailingIcon = {
-                TextButton(onClick = { onFieldChange { copy(date = LocalDate.now()) } }) { Text("Сегодня") }
+                TextButton(onClick = { onFieldChange { copy(date = LocalDate.now()) } }) {
+                    Text(AndroidScreenStrings.TODAY_BUTTON)
+                }
             },
             modifier = Modifier.fillMaxWidth(),
         )
@@ -284,7 +287,10 @@ private fun BudgetItemShortcuts(
 ) {
     val recent = remember(dataset) { recentBudgetItems(dataset) }
     val frequent = remember(dataset) { frequentBudgetItems(dataset, exclude = recent.mapTo(HashSet()) { it.id }) }
-    for ((caption, items) in listOf("Недавние" to recent, "Частые" to frequent)) {
+    for ((caption, items) in listOf(
+        AndroidScreenStrings.RECENT_SECTION to recent,
+        AndroidScreenStrings.FREQUENT_SECTION to frequent,
+    )) {
         if (items.isEmpty()) continue
         Text(caption, style = MaterialTheme.typography.labelMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

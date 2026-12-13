@@ -4,6 +4,7 @@
 package kalita.plugin.ratescbr
 
 import kalita.core.Currency
+import kalita.i18n.I18n
 import kalita.plugin.api.Plugin
 import kalita.plugin.api.PluginDescriptor
 import kalita.plugin.api.PluginHost
@@ -33,7 +34,7 @@ class CbrRatesPlugin :
     override val descriptor =
         PluginDescriptor(
             id = ID,
-            displayName = "Курсы валют ЦБ РФ",
+            displayName = "Bank of Russia exchange rates",
             version = PluginVersion(1, 0, 0),
             requiredApiVersion = PluginVersion(1, 2, 0),
         )
@@ -50,7 +51,9 @@ class CbrRatesPlugin :
         from: LocalDate,
         to: LocalDate,
     ): RateFetchResult {
-        require(!from.isAfter(to)) { "Начало периода позже его конца" }
+        require(!from.isAfter(to)) {
+            I18n.t("plugin.rates-cbr.range_invalid", "Start date is after end date")
+        }
         val wanted = currencies.filterNot(::isQuoteCurrency)
         if (wanted.isEmpty()) return RateFetchResult(emptyList())
 

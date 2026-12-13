@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kalita.core.BudgetItem
+import kalita.presentation.AndroidWorkflowStrings
 import kalita.presentation.Strings
 
 private const val MAX_TREE_DEPTH = 5
@@ -156,13 +157,13 @@ private fun BudgetTreeHeader(
     ) {
         Text(Strings.BUDGET_ITEM, style = MaterialTheme.typography.titleLarge)
         TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(if (multiSelect) "Готово" else Strings.CANCEL)
+            Text(if (multiSelect) AndroidWorkflowStrings.PICKER_DONE else Strings.CANCEL)
         }
     }
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        label = { Text("Поиск") },
+        label = { Text(Strings.SEARCH) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
     )
@@ -231,7 +232,7 @@ private fun BudgetPickerRowView(
                         if (row.hasChildren) {
                             Modifier.clickable(onClick = onToggle).semantics {
                                 contentDescription =
-                                    if (row.expanded) "Свернуть" else "Развернуть"
+                                    if (row.expanded) AndroidWorkflowStrings.COLLAPSE else AndroidWorkflowStrings.EXPAND
                             }
                         } else {
                             Modifier

@@ -4,6 +4,7 @@
 package kalita.app.desktop
 
 import kalita.agent.api.InboxRecovery
+import kalita.presentation.AppStrings
 import kotlinx.serialization.json.JsonObject
 
 fun AppController.agentInboxRecovery(): JsonObject = withAgentSession { InboxRecovery(it).list() }
@@ -13,6 +14,6 @@ fun AppController.resolveAgentInbox(
     committed: Boolean,
 ): JsonObject =
     withAgentSession {
-        check(!it.readOnly) { "База открыта только для чтения" }
+        check(!it.readOnly) { AppStrings.READ_ONLY_SESSION }
         InboxRecovery(it).resolve(id, committed)
     }

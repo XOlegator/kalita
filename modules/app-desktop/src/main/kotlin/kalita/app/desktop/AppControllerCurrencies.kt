@@ -7,6 +7,8 @@ import kalita.core.CurrencyCatalog
 import kalita.plugin.host.NewCurrencyQuery
 import kalita.plugin.host.RateLoader
 import kalita.plugin.host.RateLookup
+import kalita.presentation.AppStrings
+import kalita.presentation.HistoryStrings
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
@@ -25,7 +27,7 @@ fun AppController.addCurrency(
     rate: Double? = null,
     rateDate: LocalDate = LocalDate.now(),
 ): SubmitResult =
-    submitChange("Добавить валюту «$name»") { builder ->
+    submitChange(HistoryStrings.histAddCurrency(name)) { builder ->
         val key = builder.nextTempKey()
         builder.insert(
             Table.Currencies,
@@ -60,7 +62,7 @@ fun AppController.lookupNewCurrencyRate(
     val dataset = currentDataset()
     return when {
         pair == null -> RateLookup.Unavailable(Strings.RATE_LOAD_NO_SOURCE)
-        dataset == null -> RateLookup.Unavailable("Нет открытой базы")
+        dataset == null -> RateLookup.Unavailable(AppStrings.NO_DATABASE_OPEN)
         else ->
             runBlocking {
                 RateLoader.quoteForNewCurrency(
@@ -78,17 +80,17 @@ fun AppController.updateCurrency(
     name: String,
     cbId: String?,
 ): SubmitResult =
-    submitChange("Изменить валюту") { builder ->
+    submitChange(HistoryStrings.HIST_EDIT_CURRENCY) { builder ->
         builder.update(Table.Currencies, id, mapOf("Name" to name, "CB_ID" to cbId))
     }
 
 fun AppController.softDeleteCurrency(id: Long): SubmitResult =
-    submitChange("Удалить валюту") { builder ->
+    submitChange(HistoryStrings.HIST_DELETE_CURRENCY) { builder ->
         builder.softDelete(Table.Currencies, id)
     }
 
 fun AppController.restoreCurrency(id: Long): SubmitResult =
-    submitChange("Восстановить валюту") { builder ->
+    submitChange(HistoryStrings.HIST_RESTORE_CURRENCY) { builder ->
         builder.restore(Table.Currencies, id)
     }
 

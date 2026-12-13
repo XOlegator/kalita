@@ -36,7 +36,7 @@ internal class LoadFilterDialog(
         QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok.combined(QDialogButtonBox.StandardButton.Cancel),
             this,
-        )
+        ).localizeStandardButtons()
     private var filters: List<SavedFilter> = emptyList()
 
     init {

@@ -3,6 +3,7 @@
 
 package kalita.plugin.statement
 
+import kalita.i18n.I18n
 import kalita.plugin.api.BankTransaction
 import java.math.BigDecimal
 import java.security.MessageDigest
@@ -145,8 +146,11 @@ internal fun parseCsvStatement(
     val (headerAt, cols) =
         findHeader(rows)
             ?: throw IllegalArgumentException(
-                "CSV: не найдена строка заголовков — нужны колонки даты и суммы " +
-                    "(или расход/приход), например Date, Amount, Currency, Description",
+                I18n.t(
+                    "plugin.import-statement.csv_no_header",
+                    "CSV: header row not found — date and amount (or debit/credit) columns required, " +
+                        "e.g. Date, Amount, Currency, Description",
+                ),
             )
     return parseCsvRows(rows, source, fileName, headerAt + 1, cols)
 }
@@ -173,53 +177,75 @@ internal fun parseCsvRows(
     val fallbackAccount = fileName.substringBeforeLast('.').ifBlank { "statement" }
     val seen = HashMap<String, Int>()
     val result = ArrayList<BankTransaction>()
+    val ctx = CsvRowContext(source, fallbackAccount, order, cols, seen)
     for ((n, row) in data) {
-        fun cell(i: Int?) = i?.let { row.getOrNull(it) }?.trim().orEmpty()
-        val at =
-            parseDateTime(cell(cols.date), order)
-                ?: throw IllegalArgumentException(
-                    "CSV: строка ${dataStartRow + n + 1}: непонятная дата «${cell(cols.date)}»",
-                )
-        val amount =
-            amountOf(row, cols)
-                ?: throw IllegalArgumentException("CSV: строка ${dataStartRow + n + 1}: непонятная сумма")
-        val account = cell(cols.account).ifEmpty { fallbackAccount }
-        val currency = cell(cols.currency).uppercase().ifEmpty { "XXX" }
-        val description = cell(cols.description)
-        val bankId = cell(cols.id)
-        val base = "$account|${at.toLocalDate()}|${amount.toPlainString()}|$currency|$description"
-        val externalId =
-            if (bankId.isNotEmpty()) {
-                sha(
-                    "$account|$bankId",
-                )
-            } else {
-                sha("$base|${seen.merge(base, 1, Int::plus)}")
-            }
-        val status = cell(cols.status).lowercase()
-        result +=
-            BankTransaction(
-                source = source,
-                externalId = externalId,
-                bankAccount = account,
-                postedAt = at.toLocalDate(),
-                operationAt = at.takeIf { it.toLocalTime().toSecondOfDay() != 0 },
-                amount = amount,
-                currency = currency,
-                description = description,
-                merchant = description.substringBefore(',').trim().takeIf { it.isNotEmpty() },
-                mcc = null,
-                status =
-                    if (status.isNotEmpty() &&
-                        pendingWords.any { it in status }
-                    ) {
-                        BankTransaction.Status.Pending
-                    } else {
-                        BankTransaction.Status.Posted
-                    },
-            )
+        result += parseCsvSingleRow(row, dataStartRow + n + 1, ctx)
     }
     return result
+}
+
+private class CsvRowContext(
+    val source: String,
+    val fallbackAccount: String,
+    val order: DateOrder,
+    val cols: CsvColumns,
+    val seen: HashMap<String, Int>,
+)
+
+private fun parseCsvSingleRow(
+    row: List<String>,
+    rowNumber: Int,
+    ctx: CsvRowContext,
+): BankTransaction {
+    fun cell(i: Int?) = i?.let { row.getOrNull(it) }?.trim().orEmpty()
+    val at =
+        parseDateTime(cell(ctx.cols.date), ctx.order)
+            ?: throw IllegalArgumentException(
+                I18n.t(
+                    "plugin.import-statement.csv_bad_date",
+                    "CSV: row {row}: unrecognized date \"{value}\"",
+                    mapOf("row" to rowNumber, "value" to cell(ctx.cols.date)),
+                ),
+            )
+    val amount =
+        amountOf(row, ctx.cols)
+            ?: throw IllegalArgumentException(
+                I18n.t(
+                    "plugin.import-statement.csv_bad_amount",
+                    "CSV: row {row}: unrecognized amount",
+                    mapOf("row" to rowNumber),
+                ),
+            )
+    val account = cell(ctx.cols.account).ifEmpty { ctx.fallbackAccount }
+    val currency = cell(ctx.cols.currency).uppercase().ifEmpty { "XXX" }
+    val description = cell(ctx.cols.description)
+    val bankId = cell(ctx.cols.id)
+    val base = "$account|${at.toLocalDate()}|${amount.toPlainString()}|$currency|$description"
+    val externalId =
+        if (bankId.isNotEmpty()) {
+            sha("$account|$bankId")
+        } else {
+            sha("$base|${ctx.seen.merge(base, 1, Int::plus)}")
+        }
+    val status = cell(ctx.cols.status).lowercase()
+    return BankTransaction(
+        source = ctx.source,
+        externalId = externalId,
+        bankAccount = account,
+        postedAt = at.toLocalDate(),
+        operationAt = at.takeIf { it.toLocalTime().toSecondOfDay() != 0 },
+        amount = amount,
+        currency = currency,
+        description = description,
+        merchant = description.substringBefore(',').trim().takeIf { it.isNotEmpty() },
+        mcc = null,
+        status =
+            if (status.isNotEmpty() && pendingWords.any { it in status }) {
+                BankTransaction.Status.Pending
+            } else {
+                BankTransaction.Status.Posted
+            },
+    )
 }
 
 internal fun validateCsvMapping(
@@ -227,9 +253,14 @@ internal fun validateCsvMapping(
     dataStartRow: Int,
     cols: CsvColumns,
 ) {
-    require(dataStartRow in 0..rows.size) { "CSV: неверный индекс первой строки данных" }
+    require(dataStartRow in 0..rows.size) {
+        I18n.t("plugin.import-statement.csv_bad_start", "CSV: invalid first data row index")
+    }
     require(cols.amount != null || cols.debit != null || cols.credit != null) {
-        "CSV: нужна колонка суммы или расхода/прихода"
+        I18n.t(
+            "plugin.import-statement.csv_need_amount",
+            "CSV: an amount column or debit/credit columns are required",
+        )
     }
     val indices =
         listOfNotNull(
@@ -244,8 +275,15 @@ internal fun validateCsvMapping(
             cols.status,
         )
     val width = rows.maxOfOrNull { it.size } ?: 0
-    require(indices.all { it in 0 until width }) { "CSV: индекс колонки вне диапазона" }
-    require(indices.distinct().size == indices.size) { "CSV: одна колонка сопоставлена нескольким полям" }
+    require(indices.all { it in 0 until width }) {
+        I18n.t("plugin.import-statement.csv_col_range", "CSV: column index out of range")
+    }
+    require(indices.distinct().size == indices.size) {
+        I18n.t(
+            "plugin.import-statement.csv_col_dup",
+            "CSV: the same column is mapped to multiple fields",
+        )
+    }
 }
 
 private fun amountOf(

@@ -68,7 +68,7 @@ internal fun registerAddOperationsTool(
     server.addTool(
         name = "add_operations",
         description =
-            "Add one or more operations, as drafts in unified «Входящие черновики» or straight to the " +
+            "Add one or more operations, as drafts in Unified Inbox or straight to the " +
                 "database, with validation, per-operation/daily limits, a dry-run preview and idempotent replay. " +
                 "In draft mode, optional `receipt` or `groupId` groups expense lines into a receipt.",
         inputSchema =
@@ -207,7 +207,7 @@ private fun elicitationMessage(accepted: JsonArray): String {
         sums.merge(currency, amount, BigDecimal::add)
     }
     val total = sums.entries.joinToString("; ") { (currency, sum) -> "$sum $currency" }
-    return "Записать ${accepted.size} операций на сумму $total?"
+    return "Write ${accepted.size} operation(s) totaling $total?"
 }
 
 private fun declinedResult(

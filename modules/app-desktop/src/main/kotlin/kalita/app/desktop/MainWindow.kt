@@ -7,6 +7,7 @@ import io.qt.core.QByteArray
 import io.qt.core.QMetaObject
 import io.qt.core.QSettings
 import io.qt.core.QTimer
+import io.qt.core.Qt
 import io.qt.gui.QCloseEvent
 import io.qt.widgets.QDockWidget
 import io.qt.widgets.QLabel
@@ -16,8 +17,18 @@ import io.qt.widgets.QMessageBox
 import io.qt.widgets.QTabWidget
 import io.qt.widgets.QWidget
 import kalita.core.Dataset
+import kalita.presentation.AppStrings
 import kalita.presentation.Strings
 import java.io.File
+
+/** Identifiers for dock panels so [MainWindow.dockWidgets] stays independent of active language titles. */
+enum class DockId {
+    Saldo,
+    Information,
+    History,
+    Filter,
+    QuickFilter,
+}
 
 /**
  * The application's main window (dev_plan.md §9.9, stages 3–4): menu bar, status bar, central
@@ -30,7 +41,7 @@ class MainWindow(
 ) : QMainWindow() {
     internal val controllerRef get() = controller
     private val statusLabel = QLabel()
-    internal val recentMenu = QMenu("&Недавние")
+    internal val recentMenu = QMenu(AppStrings.MENU_RECENT)
     internal val centralTabs = QTabWidget()
 
     internal val accountsBrowser =
@@ -72,7 +83,7 @@ class MainWindow(
         }
 
     internal val informationPanel = InformationPanel()
-    internal val dockWidgets = LinkedHashMap<String, QDockWidget>()
+    internal val dockWidgets = LinkedHashMap<DockId, QDockWidget>()
 
     private val remoteChangePollTimer = QTimer(this)
     internal var lastNextcloudServer: String? = null
@@ -81,6 +92,7 @@ class MainWindow(
 
     private var receiptDialogOpen = false
     private val snoozedReceipts = HashSet<String>()
+    private var relocalizing = false
 
     init {
         setWindowTitle("Kalita")
@@ -96,9 +108,9 @@ class MainWindow(
         statusBar()?.addWidget(statusLabel)
         setupMainWindowDocks(this)
         journalGrid.bindInformationPanel(
-            isVisible = { dockWidgets[Strings.INFORMATION_TITLE]?.let { !it.isHidden } ?: false },
+            isVisible = { dockWidgets[DockId.Information]?.let { !it.isHidden } ?: false },
             onToggle = { visible ->
-                dockWidgets[Strings.INFORMATION_TITLE]?.let { dock ->
+                dockWidgets[DockId.Information]?.let { dock ->
                     dock.setVisible(visible)
                     if (visible) dock.raise()
                 }
@@ -178,7 +190,7 @@ class MainWindow(
         )
         when (val appState = controller.state.value) {
             is AppState.Ready -> {
-                val ro = if (appState.readOnly) " [только чтение]" else ""
+                val ro = if (appState.readOnly) AppStrings.READ_ONLY_BADGE else ""
                 setWindowTitle("${File(appState.filePath).name}$ro")
                 accountsBrowser.refreshData()
                 counterpartiesBrowser.refreshData()
@@ -196,12 +208,12 @@ class MainWindow(
         statusLabel.setText(
             when (val appState = controller.state.value) {
                 is AppState.Ready -> {
-                    val ro = if (appState.readOnly) " · Только чтение" else ""
+                    val ro = if (appState.readOnly) AppStrings.READ_ONLY_STATUS else ""
                     val ops = appState.dataset.operations.count { !it.deleted }
-                    "${appState.filePath}$ro · Операций: $ops"
+                    "${appState.filePath}$ro${AppStrings.statusOperations(ops)}"
                 }
-                is AppState.NoDatabase -> "Нет открытой базы"
-                is AppState.Error -> "Ошибка"
+                is AppState.NoDatabase -> AppStrings.STATUS_NO_DATABASE
+                is AppState.Error -> AppStrings.STATUS_ERROR
             },
         )
     }
@@ -225,21 +237,34 @@ class MainWindow(
                 if (result.readOnly) {
                     QMessageBox.warning(
                         this,
-                        "Только чтение",
-                        "База открыта только для чтения: файл занят другой программой.",
+                        AppStrings.READ_ONLY_TITLE,
+                        AppStrings.READ_ONLY_MESSAGE,
                     )
                 }
                 if (refreshRecent) rebuildMainWindowRecentMenu(this, settings)
                 updateFromState()
             }
             is OpenResult.Failure -> {
-                QMessageBox.critical(this, "Ошибка открытия", result.message)
+                QMessageBox.critical(this, AppStrings.OPEN_ERROR_TITLE, result.message)
                 updateFromState()
             }
         }
     }
 
-    override fun closeEvent(event: QCloseEvent?) {
+    internal fun relocalizeWindow() {
+        relocalizing = true
+        remoteChangePollTimer.stop()
+        persistUiState()
+        val next = MainWindow(controller, settings)
+        next.lastNextcloudServer = lastNextcloudServer
+        next.snoozedReceipts.addAll(snoozedReceipts)
+        hide()
+        next.show()
+        setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, true)
+        close()
+    }
+
+    private fun persistUiState() {
         val qs = QSettings()
         qs.setValue("mainWindow/geometry", saveGeometry())
         qs.setValue("mainWindow/state", saveState())
@@ -249,9 +274,16 @@ class MainWindow(
         currenciesBrowser.persistHeaderState()
         budgetTreeBrowser.persistHeaderState()
         rateBrowser.persistHeaderState()
-        controller.closeDatabase()
-        val warnings = controller.consumeWarnings()
-        if (warnings.isNotEmpty()) QMessageBox.warning(this, Strings.PLUGINS_TITLE, warnings.joinToString("\n"))
+    }
+
+    override fun closeEvent(event: QCloseEvent?) {
+        remoteChangePollTimer.stop()
+        persistUiState()
+        if (!relocalizing) {
+            controller.closeDatabase()
+            val warnings = controller.consumeWarnings()
+            if (warnings.isNotEmpty()) QMessageBox.warning(this, Strings.PLUGINS_TITLE, warnings.joinToString("\n"))
+        }
         super.closeEvent(event)
     }
 

@@ -19,10 +19,14 @@ import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
 import kalita.core.EnrichField
 import kalita.core.ReceiptDuplicateCheck
+import kalita.i18n.I18n
 import kalita.presentation.ReceiptDuplicateTexts
+import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kalita.storage.local.defaultDataDirectory
 import kalita.storage.mdb.createDemoFixture
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.math.BigDecimal
@@ -31,6 +35,16 @@ import java.time.Instant
 import java.time.LocalDate
 
 class AppControllerReceiptTest {
+    @BeforeEach
+    fun forceEnglish() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun resetLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
+    }
+
     @TempDir
     lateinit var tempDir: Path
 
@@ -148,8 +162,8 @@ class AppControllerReceiptTest {
         report.findings shouldHaveSize 1
         report.findings.single().candidates shouldBe listOf(0, 1)
         val text = ReceiptDuplicateTexts.report(live, report, restored.rows.size)
-        text.contains("Раскрытие:") shouldBe true
-        text.contains("будет раскрыта на отдельные строки этого чека") shouldBe true
+        text.contains(Strings.DUPLICATES_EXPAND_LABEL) shouldBe true
+        text.contains("will be expanded into individual lines of this receipt.") shouldBe true
         ReceiptDuplicateCheck.check(Dataset.EMPTY, candidates).clean shouldBe true
         ctrl.currentDatabase()!!.operations.size shouldBe before
     }

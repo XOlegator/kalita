@@ -19,6 +19,7 @@ import kalita.core.JournalFilter
 import kalita.core.JournalFilterJson
 import kalita.core.TextCondition
 import kalita.core.TextField
+import kalita.presentation.AppStrings
 import kalita.storage.mdb.createDemoFixture
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -219,7 +220,7 @@ class FilterDateAndQuickFilterTest {
             val cartAction =
                 window.quickFilterPanel.iconMenu
                     .actions()
-                    .first { it?.text() == "Покупки / продукты" }
+                    .first { it?.text() == AppStrings.ICON_SHOPPING_CART }
             cartAction?.trigger()
             settings.savedFilters.single().iconId shouldBe "shopping_cart"
 

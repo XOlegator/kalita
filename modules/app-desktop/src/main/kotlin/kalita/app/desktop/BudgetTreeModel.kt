@@ -8,6 +8,7 @@ import io.qt.core.QModelIndex
 import io.qt.core.Qt
 import kalita.core.BudgetItem
 import kalita.core.BudgetTree
+import kalita.presentation.DesktopStrings
 import kalita.presentation.Strings
 
 /**
@@ -91,7 +92,7 @@ class BudgetTreeModel : QAbstractItemModel() {
         role: Int,
     ): Any? {
         val item = if (role == Qt.ItemDataRole.DisplayRole) itemAt(index) else null
-        return item?.let { it.name.orEmpty() + if (it.deleted) " [удалён]" else "" }
+        return item?.let { it.name.orEmpty() + if (it.deleted) DesktopStrings.DELETED_BADGE else "" }
     }
 
     override fun headerData(

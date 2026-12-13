@@ -26,6 +26,7 @@ import kalita.core.DuplicateAction
 import kalita.core.DuplicateCheckMode
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
+import kalita.i18n.I18n
 import kalita.presentation.DesktopStrings
 import kalita.presentation.Strings
 import kalita.storage.mdb.createDemoFixture
@@ -34,7 +35,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
@@ -57,6 +60,16 @@ class InboxDialogTest {
     @AfterAll
     fun done() {
         QApplication.shutdown()
+    }
+
+    @BeforeEach
+    fun pinSourceLanguage() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun restoreLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
     }
 
     private fun openControllerWithDrafts(
@@ -382,7 +395,7 @@ class InboxDialogTest {
         val incomeType = dataset.operationTypes.first { it.kind == OperationKind.Income }
         val incomeItem = dataset.budgetItems.first { it.parentId == incomeType.budgetRootId }
 
-        form.amountField.text() shouldBe "150,00"
+        form.amountField.text() shouldBe "150.00"
         form.commentField.toPlainText() shouldBe "initial comment"
         form.dateEdit.setDate(QDate(2026, 11, 16))
         form.amountField.setText("500,25")
@@ -533,7 +546,7 @@ class InboxDialogTest {
 
             modals shouldBe 2
             duplicateReportText shouldContain "#$journalId"
-            duplicateReportText shouldContain "420,00"
+            duplicateReportText shouldContain "420.00"
         } finally {
             ctrl.closeDatabase()
         }

@@ -13,6 +13,7 @@ import kalita.core.DuplicatePlan
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
 import kalita.core.OperationDraft
+import kalita.i18n.I18n
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kalita.storage.local.defaultDataDirectory
@@ -22,6 +23,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.math.BigDecimal
@@ -29,6 +32,16 @@ import java.nio.file.Path
 import java.time.LocalDate
 
 class AgentInboxTest {
+    @BeforeEach
+    fun pinSourceLanguage() {
+        I18n.setLanguage(I18n.SOURCE_LANGUAGE)
+    }
+
+    @AfterEach
+    fun restoreLanguage() {
+        I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
+    }
+
     @Test
     fun `approval rejection and recovery use the open session`(
         @TempDir dir: Path,
@@ -158,7 +171,7 @@ class AgentInboxTest {
                 .getValue("id")
                 .jsonPrimitive.long shouldBe
                 twinId
-            inboxDuplicatesHint(entry) shouldBe "#$twinId 09.11.2026 · 150,00"
+            inboxDuplicatesHint(entry) shouldBe "#$twinId 09.11.2026 · 150.00"
             controller.agentInboxDraft("a") shouldBe draft
             controller.agentInboxDraft("missing") shouldBe null
             val report = controller.agentInboxDuplicateReport("a")!!

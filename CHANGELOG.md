@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/XOlegator/kalita/compare/v0.26.0...v0.27.0) (2026-12-13)
+
+
+### Features
+
+* **i18n:** add multi-language GNU Gettext localization ([#193](https://github.com/XOlegator/kalita/issues/193)) ([9fbd053](https://github.com/XOlegator/kalita/commit/9fbd053067c46baa949f1c46303bc784f1fd671c))
+
 ## [0.26.0](https://github.com/XOlegator/kalita/compare/v0.25.1...v0.26.0) (2026-12-13)
 
 

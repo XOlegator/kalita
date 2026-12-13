@@ -38,9 +38,11 @@ import kalita.core.CurrencyCatalog
 import kalita.presentation.AndroidScreenStrings
 import kalita.presentation.DesktopStrings
 import kalita.presentation.DictionaryState
+import kalita.presentation.Formatter
 import kalita.presentation.RateStrings
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
+import java.time.LocalDate
 
 private fun rowsFor(
     kind: DictionaryKind,
@@ -103,9 +105,9 @@ fun DictionaryScreen(
     var formState by remember { mutableStateOf<DictFormState?>(null) }
     var confirmDelete by remember { mutableStateOf<DictRow?>(null) }
     val wide = isWideScreen()
-    val submitForm: (String, String, Double?) -> Unit = { name, cbId, rate ->
+    val submitForm: (DictFormSubmission) -> Unit = { submission ->
         formState?.let { fs ->
-            if (submitDictionaryForm(fs, name, cbId, rate, callbacks)) formState = null
+            if (submitDictionaryForm(fs, submission, callbacks)) formState = null
         }
     }
 
@@ -163,12 +165,19 @@ private fun DictionaryBodyPane(
                 DictListActions(
                     onSetBaseCurrency = callbacks.onSetBaseCurrency,
                     onEditRow = { row ->
+                        val closedOn =
+                            if (kind == DictionaryKind.Accounts) {
+                                state.accounts.firstOrNull { it.id == row.id }?.closedOn
+                            } else {
+                                null
+                            }
                         onSetForm(
                             DictFormState(
                                 kind,
                                 id = row.id,
                                 name = row.name.orEmpty(),
                                 cbId = rowCbId(kind, state, row.id),
+                                closedOn = closedOn,
                             ),
                         )
                     },
@@ -188,8 +197,8 @@ private fun DictionaryBodyPane(
             Column(Modifier.weight(1f)) { listContent() }
             VerticalDivider()
             Column(Modifier.weight(1f).padding(16.dp)) {
-                val onSubmit: (String, String, Double?) -> Unit = { name, cbId, rate ->
-                    if (submitDictionaryForm(activeForm, name, cbId, rate, callbacks)) onSetForm(null)
+                val onSubmit: (DictFormSubmission) -> Unit = { submission ->
+                    if (submitDictionaryForm(activeForm, submission, callbacks)) onSetForm(null)
                 }
                 DictFormFields(activeForm, onSubmit, { onSetForm(null) }, callbacks.onLookupRate)
             }
@@ -201,21 +210,46 @@ private fun DictionaryBodyPane(
 
 private fun submitDictionaryForm(
     fs: DictFormState,
-    name: String,
-    cbId: String,
-    rate: Double?,
+    submission: DictFormSubmission,
     callbacks: DictionaryCallbacks,
 ): Boolean {
-    val trimmedName = name.trim()
+    val trimmedName = submission.name.trim()
     if (trimmedName.isEmpty()) return false
-    val code = if (fs.kind == DictionaryKind.Currencies) CurrencyCatalog.codeOrSuggestion(trimmedName, cbId) else null
-    val result =
-        if (fs.id != null) {
-            callbacks.onEdit(fs.kind, fs.id, trimmedName, code)
+    val code =
+        if (fs.kind == DictionaryKind.Currencies) {
+            CurrencyCatalog.codeOrSuggestion(trimmedName, submission.cbId)
         } else {
-            callbacks.onAdd(fs.kind, fs.parentId, trimmedName, code, rate)
+            null
         }
-    return result is SubmitResult.Applied
+    return when {
+        fs.id != null && fs.kind == DictionaryKind.Accounts ->
+            submitAccountEdit(fs, trimmedName, submission.closedOn, callbacks)
+        fs.id != null ->
+            callbacks.onEdit(fs.kind, fs.id, trimmedName, code) is SubmitResult.Applied
+        fs.kind == DictionaryKind.Accounts ->
+            callbacks.onAddAccount(trimmedName, submission.closedOn) is SubmitResult.Applied
+        else ->
+            callbacks.onAdd(fs.kind, fs.parentId, trimmedName, code, submission.rate) is SubmitResult.Applied
+    }
+}
+
+private fun submitAccountEdit(
+    fs: DictFormState,
+    trimmedName: String,
+    newClosedOn: LocalDate?,
+    callbacks: DictionaryCallbacks,
+): Boolean {
+    val id = checkNotNull(fs.id)
+    val renamed =
+        if (trimmedName != fs.name) {
+            callbacks.onEdit(DictionaryKind.Accounts, id, trimmedName, null) is SubmitResult.Applied
+        } else {
+            true
+        }
+    if (renamed && newClosedOn != fs.closedOn) {
+        callbacks.onSetAccountClosingDate(id, newClosedOn)
+    }
+    return renamed
 }
 
 private fun rowCbId(
@@ -306,13 +340,22 @@ private fun DictionaryRowList(
                         !isBase -> Strings.BASE_CURRENCY_SET to { listActions.onSetBaseCurrency(row.id) }
                         else -> null
                     }
+                val closedNote =
+                    if (kind == DictionaryKind.Accounts) {
+                        state.accounts
+                            .firstOrNull { it.id == row.id }
+                            ?.closedOn
+                            ?.let { Strings.accountClosedMark(Formatter.date(it)) }
+                    } else {
+                        null
+                    }
                 DictRowItem(
                     row = row,
                     meta =
                         DictRowMeta(
                             readOnly = readOnly,
                             allowSublevel = kind == DictionaryKind.BudgetItems,
-                            note = if (isBase) RateStrings.baseCurrencyMark(baseCurrencyExplicit) else null,
+                            note = if (isBase) RateStrings.baseCurrencyMark(baseCurrencyExplicit) else closedNote,
                             baseAction = baseAction,
                         ),
                     actions =

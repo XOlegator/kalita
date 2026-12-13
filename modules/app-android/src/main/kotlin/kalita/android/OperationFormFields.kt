@@ -101,6 +101,8 @@ internal fun OperationAmountField(
 internal fun OperationDateField(
     date: LocalDate?,
     onDateChange: (LocalDate) -> Unit,
+    label: String = Strings.DATE,
+    enabled: Boolean = true,
 ) {
     var pickingDate by remember { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -108,7 +110,8 @@ internal fun OperationDateField(
             value = date?.let(Formatter::date).orEmpty(),
             onValueChange = {},
             readOnly = true,
-            label = { Text(Strings.DATE) },
+            enabled = enabled,
+            label = { Text(label) },
             trailingIcon = {
                 Icon(
                     painterResource(R.drawable.material_calendar_month),
@@ -119,14 +122,16 @@ internal fun OperationDateField(
         )
         // A read-only OutlinedTextField has no tap callback of its own — a transparent overlay
         // matching the field size opens the date picker when tapping anywhere on the field.
-        Box(
-            modifier =
-                Modifier.matchParentSize().clickable(onClickLabel = AppStrings.CHOOSE) {
-                    pickingDate = true
-                },
-        )
+        if (enabled) {
+            Box(
+                modifier =
+                    Modifier.matchParentSize().clickable(onClickLabel = AppStrings.CHOOSE) {
+                        pickingDate = true
+                    },
+            )
+        }
     }
-    if (pickingDate) {
+    if (pickingDate && enabled) {
         OperationDatePickerDialog(
             initial = date ?: LocalDate.now(),
             onDismiss = { pickingDate = false },

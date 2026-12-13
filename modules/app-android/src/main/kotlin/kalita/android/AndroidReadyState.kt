@@ -147,6 +147,8 @@ internal fun buildDictionaryCallbacks(
         onLookupRate = { name, cbId -> controller.lookupNewCurrencyRate(name, cbId) },
         onOpenRates = onOpenRates,
         onSetBaseCurrency = controller::setBaseCurrency,
+        onAddAccount = { name, closedOn -> controller.addAccount(name, closedOn) },
+        onSetAccountClosingDate = controller::setAccountClosingDate,
     )
 
 private data class NewDictionaryItemArgs(

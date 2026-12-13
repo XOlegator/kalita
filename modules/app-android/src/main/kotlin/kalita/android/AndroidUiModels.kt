@@ -66,8 +66,7 @@ data class DictionaryCallbacks(
 
 data class AddOperationCallbacks(
     val onFieldChange: (OperationDraft.() -> OperationDraft) -> Unit,
-    val onSaveAndContinue: (() -> Boolean)?,
-    val onSaveAndClose: () -> Boolean,
+    val onSave: () -> Boolean,
     val onCancel: () -> Unit,
     val onCheckDuplicates: (() -> Unit)? = null,
 )

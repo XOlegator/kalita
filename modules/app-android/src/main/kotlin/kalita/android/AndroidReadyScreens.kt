@@ -37,19 +37,6 @@ internal fun ReadyOperationForm(
         return
     }
     val formState by controller.operationForm.state.collectAsState()
-    val onContinue: (() -> Boolean)? =
-        if (currentMode.editId != null) {
-            null
-        } else {
-            {
-                val kind = formState.draft.typeId?.let { state.dataset.operationType(it)?.kind }
-                ui.checkAndSave(null) { plan ->
-                    val saved = submitManualOperation(controller, null, formState.draft, plan)
-                    if (saved) controller.operationForm.newOperation(kind)
-                    saved
-                }
-            }
-        }
     key(currentMode.editId, currentMode.inboxId, currentMode.title) {
         AddOperationScreen(
             title = currentMode.title,
@@ -58,12 +45,14 @@ internal fun ReadyOperationForm(
             callbacks =
                 AddOperationCallbacks(
                     onFieldChange = controller.operationForm::updateField,
-                    onSaveAndContinue = onContinue,
-                    onSaveAndClose = {
+                    onSave = {
                         ui.checkAndSave(currentMode.editId) { plan ->
-                            val saved = submitManualOperation(controller, currentMode.editId, formState.draft, plan)
-                            if (saved) ui.formMode = null
-                            saved
+                            val outcome = submitManualOperation(controller, currentMode.editId, formState.draft, plan)
+                            if (outcome.saved) {
+                                ui.scrollToOperationId = outcome.operationId
+                                ui.formMode = null
+                            }
+                            outcome.saved
                         }
                     },
                     onCancel = { ui.formMode = null },
@@ -88,8 +77,7 @@ internal fun InboxOperationFormPane(
         callbacks =
             AddOperationCallbacks(
                 onFieldChange = controller.operationForm::updateField,
-                onSaveAndContinue = null,
-                onSaveAndClose = {
+                onSave = {
                     val result = runCatching { controller.updateAgentInboxDraft(inboxId, formState.draft) }.getOrNull()
                     val saved = result?.get("ok")?.jsonPrimitive?.booleanOrNull == true
                     if (saved) onDone()

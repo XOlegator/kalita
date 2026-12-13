@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
@@ -60,6 +61,7 @@ internal data class JournalScreenState(
     val syncStatus: SyncStatus?,
     val syncing: Boolean,
     val pendingInboxCount: Int,
+    val scrollToOperationId: Long? = null,
 )
 
 internal data class JournalScreenActions(
@@ -86,7 +88,16 @@ internal data class JournalScreenActions(
     val onMoveToNextcloud: () -> Unit,
     val onOpenFromNextcloud: () -> Unit,
     val onOpenLanguage: () -> Unit,
+    val onScrolledToOperation: () -> Unit = {},
 )
+
+/**
+ * Shared screen background matching the main journal surface (`0xFF24272CL` in dark theme,
+ * [MaterialTheme.colorScheme]'s background in light theme).
+ */
+@Composable
+internal fun kalitaScreenBackground(): Color =
+    if (isSystemInDarkTheme()) Color(JOURNAL_DARK_BG_ARGB) else MaterialTheme.colorScheme.background
 
 @Composable
 internal fun JournalScreen(
@@ -99,7 +110,7 @@ internal fun JournalScreen(
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     var showSummary by rememberSaveable { mutableStateOf(false) }
     val darkJournal = isSystemInDarkTheme()
-    val journalBackground = if (darkJournal) Color(JOURNAL_DARK_BG_ARGB) else MaterialTheme.colorScheme.background
+    val journalBackground = kalitaScreenBackground()
 
     Column(modifier = Modifier.fillMaxSize().journalBackground(journalBackground, darkJournal)) {
         JournalTopBar(
@@ -186,21 +197,15 @@ private fun JournalOperationsList(
     }
     val listState = rememberLazyListState()
     LaunchedEffect(jState.filter, jState.textFilter) { listState.scrollToItem(0) }
-    LaunchedEffect(listState, olderRows.size) {
-        snapshotFlow {
-            Triple(
-                listState.layoutInfo.visibleItemsInfo
-                    .lastOrNull()
-                    ?.index ?: -1,
-                olderCount,
-                listState.isScrollInProgress,
-            )
-        }.collect { (last, count, scrolling) ->
-            val nearBottom = last >= 0 && last >= listState.layoutInfo.totalItemsCount - SCROLL_PREFETCH_THRESHOLD
-            if (scrolling && nearBottom && count < olderRows.size) {
-                olderCount = (count + OLDER_ROWS_PAGE_SIZE).coerceAtMost(olderRows.size)
-            }
+    PrefetchOlderRowsOnScroll(listState, olderRows.size, olderCount) { olderCount = it }
+    val targetId = state.scrollToOperationId
+    val olderIndex =
+        remember(targetId, olderRows) {
+            if (targetId == null) -1 else olderRows.indexOfFirst { it.operation.id == targetId }
         }
+    val requiredOlder = requiredOlderRowsCount(olderIndex, OLDER_ROWS_PAGE_SIZE, olderRows.size)
+    LaunchedEffect(requiredOlder) {
+        if (requiredOlder > olderCount) olderCount = requiredOlder
     }
     val rowActions =
         JournalRowActions(
@@ -211,6 +216,13 @@ private fun JournalOperationsList(
         )
     val visibleRows = remember(jState.rows, olderRows, olderCount) { jState.rows + olderRows.take(olderCount) }
     val groups = remember(visibleRows) { groupByDay(visibleRows) }
+    ScrollJournalToOperation(
+        operationId = targetId,
+        groups = groups,
+        listState = listState,
+        pendingOlderLoad = requiredOlder > olderCount,
+        onScrolled = actions.onScrolledToOperation,
+    )
     LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
         groups.forEach { group ->
             stickyHeader(key = "header-${group.date}") { DayHeader(group, journalBackground) }
@@ -228,6 +240,48 @@ private fun JournalOperationsList(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PrefetchOlderRowsOnScroll(
+    listState: LazyListState,
+    totalOlder: Int,
+    olderCount: Int,
+    onUpdateCount: (Int) -> Unit,
+) {
+    LaunchedEffect(listState, totalOlder) {
+        snapshotFlow {
+            Triple(
+                listState.layoutInfo.visibleItemsInfo
+                    .lastOrNull()
+                    ?.index ?: -1,
+                olderCount,
+                listState.isScrollInProgress,
+            )
+        }.collect { (last, count, scrolling) ->
+            val nearBottom = last >= 0 && last >= listState.layoutInfo.totalItemsCount - SCROLL_PREFETCH_THRESHOLD
+            if (scrolling && nearBottom && count < totalOlder) {
+                onUpdateCount((count + OLDER_ROWS_PAGE_SIZE).coerceAtMost(totalOlder))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScrollJournalToOperation(
+    operationId: Long?,
+    groups: List<JournalDayGroup>,
+    listState: LazyListState,
+    pendingOlderLoad: Boolean,
+    onScrolled: () -> Unit,
+) {
+    LaunchedEffect(operationId, groups, pendingOlderLoad) {
+        if (operationId == null || pendingOlderLoad) return@LaunchedEffect
+        journalLazyItemIndex(groups, operationId)?.let { index ->
+            listState.scrollToItem(index)
+        }
+        onScrolled()
     }
 }
 

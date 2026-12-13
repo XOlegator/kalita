@@ -102,6 +102,7 @@ internal fun KalitaReadyHost(
                     syncStatus = env.syncStatus,
                     syncing = env.syncing,
                     pendingInboxCount = ui.pendingInboxCount,
+                    scrollToOperationId = ui.scrollToOperationId,
                 ),
             actions = actions,
         )
@@ -186,6 +187,7 @@ private fun rememberJournalActions(
         onMoveToNextcloud = { ui.nextcloudSetup = NextcloudSetupMode.MoveToNextcloud },
         onOpenFromNextcloud = { ui.nextcloudSetup = NextcloudSetupMode.OpenFromNextcloud },
         onOpenLanguage = env.onOpenLanguage,
+        onScrolledToOperation = { ui.scrollToOperationId = null },
     )
 
 @Composable

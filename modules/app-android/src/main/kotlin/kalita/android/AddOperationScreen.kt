@@ -4,6 +4,7 @@
 package kalita.android
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,9 +49,8 @@ import kalita.presentation.Strings
  * item shortcuts in a single row, budget tree picker, accounts, counterparty, Material date picker,
  * and comment.
  *
- * Mirrors the desktop `OperationFormDialog`'s two save buttons: [onSaveAndContinue] ("Save", a
- * series — the caller resets the form for another entry of the same kind) and [onSaveAndClose]
- * ("Save and close"). [onSaveAndContinue] is `null` when editing an existing operation.
+ * Uses a single [AddOperationCallbacks.onSave] button ("Save") that persists the operation and
+ * returns to the journal scrolled to that row.
  */
 @Composable
 fun AddOperationScreen(
@@ -91,7 +91,7 @@ fun AddOperationScreen(
             onDismiss = { calculating = false },
         )
     }
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().background(kalitaScreenBackground())) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -129,17 +129,9 @@ private fun AddOperationSaveBar(
     callbacks: AddOperationCallbacks,
     trySave: (() -> Boolean) -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        callbacks.onSaveAndContinue?.let { onContinue ->
-            OutlinedButton(onClick = { trySave(onContinue) }, modifier = Modifier.weight(1f)) {
-                Text(Strings.SAVE)
-            }
-        }
-        Button(onClick = { trySave(callbacks.onSaveAndClose) }, modifier = Modifier.weight(1f)) {
-            Text(if (callbacks.onSaveAndContinue != null) Strings.SAVE_AND_CLOSE else Strings.SAVE)
+    Box(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+        Button(onClick = { trySave(callbacks.onSave) }, modifier = Modifier.fillMaxWidth()) {
+            Text(Strings.SAVE)
         }
     }
 }

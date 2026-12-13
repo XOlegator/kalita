@@ -55,6 +55,7 @@ internal class ReadyUiState(
     var showingReceipts by mutableStateOf(false)
     var recognizedId by mutableStateOf<String?>(null)
     var askNextReceipt by mutableStateOf(false)
+    var scrollToOperationId by mutableStateOf<Long?>(null)
 
     /** Runs the duplicate control (in the mode's setting) and then [after]'s save;
      * true when accepted right away or when the resolution dialog took over. */
@@ -208,17 +209,27 @@ private fun restoreDictionaryItem(
         DictionaryKind.BudgetItems -> controller.restoreBudgetItem(id)
     }
 
+internal data class ManualSaveOutcome(
+    val saved: Boolean,
+    val operationId: Long? = null,
+)
+
 internal fun submitManualOperation(
     controller: AndroidAppController,
     editId: Long?,
     draft: OperationDraft,
     plan: DuplicatePlan,
-): Boolean {
+): ManualSaveOutcome {
     val result =
         if (editId != null) {
             controller.updateOperation(editId, draft, plan)
         } else {
             controller.addOperation(draft, plan)
         }
-    return result is SubmitResult.Applied
+    return if (result is SubmitResult.Applied) {
+        val operationId = editId ?: result.tempKeys.values.lastOrNull() ?: plan.updates.keys.firstOrNull()
+        ManualSaveOutcome(saved = true, operationId = operationId)
+    } else {
+        ManualSaveOutcome(saved = false)
+    }
 }

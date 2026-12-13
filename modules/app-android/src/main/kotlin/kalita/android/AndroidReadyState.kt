@@ -25,6 +25,7 @@ import kalita.storage.api.SubmitResult
  * from an existing row — while non-null overwrites that same row instead. */
 internal data class OperationFormMode(
     val editId: Long? = null,
+    val inboxId: String? = null,
     val title: String = Strings.NEW_OPERATION,
 )
 
@@ -40,6 +41,7 @@ internal class ReadyUiState(
     private val controller: AndroidAppController,
     private val dataset: Dataset,
     initialPendingReceipts: List<kalita.agent.api.ReceiptProposal>,
+    initialPendingInboxCount: Int = initialPendingReceipts.size,
 ) {
     var chips by mutableStateOf(JournalChipSelection())
     var formMode by mutableStateOf<OperationFormMode?>(null)
@@ -50,6 +52,7 @@ internal class ReadyUiState(
     var manualDuplicates by mutableStateOf<ManualDuplicates?>(null)
     var duplicatePreview by mutableStateOf<String?>(null)
     var pendingReceipts by mutableStateOf(initialPendingReceipts)
+    var pendingInboxCount by mutableStateOf(initialPendingInboxCount)
     var showingReceipts by mutableStateOf(false)
     var recognizedId by mutableStateOf<String?>(null)
     var askNextReceipt by mutableStateOf(false)

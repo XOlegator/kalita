@@ -5,11 +5,9 @@ package kalita.agent.api
 
 import kalita.core.OperationDraft
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
 import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.file.Files
@@ -19,32 +17,18 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
-internal const val INBOX_STATUS_PENDING = "pending"
-internal const val INBOX_STATUS_APPROVED = "approved"
-internal const val INBOX_STATUS_REJECTED = "rejected"
-internal const val INBOX_STATUS_APPLYING = "applying"
-
-internal data class InboxEntry(
-    val id: String,
-    val createdAt: Instant,
-    val device: String,
-    val clientRequestId: String,
-    val draft: OperationDraft,
-    val status: String,
-)
-
 /**
- * Minimal «Входящие» (FR-AG4): `<dataDirectory>/inbox.jsonl` holds the *current* state of every
- * draft, one line per entry, rewritten whole on every status change (not appended) — simplest
- * correct approach for a file this small, one row per agent-proposed operation awaiting a human.
+ * Unified «Входящие черновики» (dev_plan.md FR-AG4, §11.4, §12.19): `<dataDirectory>/inbox.jsonl`
+ * holds every pending/resolved draft operation (agent drafts, receipt groups, and bank statement
+ * lines) outside `Data.mdb`, rewritten atomically on every change under `inbox.lock`.
  */
-internal class InboxStore(
+class InboxStore(
     dataDirectory: File,
 ) {
     private val directory = dataDirectory.canonicalFile
     private val file = File(directory, "inbox.jsonl")
 
-    fun <T> locked(block: LockedInbox.() -> T): T {
+    internal fun <T> locked(block: LockedInbox.() -> T): T {
         check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
             "Cannot create inbox directory: $directory"
         }
@@ -62,41 +46,62 @@ internal class InboxStore(
 
     fun readAll(): List<InboxEntry> = locked { readAll() }
 
+    fun readGroups(): List<ReceiptGroupMeta> = locked { readGroups() }
+
     fun add(
         draft: OperationDraft,
         device: String,
         clientRequestId: String,
-    ): InboxEntry =
-        locked {
-            add(draft, device, clientRequestId)
+    ): InboxEntry = locked { add(draft, device, clientRequestId) }
+
+    internal inner class LockedInbox {
+        fun readSnapshot(): InboxSnapshot {
+            val entries = ArrayList<InboxEntry>()
+            val groups = ArrayList<ReceiptGroupMeta>()
+            if (file.isFile) {
+                for (line in file.readLines()) {
+                    if (line.isBlank()) continue
+                    val obj = Json.parseToJsonElement(line).jsonObject
+                    when (obj["kind"]?.jsonPrimitive?.contentOrNull) {
+                        "group" -> groups += InboxJson.decodeGroup(obj)
+                        else -> entries += InboxJson.decodeEntry(obj)
+                    }
+                }
+            }
+            val migration = migrateLegacyInbox(directory, entries, groups)
+            if (migration.changed || migration.migratedFiles.isNotEmpty()) {
+                val migrated = InboxSnapshot(entries, groups)
+                if (migration.changed) writeSnapshot(migrated)
+                markLegacyFilesMigrated(migration.migratedFiles)
+                return migrated
+            }
+            return InboxSnapshot(entries, groups)
         }
 
-    inner class LockedInbox {
-        fun readAll(): List<InboxEntry> {
-            if (!file.isFile) return emptyList()
-            return file
-                .readLines()
-                .filter { it.isNotBlank() }
-                .map { decode(Json.parseToJsonElement(it).jsonObject) }
-        }
+        fun readAll(): List<InboxEntry> = readSnapshot().entries
+
+        fun readGroups(): List<ReceiptGroupMeta> = readSnapshot().groups
 
         fun find(id: String): InboxEntry? = readAll().firstOrNull { it.id == id }
+
+        fun findGroup(groupId: String): ReceiptGroupMeta? = readGroups().firstOrNull { it.groupId == groupId }
 
         fun add(
             draft: OperationDraft,
             device: String,
             clientRequestId: String,
         ): InboxEntry {
+            val snap = readSnapshot()
             val entry =
                 InboxEntry(
-                    UUID.randomUUID().toString(),
-                    Instant.now(),
-                    device,
-                    clientRequestId,
-                    draft,
-                    INBOX_STATUS_PENDING,
+                    id = UUID.randomUUID().toString(),
+                    createdAt = Instant.now(),
+                    device = device,
+                    clientRequestId = clientRequestId,
+                    draft = draft,
+                    status = INBOX_STATUS_PENDING,
                 )
-            writeAll(readAll() + entry)
+            writeSnapshot(snap.copy(entries = snap.entries + entry))
             return entry
         }
 
@@ -111,18 +116,18 @@ internal class InboxStore(
         ) {
             val target = ids.toSet()
             if (target.isEmpty()) return
-            writeAll(readAll().map { if (it.id in target) it.copy(status = status) else it })
+            val snap = readSnapshot()
+            writeSnapshot(
+                snap.copy(entries = snap.entries.map { if (it.id in target) it.copy(status = status) else it }),
+            )
         }
 
-        fun updateDraft(
-            id: String,
-            draft: OperationDraft,
-        ) {
-            writeAll(readAll().map { if (it.id == id) it.copy(draft = draft) else it })
-        }
-
-        private fun writeAll(entries: List<InboxEntry>) {
-            val text = entries.joinToString("") { encode(it).toString() + "\n" }
+        fun writeSnapshot(snapshot: InboxSnapshot) {
+            val text =
+                buildString {
+                    for (g in snapshot.groups) append(InboxJson.encodeGroup(g)).append('\n')
+                    for (e in snapshot.entries) append(InboxJson.encodeEntry(e)).append('\n')
+                }
             val temp = Files.createTempFile(directory.toPath(), "inbox-", ".tmp")
             try {
                 FileChannel.open(temp, StandardOpenOption.WRITE).use { channel ->
@@ -148,24 +153,4 @@ internal class InboxStore(
     companion object {
         private val locks = ConcurrentHashMap<String, Any>()
     }
-
-    private fun encode(e: InboxEntry): JsonObject =
-        buildJsonObject {
-            put("id", e.id)
-            put("createdAt", e.createdAt.toString())
-            put("device", e.device)
-            put("clientRequestId", e.clientRequestId)
-            put("draft", OperationDraftJson.encode(e.draft))
-            put("status", e.status)
-        }
-
-    private fun decode(o: JsonObject): InboxEntry =
-        InboxEntry(
-            id = o.getValue("id").jsonPrimitive.content,
-            createdAt = Instant.parse(o.getValue("createdAt").jsonPrimitive.content),
-            device = o.getValue("device").jsonPrimitive.content,
-            clientRequestId = o.getValue("clientRequestId").jsonPrimitive.content,
-            draft = OperationDraftJson.decode(o.getValue("draft").jsonObject),
-            status = o.getValue("status").jsonPrimitive.content,
-        )
 }

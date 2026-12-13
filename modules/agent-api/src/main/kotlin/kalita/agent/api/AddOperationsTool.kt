@@ -15,7 +15,17 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.math.BigDecimal
+import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
+
+data class ReceiptGroupInput(
+    val merchant: String? = null,
+    val total: BigDecimal? = null,
+    val imagePath: String? = null,
+    val note: String? = null,
+    val mergeByItem: Boolean = true,
+)
 
 data class AddOperationsRequest(
     val drafts: List<OperationDraft>,
@@ -25,6 +35,8 @@ data class AddOperationsRequest(
     val clientRequestId: String,
     val device: String,
     val today: LocalDate = LocalDate.now(),
+    val receipt: ReceiptGroupInput? = null,
+    val groupId: String? = null,
 )
 
 /**
@@ -93,7 +105,7 @@ class AddOperationsTool(
         val decisions = decideLimits(dataset, request.drafts, request.limits, request.today)
         val accepted = decisions.filter { it.accepted }
         val rejected = decisions.filterNot { it.accepted }
-        val ctx = ApplyContext(dataset, accepted, rejected, request.device, request.clientRequestId, idempotency)
+        val ctx = ApplyContext(dataset, accepted, rejected, request, idempotency)
         return when (request.mode) {
             WriteMode.Draft -> applyDraft(ctx)
             WriteMode.Write -> applyWrite(ctx)
@@ -129,19 +141,42 @@ class AddOperationsTool(
         val dataset: Dataset,
         val accepted: List<LimitDecision>,
         val rejected: List<LimitDecision>,
-        val device: String,
-        val clientRequestId: String,
+        val request: AddOperationsRequest,
         val idempotency: IdempotencyLog,
     )
 
     private fun applyDraft(ctx: ApplyContext): JsonObject {
         val store = InboxStore(session.dataDirectory)
-        val entries = ctx.accepted.map { Pair(it.index, store.add(it.draft, ctx.device, ctx.clientRequestId)) }
+        val wantsGroup = (ctx.request.receipt != null || ctx.request.groupId != null) && ctx.accepted.isNotEmpty()
+        val resolvedGroupId = if (wantsGroup) ctx.request.groupId ?: UUID.randomUUID().toString() else null
+        val entries =
+            store.locked {
+                val existingGroup = resolvedGroupId?.let { findGroup(it) }
+                val newGroup =
+                    if (resolvedGroupId != null && existingGroup == null) {
+                        buildReceiptGroupMeta(resolvedGroupId, ctx)
+                    } else {
+                        null
+                    }
+                val newItems =
+                    ctx.accepted.mapIndexed { pos, d ->
+                        NewInboxEntry(
+                            draft = d.draft,
+                            device = ctx.request.device,
+                            clientRequestId = ctx.request.clientRequestId,
+                            groupId = resolvedGroupId,
+                            agentBudgetItemId = if (resolvedGroupId != null) d.draft.budgetItemId else null,
+                            originIndex = if (resolvedGroupId != null) pos else null,
+                        )
+                    }
+                addBatch(newItems, newGroup).mapIndexed { pos, entry -> ctx.accepted[pos].index to entry }
+            }
         val result =
             buildJsonObject {
                 put("ok", true)
                 put("mode", "draft")
                 put("dryRun", false)
+                resolvedGroupId?.let { put("groupId", it) }
                 putDecisions(ctx.dataset, ctx.accepted, ctx.rejected)
                 put(
                     "inbox",
@@ -155,14 +190,55 @@ class AddOperationsTool(
                     ),
                 )
             }
-        ctx.idempotency.record(ctx.clientRequestId, result)
+        ctx.idempotency.record(ctx.request.clientRequestId, result)
         return result
     }
 
+    private fun buildReceiptGroupMeta(
+        groupId: String,
+        ctx: ApplyContext,
+    ): ReceiptGroupMeta {
+        val first = ctx.accepted.first().draft
+        val receipt = ctx.request.receipt
+        val merchant =
+            receipt
+                ?.merchant
+                ?.trim()
+                ?.ifEmpty { null }
+                ?: ctx.dataset.counterparty(first.counterpartyId)?.name
+        val lines =
+            ctx.accepted.map { d ->
+                ReceiptLine(
+                    text =
+                        d.draft.comment
+                            ?.trim()
+                            ?.takeIf { it.isNotEmpty() } ?: "Позиция",
+                    amount = d.draft.amount ?: BigDecimal.ZERO,
+                    budgetItemId = d.draft.budgetItemId,
+                )
+            }
+        return ReceiptGroupMeta(
+            groupId = groupId,
+            createdAt = Instant.now(),
+            device = ctx.request.device,
+            clientRequestId = ctx.request.clientRequestId,
+            merchant = merchant,
+            date = first.date,
+            currencyId = first.currencyId,
+            accountFromId = first.accountFrom,
+            total = receipt?.total,
+            note = receipt?.note,
+            imagePath = receipt?.imagePath,
+            mergeByItem = receipt?.mergeByItem ?: true,
+            lines = lines,
+            status = RECEIPT_STATUS_PENDING,
+        )
+    }
+
     private fun applyWrite(ctx: ApplyContext): JsonObject {
-        val description = "Агент (${ctx.device}): добавлено ${ctx.accepted.size} операций"
+        val description = "Агент (${ctx.request.device}): добавлено ${ctx.accepted.size} операций"
         val outcome =
-            session.submit(description, ctx.device) { builder ->
+            session.submit(description, ctx.request.device) { builder ->
                 for (decision in ctx.accepted) {
                     builder.insert(Table.Operations, builder.nextTempKey(), draftToColumns(decision.draft))
                 }
@@ -178,7 +254,7 @@ class AddOperationsTool(
                         put("changeSetId", outcome.changeSetId.toString())
                         putDecisions(ctx.dataset, ctx.accepted, ctx.rejected)
                     }
-                ctx.idempotency.record(ctx.clientRequestId, json)
+                ctx.idempotency.record(ctx.request.clientRequestId, json)
                 json
             }
             is SubmitResult.Conflicts -> errorResult("conflicts: ${result.conflicts.size} field(s) changed since read")

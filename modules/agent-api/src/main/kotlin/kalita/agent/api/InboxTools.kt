@@ -15,6 +15,7 @@ import kalita.presentation.Strings
 import kalita.storage.local.DatabaseSettings
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -49,36 +50,87 @@ class ListInboxTool(
     fun execute(): JsonObject {
         val dataset = session.dataset
         val options = session.duplicateOptions()
-        val entries = InboxStore(session.dataDirectory).readAll().filter { it.status == INBOX_STATUS_PENDING }
+        val snapshot = InboxStore(session.dataDirectory).locked { readSnapshot() }
+        val entries = snapshot.entries.filter { it.status == INBOX_STATUS_PENDING }
+        val groups = snapshot.groups.associateBy { it.groupId }
+        val lineCounts = entries.mapNotNull { it.groupId }.groupingBy { it }.eachCount()
         val receipts = receiptMatches(entries, dataset, options)
+        val ctx = ListInboxContext(dataset, options, groups, lineCounts, receipts)
         return buildJsonObject {
-            put(
-                "entries",
-                JsonArray(
-                    entries.map { e ->
-                        buildJsonObject {
-                            put("id", e.id)
-                            put("createdAt", e.createdAt.toString())
-                            put("device", e.device)
-                            put("clientRequestId", e.clientRequestId)
-                            put("preview", previewOf(dataset, e.draft))
-                            possibleDuplicates(e.draft, dataset, options)?.let { put(POSSIBLE_DUPLICATES, it) }
-                            receipts[e.id]?.let {
-                                put(POSSIBLE_DUPLICATES, it)
-                                put(WHOLE_RECEIPT, true)
-                            }
-                        }
-                    },
-                ),
-            )
+            put("entries", JsonArray(entries.map { encodeListInboxEntry(it, ctx) }))
         }
     }
 }
 
+private class ListInboxContext(
+    val dataset: Dataset,
+    val options: DuplicateCheckOptions,
+    val groups: Map<String, ReceiptGroupMeta>,
+    val lineCounts: Map<String, Int>,
+    val receipts: Map<String, JsonArray>,
+)
+
+private fun encodeListInboxEntry(
+    e: InboxEntry,
+    ctx: ListInboxContext,
+): JsonObject =
+    buildJsonObject {
+        put("id", e.id)
+        put("createdAt", e.createdAt.toString())
+        put("device", e.device)
+        put("clientRequestId", e.clientRequestId)
+        e.groupId?.let { put("groupId", it) }
+        e.originIndex?.let { put("originIndex", it) }
+        e.agentBudgetItemId?.let { put("agentBudgetItemId", it) }
+        e.groupId?.let { gid -> ctx.groups[gid]?.let { putReceiptSummary(it, ctx.lineCounts[gid] ?: 1) } }
+        e.bankTx?.let { putBankTxSummary(it) }
+        put("preview", previewOf(ctx.dataset, e.draft))
+        possibleDuplicates(e.draft, ctx.dataset, ctx.options)?.let { put(POSSIBLE_DUPLICATES, it) }
+        ctx.receipts[e.id]?.let {
+            put(POSSIBLE_DUPLICATES, it)
+            put(WHOLE_RECEIPT, true)
+        }
+    }
+
+private fun JsonObjectBuilder.putReceiptSummary(
+    group: ReceiptGroupMeta,
+    lineCount: Int,
+) {
+    put(
+        "receipt",
+        buildJsonObject {
+            put("groupId", group.groupId)
+            put("merchant", group.reviewDraft?.merchant ?: group.merchant)
+            put("total", group.total?.toPlainString())
+            put("note", group.note)
+            put("imagePath", group.imagePath)
+            put("mergeByItem", group.reviewDraft?.mergeByItem ?: group.mergeByItem)
+            put("lineCount", lineCount)
+        },
+    )
+}
+
+internal fun JsonObjectBuilder.putBankTxSummary(bank: BankTxMeta) {
+    put(
+        "bankTx",
+        buildJsonObject {
+            put("source", bank.source)
+            put("externalId", bank.externalId)
+            put("bankAccount", bank.bankAccount)
+            put("postedAt", bank.postedAt.toString())
+            put("amount", bank.amount.toPlainString())
+            put("currency", bank.currency)
+            put("description", bank.description)
+            put("merchant", bank.merchant)
+            put("mcc", bank.mcc)
+        },
+    )
+}
+
 /**
- * The journal rows that look like the receipt the drafts of one request add up to, for every draft
- * of that request that has no match of its own — `#id` to the rows. Only a request with two or more
- * complete drafts is a receipt; a single draft is compared as it is.
+ * The journal rows that look like the receipt the drafts of one group/request add up to, for every
+ * draft of that group that has no match of its own — `#id` to the rows. Only a group with two or
+ * more complete drafts is a receipt; a single draft is compared as it is.
  */
 private fun receiptMatches(
     entries: List<InboxEntry>,
@@ -86,7 +138,7 @@ private fun receiptMatches(
     options: DuplicateCheckOptions,
 ): Map<String, JsonArray> {
     val out = HashMap<String, JsonArray>()
-    for (receipt in entries.groupBy { it.clientRequestId }.values) {
+    for (receipt in entries.groupBy { it.groupId ?: it.clientRequestId }.values) {
         if (receipt.size >= 2) {
             collectWholeReceiptMatches(receipt, dataset, options, out)
         }

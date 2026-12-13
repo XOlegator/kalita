@@ -16,6 +16,7 @@ import kalita.agent.api.ReceiptReviewModel
 import kalita.agent.api.RecognizerConfig
 import kalita.agent.api.VisionProvider
 import kalita.agent.api.VisionTransport
+import kalita.agent.api.exportJson
 import kalita.core.DuplicateAction
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
@@ -99,7 +100,9 @@ class AndroidAppControllerReceiptTest {
                     resolution = null,
                 ),
             )
-        return File(agentDir, "receipt-proposals/${p.id}.json")
+        val exported = agentDir.apply { mkdirs() }.resolve("${p.id}.json")
+        exported.writeText(store.exportJson(p))
+        return exported
     }
 
     @Test
@@ -567,10 +570,7 @@ class AndroidAppControllerReceiptTest {
     ) = runBlocking<Unit> {
         val controller = open(tempDir)
         val directory = defaultDataDirectory(File(tempDir.resolve("private").toFile(), "Data.mdb"))
-        File(directory, "receipt-proposals").apply {
-            directory.mkdirs()
-            writeText("blocked")
-        }
+        File(directory, "inbox.jsonl").mkdirs()
         val reply = """{"lines":[{"text":"Хлеб","amount":"1"}]}"""
         val images = listOf(ReceiptImage(byteArrayOf(1)))
         controller.saveRecognizerConfig(RecognizerConfig(VisionProvider.OpenAiCompatible, "https://x", "m", "K"))
@@ -581,7 +581,7 @@ class AndroidAppControllerReceiptTest {
         controller.importRecognizedReply(reply, images).isFailure shouldBe true
         controller.recognizeReceipt(images).isFailure shouldBe true
         File(directory, "android-receipt-frames").listFiles()!!.toList() shouldBe emptyList()
-        File(directory, "receipt-proposals").readText() shouldBe "blocked"
+        File(directory, "inbox.jsonl").isDirectory shouldBe true
     }
 
     @Test

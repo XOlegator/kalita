@@ -4,6 +4,7 @@
 package kalita.android
 
 import kalita.agent.api.ReceiptImage
+import kalita.agent.api.ReceiptProposalStore
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -12,7 +13,8 @@ internal class ReceiptFrameStore(
     dataDirectory: File,
 ) {
     private val root = File(dataDirectory, "android-receipt-frames")
-    private val proposals = File(dataDirectory, "receipt-proposals")
+    private val legacyProposals = File(dataDirectory, "receipt-proposals")
+    private val proposals = ReceiptProposalStore(dataDirectory)
 
     fun <T> publishing(
         id: String,
@@ -32,14 +34,22 @@ internal class ReceiptFrameStore(
 
     fun deleteOrphans() =
         synchronized(lock) {
-            val proposalNames =
-                if (Files.notExists(proposals.toPath())) {
+            val proposalIds =
+                runCatching {
+                    proposals.all().mapTo(
+                        HashSet(),
+                    ) { it.id }
+                }.getOrElse { return@synchronized }
+            val legacyIds =
+                if (Files.notExists(legacyProposals.toPath())) {
                     emptySet()
                 } else {
-                    proposals.listFiles()?.map { it.name }?.toSet() ?: return@synchronized
+                    val files = legacyProposals.listFiles() ?: return@synchronized
+                    files.mapNotNull { it.name.removeSuffix(".json").takeIf { n -> n != it.name } }.toSet()
                 }
+            val knownIds = proposalIds + legacyIds
             root.listFiles()?.forEach { directory ->
-                if (isOrphanFrameDirectory(directory, proposalNames)) {
+                if (isOrphanFrameDirectory(directory, knownIds)) {
                     runCatching { directory.deleteRecursively() }
                         .onFailure { /* best-effort: an undeleted orphan directory is only clutter */ }
                 }
@@ -48,12 +58,12 @@ internal class ReceiptFrameStore(
 
     private fun isOrphanFrameDirectory(
         directory: File,
-        proposalNames: Set<String>,
+        proposalIds: Set<String>,
     ): Boolean {
         val validDir = validId(directory.name) && directory.isDirectory && !Files.isSymbolicLink(directory.toPath())
         val insideRoot = directory.canonicalFile.parentFile == root.canonicalFile
         val activeOrLinked =
-            directory.absoluteFile.normalize().path in active || "${directory.name}.json" in proposalNames
+            directory.absoluteFile.normalize().path in active || directory.name in proposalIds
         return validDir && insideRoot && !activeOrLinked
     }
 

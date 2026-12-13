@@ -3,6 +3,7 @@
 
 package kalita.app.desktop
 
+import kalita.agent.api.removePendingStatementTransactions
 import kalita.core.AuditStamp
 import kalita.core.DuplicatePlan
 import kalita.core.OperationRules
@@ -202,7 +203,8 @@ private fun AppController.finalizeAppliedImport(
             AppState.Ready(settings.lastDatabasePath.orEmpty(), env.sess.status is SyncStatus.ReadOnly, dataset)
     }
     val written = links.mapTo(HashSet()) { it.bankTx }
-    bankInbox()?.remove(
+    removePendingStatementTransactions(
+        env.directory,
         payload.decisions
             .map { it.proposal.transaction }
             .filter { it.key in written }

@@ -11,7 +11,6 @@ import io.qt.gui.QColor
 import kalita.core.Aggregate
 import kalita.core.JournalColumn
 import kalita.core.JournalRow
-import kalita.core.OperationKind
 import kalita.core.SortKey
 import kalita.core.aggregate
 import kalita.presentation.Formatter
@@ -20,12 +19,6 @@ import kalita.presentation.Strings
 
 internal val JOURNAL_COLUMNS = JournalColumn.entries.toTypedArray()
 
-// Row background by operation kind (dev_plan.md §5.2/§6.2) — light tint in light theme,
-// deep desaturated hue in dark theme. Expense keeps the view's default alternating colors.
-private val INCOME_BG_LIGHT = QColor(214, 245, 214)
-private val INCOME_BG_DARK = QColor(38, 69, 38)
-private val TRANSFER_BG_LIGHT = QColor(230, 220, 250)
-private val TRANSFER_BG_DARK = QColor(62, 48, 82)
 private const val DELETED_GRAY = 160
 
 /** Table model for the journal grid — one row per [JournalRow]. */
@@ -70,14 +63,8 @@ internal class JournalTableModel : QAbstractTableModel() {
         }
     }
 
-    private fun backgroundBrush(row: JournalRow): QBrush? {
-        val dark = isDarkColorScheme()
-        return when (dataset.operationType(row.operation.typeId)?.kind) {
-            OperationKind.Income -> QBrush(if (dark) INCOME_BG_DARK else INCOME_BG_LIGHT)
-            OperationKind.Transfer -> QBrush(if (dark) TRANSFER_BG_DARK else TRANSFER_BG_LIGHT)
-            else -> null
-        }
-    }
+    private fun backgroundBrush(row: JournalRow): QBrush? =
+        operationKindBackgroundBrush(dataset.operationType(row.operation.typeId)?.kind)
 
     override fun headerData(
         section: Int,

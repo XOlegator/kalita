@@ -113,12 +113,12 @@ internal fun registerProposeReceiptTool(
     server.addTool(
         name = "propose_receipt",
         description =
-            "Send a recognized receipt to the person for review instead of writing operations yourself. " +
-                "The Kalita window shows the lines with your budget items, the sum and the paying account; the " +
-                "person fixes the items and saves or rejects. Use for any receipt photo/scan. Resolve ids first " +
-                "(get_context, resolve) and call get_receipt_hints for the line texts. Then call " +
-                "get_receipt_proposal (waitSeconds) to learn what was saved. Lines: text as printed, amount as " +
-                "printed (positive), budgetItemId.",
+            "Send a recognized receipt directly into unified «Входящие черновики» for review instead of " +
+                "writing operations yourself. It creates a collapsible receipt group and opens the review " +
+                "window automatically when Kalita has this database open; nothing is written until the person " +
+                "saves or rejects. Resolve ids first (get_context, resolve) and call get_receipt_hints for the " +
+                "line texts. Then call get_receipt_proposal (waitSeconds) to learn what was saved. Lines: text " +
+                "as printed, amount as printed (positive), budgetItemId.",
         inputSchema =
             ToolSchema(
                 properties =

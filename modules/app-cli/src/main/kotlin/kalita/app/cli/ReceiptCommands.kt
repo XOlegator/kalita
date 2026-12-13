@@ -51,7 +51,7 @@ internal class ReceiptProposeCommand(
             }
         printResult(result, asJson, out) { r ->
             if (r.ok()) {
-                "Чек отправлен на проверку пользователю: ${r.getValue(
+                "Чек добавлен в «Входящие черновики»: ${r.getValue(
                     "proposalId",
                 ).jsonPrimitive.content}"
             } else {

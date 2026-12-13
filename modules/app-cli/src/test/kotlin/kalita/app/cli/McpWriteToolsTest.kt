@@ -263,6 +263,45 @@ class McpWriteToolsTest {
         }
     }
 
+    @Test
+    fun `add_operations in draft mode accepts receipt metadata and exposes group in list_inbox`(
+        @TempDir dir: Path,
+    ) {
+        runBlocking {
+            val file = createMcpFixture(dir)
+            AgentSession.open(file).use { session ->
+                val draft = defaultDraft(session.dataset)
+                val client = connectedMcpClient(buildMcpServer(session, WriteMode.Draft, WriteLimits(), "agent:test"))
+                val added =
+                    client
+                        .callTool(
+                            "add_operations",
+                            mapOf(
+                                "drafts" to listOf(draft, draft),
+                                "receipt" to mapOf("merchant" to "Магнит", "total" to "700.00"),
+                                "clientRequestId" to "mcp-rec-1",
+                            ),
+                        ).jsonContent()
+                added.getValue("mode").jsonPrimitive.content shouldBe "draft"
+                val inbox = client.callTool("list_inbox", emptyMap()).jsonContent()
+                val entries = inbox.getValue("entries").jsonArray
+                entries.size shouldBe 2
+                val first = entries.first().jsonObject
+                val groupId = first.getValue("groupId").jsonPrimitive.content
+                first
+                    .getValue("receipt")
+                    .jsonObject
+                    .getValue("merchant")
+                    .jsonPrimitive.content shouldBe "Магнит"
+                entries
+                    .last()
+                    .jsonObject
+                    .getValue("groupId")
+                    .jsonPrimitive.content shouldBe groupId
+            }
+        }
+    }
+
     private suspend fun proposeCoffeeReceipt(
         client: Client,
         dataset: Dataset,

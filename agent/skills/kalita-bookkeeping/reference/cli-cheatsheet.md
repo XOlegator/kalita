@@ -39,7 +39,7 @@ kalita balance --json --db Data.mdb
 # Income/expense totals by budget item for a period (omit --from/--to for the current month).
 kalita summary --from 2026-11-01 --to 2026-11-30 --json --db Data.mdb
 
-# A pending draft (from a draft-mode op add) awaiting human review:
+# Pending drafts (from draft-mode op add / propose_receipt) in unified «Входящие черновики»:
 kalita inbox list --json --db Data.mdb
 kalita inbox approve <inboxId> --json --db Data.mdb
 kalita inbox reject <inboxId> --json --db Data.mdb

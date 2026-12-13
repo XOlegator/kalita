@@ -5,6 +5,7 @@ package kalita.android
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import kalita.agent.api.InboxDisplayNode
 import kalita.agent.api.inboxDuplicatesHint
 import kalita.core.DuplicateAction
 import kalita.core.DuplicateCandidate
@@ -243,6 +244,51 @@ class AgentInboxTest {
                 .getValue("entries")
                 .jsonArray.size shouldBe 1
             (controller.state.value as AndroidAppState.Ready).dataset.operations.count { !it.deleted } shouldBe 1
+        } finally {
+            controller.closeDatabase()
+        }
+    }
+
+    @Test
+    fun `unifiedInbox updateAgentInboxDraft and batch group approval work together`(
+        @TempDir dir: Path,
+    ) {
+        val (controller, draft, _) = draftWithTwin(dir)
+        try {
+            val dataDir = defaultDataDirectory(dir.resolve("private/Data.mdb").toFile())
+            val inboxFile = dataDir.resolve("inbox.jsonl")
+            val updated = draft.copy(comment = "обновлённый")
+            controller
+                .updateAgentInboxDraft("a", updated)
+                .getValue("ok")
+                .jsonPrimitive.boolean shouldBe true
+            controller.agentInboxDraft("a")?.comment shouldBe "обновлённый"
+            controller.pendingInboxCount() shouldBe 1
+            controller
+                .inboxEntryProposal("a")
+                ?.lines
+                ?.single()
+                ?.text shouldBe "обновлённый"
+            controller.inboxHasBankTx("a") shouldBe false
+
+            val line2 =
+                """{"id":"g1","createdAt":"2026-01-02T00:00:00Z","device":"import:raif","clientRequestId":"g",""" +
+                    """"status":"pending","draft":{"date":"2026-11-08","amount":"75",""" +
+                    """"typeId":2,"currencyId":${draft.currencyId},"budgetItemId":${draft.budgetItemId},""" +
+                    """"accountFrom":1},"bankTx":{"source":"import:raif","externalId":"tx-1","bankAccount":"card",""" +
+                    """"postedAt":"2026-11-08","amount":"-75","currency":"RUB","description":"Кофе"}}"""
+            inboxFile.appendText("\n$line2\n")
+            controller.pendingInboxCount() shouldBe 2
+            val snap = controller.unifiedInbox()!!
+            snap.hasBankStatements shouldBe true
+            snap.nodes.any { it is InboxDisplayNode.SingleEntry && it.id == "g1" } shouldBe true
+            controller.inboxHasBankTx("g1") shouldBe true
+
+            controller
+                .processAgentInbox(listOf("a", "g1"), "approve", DuplicatePlan(inserts = setOf(0, 1)))
+                .getValue("ok")
+                .jsonPrimitive.boolean shouldBe true
+            controller.pendingInboxCount() shouldBe 0
         } finally {
             controller.closeDatabase()
         }

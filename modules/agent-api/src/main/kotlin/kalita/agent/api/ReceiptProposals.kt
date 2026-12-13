@@ -9,7 +9,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -17,8 +16,6 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
 import java.math.BigDecimal
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -106,54 +103,34 @@ data class ReceiptProposal(
 )
 
 /**
- * `<dataDirectory>/receipt-proposals/`, one JSON file per proposal, rewritten whole through a temp
- * file (atomic move).
+ * Receipt proposals backed by the unified [InboxStore] (`<dataDirectory>/inbox.jsonl`), keeping the
+ * existing proposal API so callers and tests work against one shared draft store.
  */
 class ReceiptProposalStore(
     dataDirectory: File,
 ) {
-    private val dir = File(dataDirectory, "receipt-proposals")
+    private val inbox = InboxStore(dataDirectory)
     private val learning = ReceiptLearningStore(dataDirectory)
 
-    fun all(): List<ReceiptProposal> {
-        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return emptyList()
-        return files
-            .mapNotNull {
-                runCatching { decodeProposal(Json.parseToJsonElement(it.readText()).jsonObject) }.getOrNull()
-            }.sortedBy { it.createdAt }
-    }
+    fun all(): List<ReceiptProposal> = inbox.readGroups().map { it.toProposal() }.sortedBy { it.createdAt }
 
     fun pending(): List<ReceiptProposal> = all().filter { it.status == RECEIPT_STATUS_PENDING }
 
-    fun find(id: String): ReceiptProposal? =
-        File(dir, "${safeProposalId(id)}.json")
-            .takeIf { it.isFile }
-            ?.let { runCatching { decodeProposal(Json.parseToJsonElement(it.readText()).jsonObject) }.getOrNull() }
+    fun find(id: String): ReceiptProposal? = inbox.locked { findGroup(id)?.toProposal() }
 
     fun findByClientRequestId(clientRequestId: String): ReceiptProposal? =
-        all().firstOrNull {
-            it.clientRequestId ==
-                clientRequestId
-        }
+        inbox.locked { findGroupByClientRequestId(clientRequestId)?.toProposal() }
 
-    fun add(proposal: ReceiptProposal): ReceiptProposal {
-        writeProposal(dir, proposal)
-        return proposal
-    }
+    fun add(
+        proposal: ReceiptProposal,
+        dataset: Dataset? = null,
+    ): ReceiptProposal = inbox.locked { upsertReceiptProposal(proposal, dataset = dataset) }
 
-    /** Publish a new proposal without replacing any existing file, even on an id collision. */
-    fun addNew(proposal: ReceiptProposal): ReceiptProposal {
-        check(dir.isDirectory || dir.mkdirs() || dir.isDirectory) { "Cannot create proposal directory: $dir" }
-        val tmp = Files.createTempFile(dir.toPath(), "proposal-", ".tmp")
-        try {
-            Files.write(tmp, encodeProposal(proposal).toString().toByteArray(Charsets.UTF_8))
-            Files.createLink(File(dir, "${safeProposalId(proposal.id)}.json").toPath(), tmp)
-        } finally {
-            // The hard link above already holds the content; a lingering tmp file is only clutter.
-            runCatching { Files.deleteIfExists(tmp) }.onFailure { /* best-effort cleanup */ }
-        }
-        return proposal
-    }
+    /** Publish a new proposal without replacing any existing group, even on an id collision. */
+    fun addNew(
+        proposal: ReceiptProposal,
+        dataset: Dataset? = null,
+    ): ReceiptProposal = inbox.locked { upsertReceiptProposal(proposal, failOnDuplicateId = true, dataset = dataset) }
 
     fun newId(): String = UUID.randomUUID().toString()
 
@@ -161,11 +138,8 @@ class ReceiptProposalStore(
     fun saveReviewDraft(
         id: String,
         draft: ReceiptReviewDraft?,
-    ): ReceiptProposal {
-        val current = requireNotNull(find(id)) { "Proposal not found: $id" }
-        require(current.status == RECEIPT_STATUS_PENDING) { "Proposal is not pending: $id" }
-        return current.copy(reviewDraft = draft).also { writeProposal(dir, it) }
-    }
+        dataset: Dataset? = null,
+    ): ReceiptProposal = inbox.locked { updateReceiptDraft(id, draft, dataset) }
 
     /**
      * Takes a `receipt-proposals/<id>.json` brought from another machine (Android has no agent on the
@@ -173,9 +147,14 @@ class ReceiptProposalStore(
      * a re-import never reopens a decided receipt. `null` when [text] is not a proposal file.
      */
     fun import(text: String): ReceiptProposal? {
-        val parsed = runCatching { decodeProposal(Json.parseToJsonElement(text).jsonObject) }.getOrNull() ?: return null
-        return find(parsed.id)
-            ?: parsed.copy(status = RECEIPT_STATUS_PENDING, resolution = null).also { writeProposal(dir, it) }
+        val parsed =
+            runCatching {
+                ReceiptProposalCodec.decodeProposal(Json.parseToJsonElement(text).jsonObject)
+            }.getOrNull() ?: return null
+        return inbox.locked {
+            findGroup(parsed.id)?.toProposal()
+                ?: upsertReceiptProposal(parsed.copy(status = RECEIPT_STATUS_PENDING, resolution = null))
+        }
     }
 
     /** Marks [proposal] saved with [resolution] and appends what was learned from it to [ReceiptLearningStore]. */
@@ -184,8 +163,11 @@ class ReceiptProposalStore(
         resolution: ReceiptResolution,
         dataset: Dataset,
     ): ReceiptProposal {
-        val saved = proposal.copy(status = RECEIPT_STATUS_SAVED, resolution = resolution)
-        writeProposal(dir, saved)
+        val saved =
+            inbox.locked {
+                if (findGroup(proposal.id) == null) upsertReceiptProposal(proposal, dataset = dataset)
+                resolveReceiptGroup(proposal.id, RECEIPT_STATUS_SAVED, resolution)
+            }
         learning.append(ReceiptFeedback.record(saved, dataset))
         return saved
     }
@@ -208,12 +190,19 @@ class ReceiptProposalStore(
                 null,
                 reason,
             )
-        val rejected = proposal.copy(status = RECEIPT_STATUS_REJECTED, resolution = resolution)
-        writeProposal(dir, rejected)
+        val rejected =
+            inbox.locked {
+                if (findGroup(proposal.id) == null) upsertReceiptProposal(proposal, dataset = dataset)
+                resolveReceiptGroup(proposal.id, RECEIPT_STATUS_REJECTED, resolution)
+            }
         learning.append(ReceiptFeedback.record(rejected, dataset))
         return rejected
     }
 }
+
+/** Encodes [proposal] as a standalone shareable JSON proposal file (matching legacy import format). */
+fun ReceiptProposalStore.exportJson(proposal: ReceiptProposal): String =
+    ReceiptProposalCodec.encodeProposal(proposal).toString()
 
 /** Possible duplicates, not proof: same nonblank merchant, date and printed total, excluding rejected receipts. */
 fun ReceiptProposalStore.possibleDuplicates(proposal: ReceiptProposal): List<ReceiptProposal> {
@@ -234,186 +223,6 @@ fun ReceiptProposalStore.possibleDuplicates(proposal: ReceiptProposal): List<Rec
             other.total?.compareTo(total) == 0
     }
 }
-
-private fun writeProposal(
-    dir: File,
-    p: ReceiptProposal,
-) {
-    check(dir.isDirectory || dir.mkdirs() || dir.isDirectory) { "Cannot create proposal directory: $dir" }
-    val target = File(dir, "${safeProposalId(p.id)}.json")
-    val tmp = Files.createTempFile(dir.toPath(), "proposal-", ".tmp")
-    try {
-        Files.write(tmp, encodeProposal(p).toString().toByteArray(Charsets.UTF_8))
-        Files.move(tmp, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-    } finally {
-        Files.deleteIfExists(tmp)
-    }
-}
-
-private fun safeProposalId(id: String) = id.filter { it.isLetterOrDigit() || it == '-' }
-
-private fun encodeProposal(p: ReceiptProposal): JsonObject =
-    buildJsonObject {
-        put("id", p.id)
-        put("createdAt", p.createdAt.toString())
-        put("device", p.device)
-        put("clientRequestId", p.clientRequestId)
-        put("merchant", p.merchant)
-        put("date", p.date?.toString())
-        put("currencyId", p.currencyId)
-        put("accountFromId", p.accountFromId)
-        put("total", p.total?.toPlainString())
-        put("note", p.note)
-        put("imagePath", p.imagePath)
-        put(
-            "lines",
-            JsonArray(
-                p.lines.map { l ->
-                    buildJsonObject {
-                        put("text", l.text)
-                        put("amount", l.amount.toPlainString())
-                        put("budgetItemId", l.budgetItemId)
-                    }
-                },
-            ),
-        )
-        put("status", p.status)
-        p.reviewDraft?.let { put("reviewDraft", encodeReviewDraft(it)) }
-        p.resolution?.let { put("resolution", encodeResolution(it)) }
-    }
-
-private fun encodeReviewDraft(d: ReceiptReviewDraft): JsonObject =
-    buildJsonObject {
-        put("merchant", d.merchant)
-        put("date", d.date?.toString())
-        put("accountFromId", d.accountFromId)
-        put("currencyId", d.currencyId)
-        put("mergeByItem", d.mergeByItem)
-        put("duplicateWarning", d.duplicateWarning)
-        put(
-            "rows",
-            JsonArray(
-                d.rows.map { l ->
-                    buildJsonObject {
-                        put("text", l.text)
-                        put("amount", l.amount?.toPlainString())
-                        put("budgetItemId", l.budgetItemId)
-                        put("originIndex", l.originIndex)
-                    }
-                },
-            ),
-        )
-    }
-
-private fun encodeResolution(r: ReceiptResolution): JsonObject =
-    buildJsonObject {
-        put("resolvedAt", r.resolvedAt.toString())
-        put("merchant", r.merchant)
-        put("date", r.date?.toString())
-        put("accountFromId", r.accountFromId)
-        put("currencyId", r.currencyId)
-        put(
-            "lines",
-            JsonArray(
-                r.lines.map { l ->
-                    buildJsonObject {
-                        put("text", l.text)
-                        put("amount", l.amount.toPlainString())
-                        put("budgetItemId", l.budgetItemId)
-                        put("originIndex", l.originIndex)
-                    }
-                },
-            ),
-        )
-        put("savedOperations", r.savedOperations)
-        put("changeSetId", r.changeSetId)
-        put("reason", r.reason)
-    }
-
-private fun decodeProposal(o: JsonObject): ReceiptProposal =
-    ReceiptProposal(
-        id = o.getValue("id").jsonPrimitive.content,
-        createdAt = Instant.parse(o.getValue("createdAt").jsonPrimitive.content),
-        device = o.getValue("device").jsonPrimitive.content,
-        clientRequestId = o.getValue("clientRequestId").jsonPrimitive.content,
-        merchant = o["merchant"]?.jsonPrimitive?.contentOrNull,
-        date = o["date"]?.jsonPrimitive?.contentOrNull?.let(LocalDate::parse),
-        currencyId = o["currencyId"]?.jsonPrimitive?.longOrNull,
-        accountFromId = o["accountFromId"]?.jsonPrimitive?.longOrNull,
-        total = o["total"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
-        note = o["note"]?.jsonPrimitive?.contentOrNull,
-        imagePath = o["imagePath"]?.jsonPrimitive?.contentOrNull,
-        lines =
-            o.getValue("lines").jsonArray.map {
-                val l = it.jsonObject
-                ReceiptLine(
-                    l.getValue("text").jsonPrimitive.content,
-                    BigDecimal(l.getValue("amount").jsonPrimitive.content),
-                    l["budgetItemId"]?.jsonPrimitive?.longOrNull,
-                )
-            },
-        status = o.getValue("status").jsonPrimitive.content,
-        reviewDraft =
-            o["reviewDraft"]
-                ?.takeIf { it !is kotlinx.serialization.json.JsonNull }
-                ?.jsonObject
-                ?.let(::decodeReviewDraft),
-        resolution =
-            o["resolution"]
-                ?.takeIf { it !is kotlinx.serialization.json.JsonNull }
-                ?.jsonObject
-                ?.let(::decodeResolution),
-    )
-
-private fun decodeReviewDraft(d: JsonObject): ReceiptReviewDraft =
-    ReceiptReviewDraft(
-        merchant = d["merchant"]?.jsonPrimitive?.contentOrNull,
-        date = d["date"]?.jsonPrimitive?.contentOrNull?.let(LocalDate::parse),
-        accountFromId = d["accountFromId"]?.jsonPrimitive?.longOrNull,
-        currencyId = d["currencyId"]?.jsonPrimitive?.longOrNull,
-        mergeByItem =
-            d
-                .getValue("mergeByItem")
-                .jsonPrimitive.content
-                .toBooleanStrict(),
-        duplicateWarning = d["duplicateWarning"]?.jsonPrimitive?.contentOrNull,
-        rows =
-            d.getValue("rows").jsonArray.map {
-                val l = it.jsonObject
-                ReceiptReviewRow(
-                    l.getValue("text").jsonPrimitive.content,
-                    l["amount"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
-                    l["budgetItemId"]?.jsonPrimitive?.longOrNull,
-                    l["originIndex"]?.jsonPrimitive?.intOrNull,
-                )
-            },
-    )
-
-private fun decodeResolution(r: JsonObject): ReceiptResolution =
-    ReceiptResolution(
-        resolvedAt = Instant.parse(r.getValue("resolvedAt").jsonPrimitive.content),
-        merchant = r["merchant"]?.jsonPrimitive?.contentOrNull,
-        date = r["date"]?.jsonPrimitive?.contentOrNull?.let(LocalDate::parse),
-        accountFromId = r["accountFromId"]?.jsonPrimitive?.longOrNull,
-        currencyId = r["currencyId"]?.jsonPrimitive?.longOrNull,
-        lines =
-            r.getValue("lines").jsonArray.map {
-                val l = it.jsonObject
-                ReceiptFinalLine(
-                    l.getValue("text").jsonPrimitive.content,
-                    BigDecimal(l.getValue("amount").jsonPrimitive.content),
-                    l["budgetItemId"]?.jsonPrimitive?.longOrNull,
-                    l["originIndex"]?.jsonPrimitive?.intOrNull,
-                )
-            },
-        savedOperations =
-            r
-                .getValue("savedOperations")
-                .jsonPrimitive.content
-                .toInt(),
-        changeSetId = r["changeSetId"]?.jsonPrimitive?.contentOrNull,
-        reason = r["reason"]?.jsonPrimitive?.contentOrNull,
-    )
 
 /** What happened to one agent line (or one line the person added) once the person was done. */
 enum class LineOutcomeKind { Confirmed, Corrected, Added, Removed }

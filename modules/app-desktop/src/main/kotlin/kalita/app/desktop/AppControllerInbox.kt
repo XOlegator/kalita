@@ -36,17 +36,19 @@ fun AppController.agentInboxDuplicateReport(ids: List<String>): DuplicateReport?
 fun AppController.approveAgentInbox(
     id: String,
     plan: DuplicatePlan = DuplicatePlan(inserts = setOf(0)),
-): JsonObject = approveAgentInbox(listOf(id), plan)
+    matchedRowsByIndex: Map<Int, List<Long>> = emptyMap(),
+): JsonObject = approveAgentInbox(listOf(id), plan, matchedRowsByIndex)
 
 /** «Подтвердить»: commits all pending drafts [ids] in one change set using [plan]. */
 fun AppController.approveAgentInbox(
     ids: List<String>,
     plan: DuplicatePlan = DuplicatePlan(inserts = ids.indices.toSet()),
+    matchedRowsByIndex: Map<Int, List<Long>> = emptyMap(),
 ): JsonObject =
     withAgentSession { agent ->
         check(!agent.readOnly) { "База открыта только для чтения" }
         try {
-            ApproveInboxTool(agent).executeBatch(ids, plan)
+            ApproveInboxTool(agent).executeBatch(ids, plan, matchedRowsByIndex)
         } finally {
             synchronized(this) {
                 val sess = session
@@ -66,7 +68,14 @@ fun AppController.updateAgentInboxDraft(
     draft: OperationDraft,
 ): JsonObject = withAgentSession { UpdateInboxTool(it).execute(id, draft) }
 
-fun AppController.rejectAgentInbox(id: String): JsonObject = withAgentSession { RejectInboxTool(it).execute(id) }
+fun AppController.rejectAgentInbox(
+    id: String,
+    reason: String? = null,
+    ignoreBankTransactions: Boolean = false,
+): JsonObject = withAgentSession { RejectInboxTool(it).execute(id, reason, ignoreBankTransactions) }
 
-fun AppController.rejectAgentInbox(ids: List<String>): JsonObject =
-    withAgentSession { RejectInboxTool(it).executeBatch(ids) }
+fun AppController.rejectAgentInbox(
+    ids: List<String>,
+    reason: String? = null,
+    ignoreBankTransactions: Boolean = false,
+): JsonObject = withAgentSession { RejectInboxTool(it).executeBatch(ids, reason, ignoreBankTransactions) }

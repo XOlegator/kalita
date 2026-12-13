@@ -31,7 +31,7 @@ claude mcp add kalita -- kalita mcp --db /path/to/Data.mdb
 
 This registers a local (stdio) server scoped to the current project; add `--scope user` to make it
 available everywhere instead. `kalita mcp` itself defaults to `draft` mode (every write lands in
-«Входящие» for a human to approve later) — pass a named connection or explicit flags for anything
+«Входящие черновики» for a human to approve later) — pass a named connection or explicit flags for anything
 else:
 
 ```bash

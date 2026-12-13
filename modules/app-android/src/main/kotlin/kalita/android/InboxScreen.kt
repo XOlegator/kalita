@@ -3,17 +3,24 @@
 
 package kalita.android
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,302 +28,464 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import kalita.agent.api.inboxDuplicatesHint
+import kalita.agent.api.InboxDisplayNode
+import kalita.agent.api.InboxEntry
+import kalita.agent.api.ReceiptProposal
 import kalita.core.Dataset
 import kalita.core.DuplicateCandidate
 import kalita.core.DuplicateCheckMode
 import kalita.core.DuplicatePlan
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
-import kalita.plugin.api.BankTransaction
+import kalita.core.OperationKind
 import kalita.presentation.Strings
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
-/**
- * The duplicate control's questions about a draft the person is confirming; its answers become
- * the plan the confirmation writes.
- */
-private class InboxDuplicates(
+private sealed interface InboxEditorTarget {
+    val id: String
+
+    data class Receipt(
+        val proposal: ReceiptProposal,
+    ) : InboxEditorTarget {
+        override val id: String get() = proposal.id
+    }
+
+    data class Operation(
+        override val id: String,
+    ) : InboxEditorTarget
+}
+
+private sealed interface InboxActionModal {
+    data class ConfirmApprove(
+        val node: InboxDisplayNode,
+    ) : InboxActionModal
+
+    data class ConfirmReject(
+        val node: InboxDisplayNode,
+    ) : InboxActionModal
+
+    data class ConfirmRecovery(
+        val entryId: String,
+        val committed: Boolean,
+    ) : InboxActionModal
+}
+
+private data class InboxDuplicates(
     val session: DuplicateSession,
-    val inboxId: String,
+    val ids: List<String>,
 )
 
+private class InboxScreenState {
+    var nodes by mutableStateOf<List<InboxDisplayNode>>(emptyList())
+    var recovering by mutableStateOf<List<InboxEntry>>(emptyList())
+    var hasBankStatements by mutableStateOf(false)
+    var expandedIds by mutableStateOf<Set<String>>(emptySet())
+    var showingRecovery by mutableStateOf(false)
+    var activeEditor by mutableStateOf<InboxEditorTarget?>(null)
+    var agentError by mutableStateOf<String?>(null)
+    var notice by mutableStateOf<String?>(null)
+    var modal by mutableStateOf<InboxActionModal?>(null)
+    var duplicates by mutableStateOf<InboxDuplicates?>(null)
+    var busy by mutableStateOf(false)
+}
+
+private data class InboxListParams(
+    val controller: AndroidAppController,
+    val state: InboxScreenState,
+    val dataset: Dataset,
+    val readOnly: Boolean,
+    val scope: CoroutineScope,
+    val runAction: (suspend () -> JsonObject) -> Unit,
+    val onBack: () -> Unit,
+    val onRefresh: () -> Unit,
+    val onReconcile: () -> Unit,
+)
+
+/**
+ * «Входящие черновики» screen: unified pending drafts (receipt groups, standalone expenses,
+ * income/transfer drafts, and bank imports) + recovery entries when present + tablet split pane.
+ */
 @Composable
 internal fun InboxScreen(
     controller: AndroidAppController,
-    dataset: Dataset,
-    readOnly: Boolean,
+    state: AndroidAppState.Ready,
     onBack: () -> Unit,
     onReconcile: () -> Unit,
+    onInboxChanged: () -> Unit,
 ) {
+    val ui = remember { InboxScreenState() }
     val scope = rememberCoroutineScope()
     val dispatchers = remember { AppDispatchers() }
-    val state = remember { InboxScreenState() }
-    val doRefresh = { refreshInbox(controller, state) }
-    val doProcess: (String, String, DuplicatePlan) -> Unit = { id, action, plan ->
-        state.notice = null
-        scope.launch {
-            state.busy = true
-            val result = runCatching { withContext(dispatchers.io) { controller.processAgentInbox(id, action, plan) } }
-            doRefresh()
-            state.agentError = inboxProcessError(result)
-            state.busy = false
-        }
+    val wide = isWideScreen()
+    val refresh: () -> Unit = {
+        refreshUnifiedInbox(controller, ui)
+        onInboxChanged()
     }
-    val doApprove: (String, Boolean) -> Unit = { id, checkDuplicates ->
-        state.notice = null
-        state.busy = true
-        val ctx = InboxApproveContext(controller, dispatchers, state)
-        scope.launch { approveInboxEntry(ctx, id, checkDuplicates, doProcess) }
+    val runAction: (suspend () -> JsonObject) -> Unit = { block ->
+        runInboxProcess(scope, dispatchers, ui, refresh, block)
     }
 
-    LaunchedEffect(controller) { doRefresh() }
-    state.confirmation?.let { (id, action) ->
-        InboxConfirmActionDialog(
-            action = action,
-            onDismiss = { state.confirmation = null },
-            onConfirm = {
-                state.confirmation = null
-                if (action == "approve-checked") {
-                    doApprove(id, true)
-                } else {
-                    doProcess(id, action, DuplicatePlan(inserts = setOf(0)))
-                }
-            },
-        )
-    }
-    state.duplicates?.let { pending ->
-        DuplicateResolveDialog(pending.session, dataset, onFinished = { result ->
-            state.duplicates = null
-            if (result == DuplicateSessionResult.APPLIED) {
-                doProcess(pending.inboxId, "approve", pending.session.plan())
+    LaunchedEffect(controller) { refresh() }
+    BackHandler(enabled = !wide && ui.activeEditor != null) { ui.activeEditor = null }
+
+    InboxDialogs(controller, state.dataset, ui, runAction)
+    val listParams =
+        InboxListParams(controller, ui, state.dataset, state.readOnly, scope, runAction, onBack, refresh, onReconcile)
+    when {
+        wide ->
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) { InboxListPane(listParams) }
+                VerticalDivider()
+                Box(Modifier.weight(1f).fillMaxHeight()) { InboxEditorPane(controller, state, ui, refresh) }
             }
-        })
+        ui.activeEditor != null -> InboxEditorPane(controller, state, ui, refresh)
+        else -> InboxListPane(listParams)
     }
-    InboxBody(
-        state = state,
-        readOnly = readOnly,
+}
+
+@Composable
+private fun InboxListPane(params: InboxListParams) {
+    val ui = params.state
+    val cardCtx = buildInboxCardContext(params)
+    Column(modifier = Modifier.fillMaxSize()) {
+        InboxTopBar(ui.hasBankStatements && !params.readOnly, params.onBack, params.onRefresh, params.onReconcile)
+        HorizontalDivider()
+        if (ui.recovering.isNotEmpty()) {
+            InboxTabRow(ui.showingRecovery, ui.nodes.size, ui.recovering.size) { ui.showingRecovery = it }
+        }
+        ui.agentError?.let {
+            Text(
+                it,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        ui.notice?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        InboxListBody(params, cardCtx)
+    }
+}
+
+private fun buildInboxCardContext(params: InboxListParams): InboxCardContext {
+    val ui = params.state
+    return InboxCardContext(
+        dataset = params.dataset,
+        readOnly = params.readOnly,
+        busy = ui.busy,
+        selectedId = ui.activeEditor?.id,
         actions =
-            InboxBodyActions(
-                onBack = onBack,
-                onRefresh = doRefresh,
-                onAction = { entryId, action -> state.confirmation = entryId to action },
-                onReconcile = onReconcile,
+            InboxCardActions(
+                onOpenNode = { node -> openInboxNode(params.controller, node, ui, forceOperation = false) },
+                onEditAsOperation = { node -> openInboxNode(params.controller, node, ui, forceOperation = true) },
+                onApprove = { node -> ui.modal = InboxActionModal.ConfirmApprove(node) },
+                onCheckDuplicates = { node ->
+                    ui.busy = true
+                    ui.notice = null
+                    params.scope.launch {
+                        approveInboxNode(params.controller, ui, node, checkDuplicates = true) { ids, plan, matched ->
+                            params.runAction { params.controller.processAgentInbox(ids, "approve", plan, matched) }
+                        }
+                    }
+                },
+                onReject = { node -> ui.modal = InboxActionModal.ConfirmReject(node) },
             ),
     )
 }
 
-private data class InboxApproveContext(
-    val controller: AndroidAppController,
-    val dispatchers: AppDispatchers,
-    val state: InboxScreenState,
-)
-
-private data class InboxBodyActions(
-    val onBack: () -> Unit,
-    val onRefresh: () -> Unit,
-    val onAction: (String, String) -> Unit,
-    val onReconcile: () -> Unit,
-)
-
-private class InboxScreenState {
-    var transactions by mutableStateOf<List<BankTransaction>>(emptyList())
-    var error by mutableStateOf<String?>(null)
-    var agents by mutableStateOf<List<JsonObject>>(emptyList())
-    var recovering by mutableStateOf<List<JsonObject>>(emptyList())
-    var agentError by mutableStateOf<String?>(null)
-
-    /** A line for the person that is not an error — «похожих операций не найдено». */
-    var notice by mutableStateOf<String?>(null)
-    var confirmation by mutableStateOf<Pair<String, String>?>(null)
-    var busy by mutableStateOf(false)
-    var duplicates by mutableStateOf<InboxDuplicates?>(null)
+@Composable
+private fun InboxListBody(
+    params: InboxListParams,
+    cardCtx: InboxCardContext,
+) {
+    val ui = params.state
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (ui.showingRecovery && ui.recovering.isNotEmpty()) {
+            items(ui.recovering, key = { it.id }) { entry ->
+                InboxRecoveryCard(entry, params.dataset, params.readOnly, ui.busy) { id, committed ->
+                    ui.modal = InboxActionModal.ConfirmRecovery(id, committed)
+                }
+            }
+        } else if (ui.nodes.isEmpty() && ui.agentError == null) {
+            item { Text("Нет черновиков") }
+        } else {
+            items(ui.nodes, key = { it.id }) { node ->
+                when (node) {
+                    is InboxDisplayNode.ReceiptGroup ->
+                        InboxReceiptGroupCard(
+                            node = node,
+                            expanded = node.groupId in ui.expandedIds,
+                            onToggleExpand = {
+                                ui.expandedIds =
+                                    if (node.groupId in ui.expandedIds) {
+                                        ui.expandedIds - node.groupId
+                                    } else {
+                                        ui.expandedIds + node.groupId
+                                    }
+                            },
+                            ctx = cardCtx,
+                        )
+                    is InboxDisplayNode.SingleEntry -> InboxSingleEntryCard(node, cardCtx)
+                }
+            }
+        }
+    }
 }
 
-private fun refreshInbox(
+@Composable
+private fun InboxEditorPane(
     controller: AndroidAppController,
-    state: InboxScreenState,
+    state: AndroidAppState.Ready,
+    ui: InboxScreenState,
+    onRefresh: () -> Unit,
 ) {
-    runCatching { controller.pendingStatements() }
-        .onSuccess {
-            state.transactions = it
-            state.error = null
-        }.onFailure {
-            state.transactions = emptyList()
-            state.error = it.message ?: it.toString()
+    when (val target = ui.activeEditor) {
+        is InboxEditorTarget.Receipt ->
+            UnifiedReceiptReviewPane(
+                controller = controller,
+                state = state,
+                receipt = target.proposal,
+                onFinished = {
+                    ui.activeEditor = null
+                    onRefresh()
+                },
+                onLater = {
+                    ui.activeEditor = null
+                    onRefresh()
+                },
+            )
+        is InboxEditorTarget.Operation ->
+            InboxOperationFormPane(controller, state, target.id) {
+                ui.activeEditor = null
+                onRefresh()
+            }
+        null ->
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text("Выберите черновик для проверки.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+    }
+}
+
+@Composable
+private fun InboxDialogs(
+    controller: AndroidAppController,
+    dataset: Dataset,
+    ui: InboxScreenState,
+    runAction: (suspend () -> JsonObject) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    ui.modal?.let { modal ->
+        var ignoreBankTx by remember(modal) { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { ui.modal = null },
+            title = { Text("Проверка операции") },
+            text = { InboxModalBody(modal, ignoreBankTx) { ignoreBankTx = it } },
+            confirmButton = {
+                TextButton(onClick = {
+                    ui.modal = null
+                    when (modal) {
+                        is InboxActionModal.ConfirmApprove -> {
+                            ui.busy = true
+                            scope.launch {
+                                approveInboxNode(controller, ui, modal.node, false) { ids, plan, matched ->
+                                    runAction { controller.processAgentInbox(ids, "approve", plan, matched) }
+                                }
+                            }
+                        }
+                        is InboxActionModal.ConfirmReject ->
+                            runAction {
+                                controller.processAgentInbox(
+                                    modal.node.entryIds,
+                                    "reject",
+                                    ignoreBankTransactions = ignoreBankTx,
+                                )
+                            }
+                        is InboxActionModal.ConfirmRecovery -> {
+                            val action = if (modal.committed) "committed" else "notCommitted"
+                            runAction { controller.processAgentInbox(modal.entryId, action) }
+                        }
+                    }
+                }) { Text("Подтвердить") }
+            },
+            dismissButton = { TextButton(onClick = { ui.modal = null }) { Text(Strings.CANCEL) } },
+        )
+    }
+    ui.duplicates?.let { pending ->
+        DuplicateResolveDialog(pending.session, dataset, onFinished = { result ->
+            ui.duplicates = null
+            if (result == DuplicateSessionResult.APPLIED) {
+                val matched =
+                    buildMap {
+                        for (i in pending.ids.indices) {
+                            val merge = pending.session.outcome(i) as? DuplicateSession.Outcome.Merge
+                            if (merge != null) put(i, merge.rows.toList())
+                        }
+                    }
+                runAction { controller.processAgentInbox(pending.ids, "approve", pending.session.plan(), matched) }
+            }
+        })
+    }
+}
+
+@Composable
+private fun InboxModalBody(
+    modal: InboxActionModal,
+    ignoreBankTx: Boolean,
+    onIgnoreChange: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            when (modal) {
+                is InboxActionModal.ConfirmRecovery ->
+                    "Проверьте журнал базы перед восстановлением. " +
+                        "Неверный выбор может привести к повторной операции. Вы уверены?"
+                is InboxActionModal.ConfirmApprove ->
+                    if (modal.node.entryIds.size > 1) {
+                        "Подтвердить все позиции чека (${modal.node.entryIds.size})?"
+                    } else {
+                        "Подтвердить выбранный черновик?"
+                    }
+                is InboxActionModal.ConfirmReject -> "Отклонить выбранный черновик?"
+            },
+        )
+        if (modal is InboxActionModal.ConfirmReject && modal.node.hasBankTx) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = ignoreBankTx, onCheckedChange = onIgnoreChange)
+                Text("Пометить банковскую строку как игнорируемую", style = MaterialTheme.typography.bodySmall)
+            }
         }
-    runCatching { controller.agentInbox() }
-        .onSuccess { (pending, applying) ->
-            state.agents = pending.getValue("entries").jsonArray.map { it.jsonObject }
-            state.recovering = applying.getValue("entries").jsonArray.map { it.jsonObject }
-            state.agentError = null
-        }.onFailure {
-            state.agents = emptyList()
-            state.recovering = emptyList()
-            state.agentError = it.message ?: it.toString()
+    }
+}
+
+private fun refreshUnifiedInbox(
+    controller: AndroidAppController,
+    ui: InboxScreenState,
+) {
+    runCatching { controller.unifiedInbox() }
+        .onSuccess { snap ->
+            if (snap == null) {
+                ui.nodes = emptyList()
+                ui.recovering = emptyList()
+                ui.hasBankStatements = false
+            } else {
+                ui.nodes = snap.nodes
+                ui.recovering = snap.applyingEntries
+                ui.hasBankStatements = snap.hasBankStatements
+                if (ui.recovering.isEmpty() && ui.showingRecovery) {
+                    ui.showingRecovery = false
+                }
+            }
+            ui.agentError = null
+        }.onFailure { err ->
+            ui.nodes = emptyList()
+            ui.recovering = emptyList()
+            ui.agentError = err.message ?: err.toString()
         }
 }
 
-private fun inboxProcessError(result: Result<JsonObject>): String? =
-    result.fold(
-        onSuccess = { obj -> if (obj["ok"]?.jsonPrimitive?.booleanOrNull != true) obj.toString() else null },
-        onFailure = { err -> err.message ?: err.toString() },
-    )
-
-private suspend fun approveInboxEntry(
-    ctx: InboxApproveContext,
-    id: String,
-    checkDuplicates: Boolean,
-    process: (String, String, DuplicatePlan) -> Unit,
+private fun openInboxNode(
+    controller: AndroidAppController,
+    node: InboxDisplayNode,
+    ui: InboxScreenState,
+    forceOperation: Boolean,
 ) {
-    val (controller, dispatchers, state) = ctx
-    val (draft, report) =
+    when (node) {
+        is InboxDisplayNode.ReceiptGroup -> ui.activeEditor = InboxEditorTarget.Receipt(node.proposal)
+        is InboxDisplayNode.SingleEntry -> {
+            val useOperationForm =
+                forceOperation || node.kind == OperationKind.Income || node.kind == OperationKind.Transfer
+            val proposal = if (useOperationForm) null else controller.inboxEntryProposal(node.id)
+            if (proposal != null) {
+                ui.activeEditor = InboxEditorTarget.Receipt(proposal)
+            } else {
+                controller.operationForm.editOperation(node.entry.draft)
+                ui.activeEditor = InboxEditorTarget.Operation(node.id)
+            }
+        }
+    }
+}
+
+private suspend fun approveInboxNode(
+    controller: AndroidAppController,
+    ui: InboxScreenState,
+    node: InboxDisplayNode,
+    checkDuplicates: Boolean,
+    commit: (List<String>, DuplicatePlan, Map<Int, List<Long>>) -> Unit,
+) {
+    val incomplete =
+        when (node) {
+            is InboxDisplayNode.ReceiptGroup ->
+                node.proposal.accountFromId == null ||
+                    node.entries.any { it.draft.budgetItemId == null || it.draft.amount == null }
+            is InboxDisplayNode.SingleEntry -> !node.isComplete
+        }
+    if (incomplete) {
+        ui.busy = false
+        ui.notice = "Заполните недостающие поля перед подтверждением"
+        openInboxNode(controller, node, ui, forceOperation = false)
+        return
+    }
+    val ids = node.entryIds
+    val dispatchers = AppDispatchers()
+    val (drafts, report) =
         withContext(dispatchers.default) {
             val check = checkDuplicates || controller.duplicateOptions().mode == DuplicateCheckMode.ON_SAVE
-            controller.agentInboxDraft(id) to if (check) controller.agentInboxDuplicateReport(id) else null
+            controller.agentInboxDrafts(ids) to if (check) controller.agentInboxDuplicateReport(ids) else null
         }
     when {
-        draft != null && report != null && !report.clean -> {
-            state.busy = false
-            state.duplicates =
+        drafts != null && report != null && !report.clean -> {
+            ui.busy = false
+            ui.duplicates =
                 InboxDuplicates(
                     DuplicateSession(
-                        listOf(DuplicateCandidate(Strings.INBOX_DRAFT, draft)),
+                        drafts.map { DuplicateCandidate(Strings.INBOX_DRAFT, it) },
                         report,
                         DuplicateSource.INBOX,
                     ),
-                    id,
+                    ids,
                 )
         }
         checkDuplicates -> {
-            process(id, "approve", DuplicatePlan(inserts = setOf(0)))
-            state.notice = Strings.DUPLICATES_NONE
+            commit(ids, DuplicatePlan(inserts = ids.indices.toSet()), emptyMap())
+            ui.notice = Strings.DUPLICATES_NONE
         }
-        else -> process(id, "approve", DuplicatePlan(inserts = setOf(0)))
+        else -> commit(ids, DuplicatePlan(inserts = ids.indices.toSet()), emptyMap())
     }
 }
 
-@Composable
-private fun InboxConfirmActionDialog(
-    action: String,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
+private fun runInboxProcess(
+    scope: CoroutineScope,
+    dispatchers: AppDispatchers,
+    ui: InboxScreenState,
+    onRefresh: () -> Unit,
+    block: suspend () -> JsonObject,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Проверка операции") },
-        text = {
-            Text(
-                when (action) {
-                    "committed", "notCommitted" ->
-                        "Проверьте журнал базы перед восстановлением. " +
-                            "Неверный выбор может привести к повторной операции. Вы уверены?"
-                    "approve-checked" -> "Сверить черновик с журналом и подтвердить его?"
-                    else -> "Выполнить выбранное действие с черновиком?"
-                },
+    ui.busy = true
+    ui.notice = null
+    scope.launch {
+        val result = runCatching { withContext(dispatchers.io) { block() } }
+        onRefresh()
+        ui.agentError =
+            result.fold(
+                onSuccess = { obj -> if (obj["ok"]?.jsonPrimitive?.booleanOrNull != true) obj.toString() else null },
+                onFailure = { err -> err.message ?: err.toString() },
             )
-        },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Подтвердить") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
-    )
-}
-
-@Composable
-private fun InboxBody(
-    state: InboxScreenState,
-    readOnly: Boolean,
-    actions: InboxBodyActions,
-) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Входящие")
-        TextButton(onClick = actions.onBack) { Text("Назад") }
-        TextButton(onClick = actions.onRefresh) { Text("Обновить") }
-        Text("Агентские черновики")
-        Text("Очередь хранится на этом устройстве и не синхронизируется с Nextcloud.")
-        state.agentError?.let { Text(it) }
-        state.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        if (state.agentError == null && state.agents.isEmpty() && state.recovering.isEmpty()) Text("Нет черновиков")
-        (state.agents.map { it to false } + state.recovering.map { it to true }).forEach { (entry, recovery) ->
-            InboxDraftCard(entry, recovery, readOnly, state.busy, actions.onAction)
-        }
-        Text("Ожидающие банковские строки")
-        state.error?.let { Text(it) }
-        if (state.error == null && state.transactions.isEmpty()) Text("Нет ожидающих строк")
-        state.transactions.forEach { tx ->
-            HorizontalDivider()
-            Text("${tx.postedAt} · ${tx.amount} ${tx.currency}")
-            Text("${tx.bankAccount} · ${tx.description}")
-        }
-        if (state.transactions.isNotEmpty() && !readOnly) {
-            Button(onClick = actions.onReconcile) { Text("Обработать выписки") }
-        }
-    }
-}
-
-@Composable
-private fun InboxDraftCard(
-    entry: JsonObject,
-    recovery: Boolean,
-    readOnly: Boolean,
-    busy: Boolean,
-    onAction: (String, String) -> Unit,
-) {
-    fun JsonObject.text(key: String) = this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
-    HorizontalDivider()
-    val preview = entry.getValue("preview").jsonObject
-    Text("${entry.text("createdAt")} · ${entry.text("device")} · ${entry.text("clientRequestId")}")
-    Text("ID: ${entry.text("id")}")
-    listOf(
-        "date" to "Дата",
-        "amount" to "Сумма",
-        "currency" to "Валюта",
-        "operationType" to "Тип",
-        "budgetItem" to "Статья",
-        "counterparty" to "Контрагент",
-        "accountFrom" to "Со счёта",
-        "accountTo" to "На счёт",
-        "comment" to "Комментарий",
-    ).forEach { (key, label) -> Text("$label: ${preview.text(key)}") }
-    if (!recovery) {
-        inboxDuplicatesHint(entry).takeIf { it.isNotEmpty() }?.let {
-            Text(
-                "${Strings.INBOX_POSSIBLE_DUPLICATES}: $it",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.tertiary,
-            )
-        }
-    } else {
-        Text("Результат подтверждения неизвестен. Проверьте журнал базы перед восстановлением.")
-    }
-    if (!readOnly) {
-        InboxDraftActions(entry.text("id"), recovery, busy, onAction)
-    }
-}
-
-@Composable
-private fun InboxDraftActions(
-    entryId: String,
-    recovery: Boolean,
-    busy: Boolean,
-    onAction: (String, String) -> Unit,
-) {
-    if (recovery) {
-        TextButton(enabled = !busy, onClick = { onAction(entryId, "committed") }) { Text("Операция записана") }
-        TextButton(enabled = !busy, onClick = { onAction(entryId, "notCommitted") }) { Text("Операция не записана") }
-    } else {
-        Button(enabled = !busy, onClick = { onAction(entryId, "approve") }) { Text("Подтвердить") }
-        TextButton(enabled = !busy, onClick = { onAction(entryId, "approve-checked") }) {
-            Text(Strings.DUPLICATES_CHECK_BUTTON)
-        }
-        TextButton(enabled = !busy, onClick = { onAction(entryId, "reject") }) { Text("Отклонить") }
+        ui.busy = false
     }
 }

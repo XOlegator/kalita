@@ -14,6 +14,7 @@ import kalita.agent.api.AgentSession
 import kalita.agent.api.ApproveInboxTool
 import kalita.agent.api.DeleteOperationTool
 import kalita.agent.api.DictionaryKind
+import kalita.agent.api.ReceiptGroupInput
 import kalita.agent.api.RejectInboxTool
 import kalita.agent.api.RestoreOperationTool
 import kalita.agent.api.UndoChangesTool
@@ -67,9 +68,9 @@ internal fun registerAddOperationsTool(
     server.addTool(
         name = "add_operations",
         description =
-            "Add one or more operations, as drafts in «Входящие» or straight to the database, with " +
-                "validation, per-operation/daily limits, a dry-run preview and idempotent replay. In write mode, a " +
-                "client with the MCP elicitation capability is asked to confirm the batch before it is written.",
+            "Add one or more operations, as drafts in unified «Входящие черновики» or straight to the " +
+                "database, with validation, per-operation/daily limits, a dry-run preview and idempotent replay. " +
+                "In draft mode, optional `receipt` or `groupId` groups expense lines into a receipt.",
         inputSchema =
             ToolSchema(
                 properties =
@@ -89,6 +90,23 @@ internal fun registerAddOperationsTool(
                                 )
                             },
                         )
+                        put(
+                            "receipt",
+                            buildJsonObject {
+                                put("type", "object")
+                                put(
+                                    "properties",
+                                    buildJsonObject {
+                                        put("merchant", typeSchema("string"))
+                                        put("total", typeSchema("string"))
+                                        put("imagePath", typeSchema("string"))
+                                        put("note", typeSchema("string"))
+                                        put("mergeByItem", typeSchema("boolean"))
+                                    },
+                                )
+                            },
+                        )
+                        put("groupId", typeSchema("string"))
                         put("dryRun", typeSchema("boolean"))
                         put("clientRequestId", typeSchema("string"))
                     },
@@ -110,10 +128,21 @@ private suspend fun ClientConnection.executeAddOperations(
     val drafts = args.getValue("drafts").jsonArray.map { decodeMcpDraft(it.jsonObject) }
     val dryRun = args["dryRun"]?.jsonPrimitive?.booleanOrNull ?: false
     val clientRequestId = args.getValue("clientRequestId").jsonPrimitive.content
+    val receipt = decodeMcpReceipt(args["receipt"] as? JsonObject)
+    val groupId = args["groupId"]?.jsonPrimitive?.contentOrNull
     val tool = AddOperationsTool(session)
     val preview =
         tool.execute(
-            AddOperationsRequest(drafts, config.mode, config.limits, dryRun = true, clientRequestId, config.device),
+            AddOperationsRequest(
+                drafts = drafts,
+                mode = config.mode,
+                limits = config.limits,
+                dryRun = true,
+                clientRequestId = clientRequestId,
+                device = config.device,
+                receipt = receipt,
+                groupId = groupId,
+            ),
         )
     val isFreshPreview = preview["dryRun"]?.jsonPrimitive?.booleanOrNull == true
     val accepted = preview["accepted"]?.jsonArray
@@ -132,10 +161,23 @@ private suspend fun ClientConnection.executeAddOperations(
                     dryRun = false,
                     clientRequestId = clientRequestId,
                     device = config.device,
+                    receipt = receipt,
+                    groupId = groupId,
                 ),
             )
     }
 }
+
+private fun decodeMcpReceipt(o: JsonObject?): ReceiptGroupInput? =
+    o?.let {
+        ReceiptGroupInput(
+            merchant = it["merchant"]?.jsonPrimitive?.contentOrNull,
+            total = it["total"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
+            imagePath = it["imagePath"]?.jsonPrimitive?.contentOrNull,
+            note = it["note"]?.jsonPrimitive?.contentOrNull,
+            mergeByItem = it["mergeByItem"]?.jsonPrimitive?.booleanOrNull ?: true,
+        )
+    }
 
 /**
  * "Записать N операций на сумму …?" (dev_plan.md §12.14) — asks the connected client to confirm,

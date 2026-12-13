@@ -3,14 +3,67 @@
 
 package kalita.app.desktop
 
+import kalita.agent.api.InboxDisplayNode
 import kalita.agent.api.ReceiptProposal
 import kalita.agent.api.ReceiptProposalStore
 import kalita.agent.api.ReceiptReviewModel
+import kalita.agent.api.UnifiedInboxSnapshot
+import kalita.agent.api.UnifiedReceiptCompleteContext
+import kalita.agent.api.completeUnifiedReceipt
+import kalita.agent.api.countPendingUnifiedInbox
+import kalita.agent.api.inboxEntryHasBankTx
+import kalita.agent.api.inboxEntryToReceiptProposal
+import kalita.agent.api.loadUnifiedInbox
+import kalita.agent.api.rejectUnifiedReceipt
+import kalita.agent.api.saveUnifiedReceiptDraft
 import kalita.core.Dataset
 import kalita.core.DuplicatePlan
+import kalita.core.OperationKind
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
+import kalita.storage.api.TempKey
 import kalita.storage.api.toOperationColumns
+
+fun AppController.unifiedInbox(): UnifiedInboxSnapshot? =
+    synchronized(this) {
+        val dir = currentDataDirectory
+        val dataset = currentDataset()
+        if (dir != null && dataset != null) loadUnifiedInbox(dir, dataset) else null
+    }
+
+fun AppController.pendingInboxCount(): Int =
+    synchronized(this) {
+        currentDataDirectory?.let(::countPendingUnifiedInbox) ?: 0
+    }
+
+fun AppController.inboxEntryProposal(entryId: String): ReceiptProposal? =
+    synchronized(this) {
+        val dir = currentDataDirectory
+        val dataset = currentDataset()
+        if (dir != null && dataset != null) inboxEntryToReceiptProposal(dir, dataset, entryId) else null
+    }
+
+fun AppController.inboxHasBankTx(id: String): Boolean =
+    synchronized(this) {
+        currentDataDirectory?.let { inboxEntryHasBankTx(it, id) } ?: false
+    }
+
+internal fun AppController.nextAutoShowAgentDraft(snoozedIds: Set<String>): AutoShowAgentTarget? {
+    val next =
+        unifiedInbox()
+            ?.nodes
+            ?.firstOrNull { !it.device.startsWith("import:") && it.id !in snoozedIds }
+    return when (next) {
+        null -> null
+        is InboxDisplayNode.ReceiptGroup -> AutoShowAgentTarget.Receipt(next.proposal)
+        is InboxDisplayNode.SingleEntry ->
+            if (next.kind == OperationKind.Income || next.kind == OperationKind.Transfer) {
+                AutoShowAgentTarget.Operation(next.id, next.entry.draft)
+            } else {
+                inboxEntryProposal(next.id)?.let { AutoShowAgentTarget.Receipt(it) }
+            }
+    }
+}
 
 /** Receipts agents sent for review that nobody has decided yet, oldest first. */
 fun AppController.pendingReceipts(): List<ReceiptProposal> =
@@ -19,17 +72,18 @@ fun AppController.pendingReceipts(): List<ReceiptProposal> =
 fun AppController.saveReceiptReviewDraft(model: ReceiptReviewModel) {
     synchronized(this) {
         val dir = checkNotNull(currentDataDirectory) { "Нет открытой базы" }
-        ReceiptProposalStore(dir).saveReviewDraft(model.proposal.id, model.reviewDraft())
+        saveUnifiedReceiptDraft(dir, currentDataset(), model)
     }
 }
 
 /**
  * «Сохранить» in the receipt window: writes [model]'s operations as one change set,
- * then records the decision and what it teaches next to the database.
+ * then records the decision, learning feedback, and any bank link next to the database.
  */
 fun AppController.saveReceipt(
     model: ReceiptReviewModel,
     plan: DuplicatePlan = DuplicatePlan(),
+    matchedRowIds: List<Long> = emptyList(),
 ): SubmitResult =
     synchronized(this) {
         val dir = currentDataDirectory
@@ -46,18 +100,29 @@ fun AppController.saveReceipt(
                         .ifEmpty { if (plan.isEmpty) drafts else emptyList() }
                 val title = model.merchant?.trim()?.takeIf { it.isNotEmpty() } ?: "без названия"
                 val note = if (plan.updates.isEmpty() && plan.softDeletes.isEmpty()) "" else " (контроль дублей)"
+                val insertedKeys = ArrayList<TempKey>(toInsert.size)
                 val (result, changeSetId) =
                     submitChangeWithId("Чек: $title (${toInsert.size})$note") { builder ->
                         for (draft in toInsert) {
-                            builder.insert(Table.Operations, builder.nextTempKey(), draft.toOperationColumns())
+                            val key = builder.nextTempKey()
+                            insertedKeys += key
+                            builder.insert(Table.Operations, key, draft.toOperationColumns())
                         }
                         applyDuplicatePlan(builder, plan)
                     }
                 if (result is SubmitResult.Applied) {
-                    ReceiptProposalStore(dir).complete(
-                        model.proposal.copy(reviewDraft = model.reviewDraft()),
-                        model.resolution(changeSetId, toInsert.size),
-                        currentDataset() ?: Dataset.EMPTY,
+                    completeUnifiedReceipt(
+                        UnifiedReceiptCompleteContext(
+                            dataDirectory = dir,
+                            dataset = currentDataset() ?: Dataset.EMPTY,
+                            model = model,
+                            changeSetId = changeSetId,
+                            insertedTempKeys = insertedKeys,
+                            appliedTempKeys = result.tempKeys,
+                            plan = plan,
+                            matchedRowIds = matchedRowIds,
+                            device = "desktop",
+                        ),
                     )
                 }
                 result
@@ -69,9 +134,16 @@ fun AppController.saveReceipt(
 fun AppController.rejectReceipt(
     proposal: ReceiptProposal,
     reason: String?,
+    ignoreBankTransactions: Boolean = false,
 ) {
     synchronized(this) {
         val dir = currentDataDirectory ?: return
-        ReceiptProposalStore(dir).reject(proposal, reason?.trim()?.ifEmpty { null }, currentDataset() ?: Dataset.EMPTY)
+        rejectUnifiedReceipt(
+            dataDirectory = dir,
+            dataset = currentDataset() ?: Dataset.EMPTY,
+            proposal = proposal,
+            reason = reason?.trim()?.ifEmpty { null },
+            ignoreBankTransactions = ignoreBankTransactions,
+        )
     }
 }

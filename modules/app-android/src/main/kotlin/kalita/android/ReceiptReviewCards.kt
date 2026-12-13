@@ -72,13 +72,14 @@ internal data class DecisionDialogsState(
     val cleanInfo: Boolean,
     val truncatedInfo: Boolean,
     val rejecting: Boolean,
+    val rejectHasBankTx: Boolean = false,
 )
 
 internal data class DecisionDialogsActions(
     val onDuplicateResult: (DuplicateSession, DuplicateSessionResult) -> Unit,
     val onDismissClean: () -> Unit,
     val onDismissReject: () -> Unit,
-    val onConfirmReject: (String) -> Unit,
+    val onConfirmReject: (String, Boolean) -> Unit,
 )
 
 private data class ReceiptLineContext(
@@ -375,27 +376,44 @@ internal fun ReceiptReviewDecisionDialogs(
         )
     }
     if (state.rejecting) {
-        ReceiptRejectDialog(onDismiss = actions.onDismissReject, onConfirm = actions.onConfirmReject)
+        ReceiptRejectDialog(
+            hasBankTx = state.rejectHasBankTx,
+            onDismiss = actions.onDismissReject,
+            onConfirm = actions.onConfirmReject,
+        )
     }
 }
 
 @Composable
 private fun ReceiptRejectDialog(
+    hasBankTx: Boolean,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
+    onConfirm: (String, Boolean) -> Unit,
 ) {
     var reason by remember { mutableStateOf("") }
+    var ignoreBankTx by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(Strings.RECEIPT_REJECT_REASON_TITLE) },
         text = {
-            OutlinedTextField(
-                value = reason,
-                onValueChange = { reason = it },
-                label = { Text(Strings.RECEIPT_REJECT_REASON) },
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = { Text(Strings.RECEIPT_REJECT_REASON) },
+                )
+                if (hasBankTx) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = ignoreBankTx, onCheckedChange = { ignoreBankTx = it })
+                        Text(
+                            "Пометить банковскую строку как игнорируемую",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
         },
-        confirmButton = { TextButton(onClick = { onConfirm(reason) }) { Text(Strings.RECEIPT_REJECT) } },
+        confirmButton = { TextButton(onClick = { onConfirm(reason, ignoreBankTx) }) { Text(Strings.RECEIPT_REJECT) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
     )
 }

@@ -3,21 +3,19 @@
 
 package kalita.app.desktop
 
+import kalita.agent.api.buildBankCategorizer
+import kalita.agent.api.enqueueStatementDrafts
+import kalita.agent.api.pendingStatementTransactions
 import kalita.plugin.api.BankTransaction
 import kalita.plugin.api.Categorizer
 import kalita.plugin.api.PluginDescriptor
 import kalita.plugin.api.StatementImporter
 import kalita.plugin.reconcile.BankMappingStore
-import kalita.plugin.reconcile.BankTransactionInbox
-import kalita.plugin.reconcile.CategorizerChain
 import kalita.plugin.reconcile.CategoryRuleStore
-import kalita.plugin.reconcile.HistoryCategorizer
 import kalita.plugin.reconcile.ReconLinkStore
 import kalita.plugin.reconcile.ReconcileConfig
 import kalita.plugin.reconcile.Reconciler
 import kalita.plugin.reconcile.ReconciliationReport
-import kalita.plugin.reconcile.RuleCategorizer
-import kalita.plugin.reconcile.key
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
@@ -40,21 +38,20 @@ fun AppController.bankMappings(): BankMappingStore? = currentDataDirectory?.let(
 
 fun AppController.reconLinks(): ReconLinkStore? = currentDataDirectory?.let(::ReconLinkStore)
 
-fun AppController.bankInbox(): BankTransactionInbox? = currentDataDirectory?.let(::BankTransactionInbox)
-
 fun AppController.enqueueStatement(transactions: List<BankTransaction>) {
     synchronized(this) {
-        val inbox = bankInbox() ?: error("Нет открытой базы")
-        val linked = reconLinks()?.linkedBankTransactions().orEmpty()
-        inbox.add(transactions.filterNot { it.key in linked })
+        val dir = currentDataDirectory ?: error("Нет открытой базы")
+        val dataset = currentDataset()
+        val categorizer =
+            dataset?.let { buildBankCategorizer(dir, it, plugins.extensions<Categorizer>().map { p -> p.second }) }
+        enqueueStatementDrafts(dir, dataset, transactions, categorizer)
     }
 }
 
 fun AppController.pendingStatements(): List<BankTransaction> =
     synchronized(this) {
-        val inbox = bankInbox() ?: error("Нет открытой базы")
-        val linked = reconLinks()?.linkedBankTransactions().orEmpty()
-        inbox.read().filterNot { it.key in linked }
+        val dir = currentDataDirectory ?: error("Нет открытой базы")
+        pendingStatementTransactions(dir)
     }
 
 /** The user's categorization rules (§11.3 step 5), stored next to the database. */
@@ -68,12 +65,10 @@ fun AppController.reconcile(
     config: ReconcileConfig = ReconcileConfig(),
 ): ReconciliationReport {
     val dataset = currentDataset() ?: return ReconciliationReport(emptyList(), emptyList(), 0, 0, null)
+    val dir = currentDataDirectory
     val links = reconLinks()
-    val userRules = RuleCategorizer(categoryRules()?.read().orEmpty(), dataset)
     val categorizer =
-        CategorizerChain(
-            listOf(userRules) + plugins.extensions<Categorizer>().map { it.second } + HistoryCategorizer(dataset),
-        )
+        dir?.let { buildBankCategorizer(it, dataset, plugins.extensions<Categorizer>().map { p -> p.second }) }
     return runBlocking {
         Reconciler(dataset, config = config, categorizer = categorizer).reconcile(
             transactions,

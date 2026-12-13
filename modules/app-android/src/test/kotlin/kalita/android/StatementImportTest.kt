@@ -12,6 +12,7 @@ import kalita.plugin.reconcile.CategoryRule
 import kalita.plugin.reconcile.Decision
 import kalita.plugin.reconcile.LinkKind
 import kalita.plugin.reconcile.Proposal
+import kalita.plugin.reconcile.key
 import kalita.plugin.statement.CsvColumns
 import kalita.plugin.statement.StatementFilePlugin
 import kalita.storage.api.SubmitResult
@@ -210,6 +211,61 @@ class StatementImportTest {
                 Decision.Link(Proposal.Exact(tx, operation, emptyList()), listOf(operation), LinkKind.MANUAL)
             }
         controller.applyImport(decisions, 1).shouldBeInstanceOf<SubmitResult.Failed>()
+        controller.closeDatabase()
+    }
+
+    @Test
+    fun `queueStatement writes unified inbox drafts with mappings and rules and approval records link`(
+        @TempDir dir: Path,
+    ) {
+        val fixture = createDemoFixture(dir.resolve("picked.mdb").toFile(), operationCount = 1)
+        val privateDir = dir.resolve("private").toFile().apply { mkdirs() }
+        val controller = AndroidAppController(privateDir)
+        fixture.inputStream().use { controller.importAndOpen(it) }
+        controller.addCurrency("RUB", null)
+        controller.addBudgetItem(null, "Еда")
+        val dataset = (controller.state.value as AndroidAppState.Ready).dataset
+        val account = dataset.accounts.first { !it.deleted }
+        val currency = dataset.currencies.first { !it.deleted }
+        val budgetItem = dataset.budgetItems.first { !it.deleted }
+        controller.bankMappings()!!.setAccount("ACC", account.id)
+        controller.bankMappings()!!.setCurrency(currency.name.orEmpty(), currency.id)
+        controller.categoryRules()!!.write(
+            listOf(
+                CategoryRule(CategoryRule.Field.DESCRIPTION, CategoryRule.Match.CONTAINS, "Lidl", budgetItem.id, null),
+            ),
+        )
+        val tx =
+            BankTransaction(
+                source = "csv",
+                externalId = "u2-1",
+                bankAccount = "ACC",
+                postedAt = java.time.LocalDate.of(2026, 2, 10),
+                operationAt = null,
+                amount = java.math.BigDecimal("-75.00"),
+                currency = currency.name.orEmpty(),
+                description = "Lidl market",
+                status = BankTransaction.Status.Posted,
+            )
+        controller.queueStatement(listOf(tx)) shouldBe listOf(tx)
+        val inbox =
+            controller.agentInbox().first["entries"]!!.let {
+                (it as kotlinx.serialization.json.JsonArray)
+            }
+        inbox.size shouldBe 1
+        val id =
+            (inbox.single() as kotlinx.serialization.json.JsonObject)["id"]!!.let {
+                (it as kotlinx.serialization.json.JsonPrimitive).content
+            }
+        controller.agentInboxDraft(id)!!.budgetItemId shouldBe budgetItem.id
+        controller.agentInboxDraft(id)!!.accountFrom shouldBe account.id
+        controller.processAgentInbox(id, "approve")["ok"].toString() shouldBe "true"
+        controller.pendingStatements() shouldBe emptyList()
+        controller
+            .reconLinks()!!
+            .current()
+            .getValue(tx.key)
+            .kind shouldBe LinkKind.CREATED
         controller.closeDatabase()
     }
 }

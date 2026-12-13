@@ -48,7 +48,8 @@ class ApproveInboxTool(
     fun executeBatch(
         inboxIds: List<String>,
         plan: DuplicatePlan = DuplicatePlan(inserts = inboxIds.indices.toSet()),
-    ): JsonObject = executeWithHook(inboxIds, plan) {}
+        matchedRowsByIndex: Map<Int, List<Long>> = emptyMap(),
+    ): JsonObject = executeWithHook(inboxIds, plan, matchedRowsByIndex) {}
 
     /** The draft of the pending entry [inboxId]; `null` when there is no such pending entry. */
     fun pendingDraft(inboxId: String): OperationDraft? = pendingDrafts(listOf(inboxId))?.singleOrNull()
@@ -82,7 +83,7 @@ class ApproveInboxTool(
             individual.findings.associate { f ->
                 f.candidates.single() to f.rows.mapTo(HashSet()) { it.operation.id }
             }
-        for (group in entries.indices.groupBy { entries[it].clientRequestId }.values) {
+        for (group in entries.indices.groupBy { entries[it].groupId ?: entries[it].clientRequestId }.values) {
             if (group.size < 2) continue
             val groupReport =
                 DuplicateControl.check(dataset, group.map { candidates[it] }, options = options, sumTotal = true)
@@ -112,11 +113,12 @@ class ApproveInboxTool(
         inboxId: String,
         plan: DuplicatePlan = DuplicatePlan(inserts = setOf(0)),
         afterSubmit: () -> Unit = {},
-    ): JsonObject = executeWithHook(listOf(inboxId), plan, afterSubmit)
+    ): JsonObject = executeWithHook(listOf(inboxId), plan, emptyMap(), afterSubmit)
 
     internal fun executeWithHook(
         inboxIds: List<String>,
         plan: DuplicatePlan = DuplicatePlan(inserts = inboxIds.indices.toSet()),
+        matchedRowsByIndex: Map<Int, List<Long>> = emptyMap(),
         afterSubmit: () -> Unit = {},
     ): JsonObject {
         val idError = validateInboxIdList(inboxIds)
@@ -129,17 +131,45 @@ class ApproveInboxTool(
                     onFailure = { return@locked errorResult(it.message.orEmpty()) },
                 )
             val dataset = session.dataset
-            val validationError = validateBatchDrafts(dataset, entries)
+            val resolvedEntries =
+                entries.map { entry ->
+                    if (entry.groupId != null && entry.draft.typeId == null) {
+                        val expenseTypeId =
+                            dataset.operationTypes
+                                .firstOrNull { !it.deleted && it.kind == kalita.core.OperationKind.Expense }
+                                ?.id
+                        entry.copy(draft = entry.draft.copy(typeId = expenseTypeId))
+                    } else {
+                        entry
+                    }
+                }
+            val validationError = validateBatchDrafts(dataset, resolvedEntries)
             val staleError = if (validationError == null) checkPlanRowsExist(dataset, plan) else null
             if (validationError != null || staleError != null) return@locked validationError ?: checkNotNull(staleError)
 
-            val inserts = entries.indices.filter { it in plan.inserts }
+            val inserts = resolvedEntries.indices.filter { it in plan.inserts }
             updateStatuses(inboxIds, INBOX_STATUS_APPLYING)
-            val outcome = applyInboxBatch(entries, inserts, plan, afterSubmit)
+            val tempKeysByIndex = HashMap<Int, kalita.storage.api.TempKey>()
+            val outcome = applyInboxBatch(resolvedEntries, inserts, plan, tempKeysByIndex, afterSubmit)
             outcome.fold(
-                onSuccess = { changeSetId ->
+                onSuccess = { (changeSetId, appliedTempKeys) ->
                     updateStatuses(inboxIds, INBOX_STATUS_APPROVED)
-                    buildApprovalResponse(ApprovalResponseSpec(dataset, entries, inboxIds, inserts, plan, changeSetId))
+                    finalizeApprovedSideEffects(
+                        ApprovedSideEffectContext(
+                            dataDirectory = session.dataDirectory,
+                            dataset = dataset,
+                            entries = resolvedEntries,
+                            inserts = inserts,
+                            tempKeysByIndex = tempKeysByIndex,
+                            appliedTempKeys = appliedTempKeys,
+                            plan = plan,
+                            matchedRowsByIndex = matchedRowsByIndex,
+                            changeSetId = changeSetId?.toString(),
+                        ),
+                    )
+                    buildApprovalResponse(
+                        ApprovalResponseSpec(dataset, resolvedEntries, inboxIds, inserts, plan, changeSetId),
+                    )
                 },
                 onFailure = { errorResult(it.message.orEmpty()) },
             )
@@ -150,8 +180,9 @@ class ApproveInboxTool(
         entries: List<InboxEntry>,
         inserts: List<Int>,
         plan: DuplicatePlan,
+        tempKeysByIndex: MutableMap<Int, kalita.storage.api.TempKey>,
         afterSubmit: () -> Unit,
-    ): Result<UUID?> {
+    ): Result<Pair<UUID?, Map<kalita.storage.api.TempKey, Long>>> {
         val device =
             entries.map { it.device }.distinct().let {
                 if (it.size == 1) it.single() else it.joinToString(", ")
@@ -159,12 +190,14 @@ class ApproveInboxTool(
         if (inserts.isEmpty() && plan.softDeletes.isEmpty() && plan.updates.isEmpty()) {
             // Nothing to write: the purchase is already in the journal exactly as it should be.
             afterSubmit()
-            return Result.success(null)
+            return Result.success(null to emptyMap())
         }
         val outcome =
             session.submit(inboxBatchDescription(device, entries.size, inserts.size, plan), device) { builder ->
                 for (i in inserts) {
-                    builder.insert(Table.Operations, builder.nextTempKey(), draftToColumns(entries[i].draft))
+                    val tempKey = builder.nextTempKey()
+                    tempKeysByIndex[i] = tempKey
+                    builder.insert(Table.Operations, tempKey, draftToColumns(entries[i].draft))
                 }
                 for (row in plan.softDeletes) builder.softDelete(Table.Operations, row)
                 for ((row, fields) in plan.updates) {
@@ -173,7 +206,7 @@ class ApproveInboxTool(
             }
         afterSubmit()
         return when (val result = outcome.result) {
-            is SubmitResult.Applied -> Result.success(outcome.changeSetId)
+            is SubmitResult.Applied -> Result.success(outcome.changeSetId to result.tempKeys)
             is SubmitResult.Conflicts ->
                 Result.failure(
                     IllegalStateException(

@@ -18,6 +18,9 @@ import io.qt.widgets.QPushButton
 import kalita.agent.api.AddOperationsRequest
 import kalita.agent.api.AddOperationsTool
 import kalita.agent.api.AgentSession
+import kalita.agent.api.ProposeReceiptTool
+import kalita.agent.api.ReceiptLine
+import kalita.agent.api.ReceiptProposalInput
 import kalita.agent.api.WriteMode
 import kalita.core.DuplicateAction
 import kalita.core.DuplicateCheckMode
@@ -40,7 +43,8 @@ import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Offscreen Qt UI tests for multi-row selection in [InboxDialog]'s «Черновики агентов» tab.
+ * Offscreen Qt UI tests for unified [InboxDialog] (`QTreeView`, collapsible receipt groups,
+ * double-click routing to `ReceiptReviewDialog` / `OperationFormDialog`, 2 tabs).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class InboxDialogTest {
@@ -80,10 +84,7 @@ class InboxDialogTest {
             AddOperationsTool(agent).execute(
                 AddOperationsRequest(
                     drafts =
-                        comments.mapIndexed {
-                            idx,
-                            c,
-                            ->
+                        comments.mapIndexed { idx, c ->
                             base.copy(amount = BigDecimal("${10 + idx}.00"), comment = c)
                         },
                     mode = WriteMode.Draft,
@@ -99,16 +100,15 @@ class InboxDialogTest {
         dialog: InboxDialog,
         vararg rows: Int,
     ) {
-        val model = checkNotNull(dialog.agents.model())
+        val model = dialog.treeModel
         val selection = checkNotNull(dialog.agents.selectionModel())
         selection.clearSelection()
         val flags = QItemSelectionModel.SelectionFlag.Select.value() or QItemSelectionModel.SelectionFlag.Rows.value()
         for (row in rows) {
-            selection.select(model.index(row, 0), QItemSelectionModel.SelectionFlags(flags))
+            selection.select(model.index(row, 0, QModelIndex()), QItemSelectionModel.SelectionFlags(flags))
         }
     }
 
-    /** Clicks [button] and answers any modal [QMessageBox] or [DuplicateConflictDialog] that opens. */
     private fun triggerAndConfirm(
         button: QPushButton,
         onModal: (QDialog) -> Unit,
@@ -153,13 +153,14 @@ class InboxDialogTest {
     }
 
     @Test
-    fun `approve and reject buttons process all selected drafts with one confirmation`(
+    fun `approve and reject buttons process all selected drafts with two tabs only`(
         @TempDir dir: Path,
     ) {
         val ctrl = openControllerWithDrafts(dir, listOf("one", "two", "three", "four"))
         try {
             val dialog = InboxDialog(null, ctrl)
-            dialog.agents.rowCount() shouldBe 4
+            dialog.tabs.count() shouldBe 2
+            dialog.treeModel.rowCount(QModelIndex()) shouldBe 4
 
             selectRows(dialog, 0, 2)
             val approveModals =
@@ -168,7 +169,7 @@ class InboxDialogTest {
                     checkNotNull(box.button(QMessageBox.StandardButton.Yes)).click()
                 }
             approveModals shouldBe 1
-            dialog.agents.rowCount() shouldBe 2
+            dialog.treeModel.rowCount(QModelIndex()) shouldBe 2
             (ctrl.state.value as AppState.Ready).dataset.operations.map { it.comment } shouldBe listOf("one", "three")
 
             selectRows(dialog, 0, 1)
@@ -178,7 +179,7 @@ class InboxDialogTest {
                     checkNotNull(box.button(QMessageBox.StandardButton.Yes)).click()
                 }
             rejectModals shouldBe 1
-            dialog.agents.rowCount() shouldBe 0
+            dialog.treeModel.rowCount(QModelIndex()) shouldBe 0
             ctrl
                 .agentInbox()
                 .getValue("entries")
@@ -196,7 +197,6 @@ class InboxDialogTest {
         val ctrl = openControllerWithDrafts(dir, listOf("first", "second"))
         try {
             val dataset = (ctrl.state.value as AppState.Ready).dataset
-            // Add a journal row matching the sum of both drafts (10 + 11 = 21).
             ctrl.addOperation(
                 OperationDraft(
                     LocalDate.of(2026, 1, 5),
@@ -228,7 +228,7 @@ class InboxDialogTest {
                     }
                 }
             modals shouldBe 1
-            dialog.agents.rowCount() shouldBe 0
+            dialog.treeModel.rowCount(QModelIndex()) shouldBe 0
             (ctrl.state.value as AppState.Ready).dataset.operations.size shouldBe 3
         } finally {
             ctrl.closeDatabase()
@@ -236,7 +236,7 @@ class InboxDialogTest {
     }
 
     @Test
-    fun `inbox menu item lives under Agents menu and not as a top-level menu`(
+    fun `unified inbox menu item lives under Agents without separate receipt menu item`(
         @TempDir dir: Path,
     ) {
         val prevOrg = QApplication.organizationName()
@@ -258,7 +258,9 @@ class InboxDialogTest {
                 menuBar.actions().firstNotNullOf { action ->
                     action?.takeIf { it.text() == Strings.AGENTS_MENU }?.menu()
                 }
-            agentsMenu.actions().mapNotNull { it?.text() }.contains(Strings.INBOX_MENU_ITEM) shouldBe true
+            val agentItems = agentsMenu.actions().mapNotNull { it?.text() }
+            agentItems.contains(Strings.INBOX_MENU_ITEM) shouldBe true
+            agentItems.contains("Чеки на проверку…") shouldBe false
             window.close()
         } finally {
             QSettings().apply {
@@ -270,7 +272,60 @@ class InboxDialogTest {
         }
     }
 
-    private fun openRichDraftController(dir: Path): Pair<AppController, String> {
+    @Test
+    fun `double clicking receipt parent or child opens ReceiptReviewDialog and later saves draft`(
+        @TempDir dir: Path,
+    ) {
+        val file = createOperationFormFixture(dir.resolve("Data.mdb").toFile())
+        val ctrl = AppController(AppSettings(dir.resolve("config")))
+        ctrl.openDatabase(file)
+        ctrl.addCurrency("RSD", "RSD")
+        val dataset = (ctrl.state.value as AppState.Ready).dataset
+        val expenseType = dataset.operationTypes.first { it.kind == OperationKind.Expense }
+        val expenseItem = dataset.budgetItems.first { it.parentId == expenseType.budgetRootId }
+        AgentSession.open(file).use { agent ->
+            ProposeReceiptTool(agent).execute(
+                ReceiptProposalInput(
+                    merchant = "Idea",
+                    date = LocalDate.of(2026, 11, 10),
+                    currencyId = dataset.currencies.first().id,
+                    accountFromId = dataset.accounts.first().id,
+                    total = BigDecimal("300.00"),
+                    note = null,
+                    imagePath = null,
+                    lines =
+                        listOf(
+                            ReceiptLine("Bread", BigDecimal("100.00"), expenseItem.id),
+                            ReceiptLine("Milk", BigDecimal("200.00"), expenseItem.id),
+                        ),
+                ),
+                WriteMode.Draft,
+                "ui-rec",
+                "agent:test",
+            )
+        }
+        try {
+            val dialog = InboxDialog(null, ctrl)
+            val parentIndex = dialog.treeModel.index(0, 0, QModelIndex())
+            dialog.treeModel.rowCount(parentIndex) shouldBe 2
+            val childIndex = dialog.treeModel.index(1, 0, parentIndex)
+
+            val modals =
+                runWithModal(action = { dialog.agents.doubleClicked.emit(childIndex) }) { modal ->
+                    val review = modal as ReceiptReviewDialog
+                    review.reject()
+                }
+            modals shouldBe 1
+            dialog.treeModel.rowCount(QModelIndex()) shouldBe 1
+        } finally {
+            ctrl.closeDatabase()
+        }
+    }
+
+    private fun openRichDraftController(
+        dir: Path,
+        kind: OperationKind = OperationKind.Income,
+    ): Pair<AppController, String> {
         val file = createOperationFormFixture(dir.resolve("Data.mdb").toFile())
         val ctrl = AppController(AppSettings(dir.resolve("config")))
         ctrl.openDatabase(file)
@@ -279,19 +334,20 @@ class InboxDialogTest {
         ctrl.addCounterparty("Олег")
         ctrl.addCounterparty("Магазин")
         val dataset = (ctrl.state.value as AppState.Ready).dataset
-        val expenseType = dataset.operationTypes.first { it.kind == OperationKind.Expense }
-        val expenseItem = dataset.budgetItems.first { it.parentId == expenseType.budgetRootId }
+        val opType = dataset.operationTypes.first { it.kind == kind }
+        val opItem = dataset.budgetItems.first { it.parentId == opType.budgetRootId }
+        val accountId = dataset.accounts.first().id
         val draft =
             OperationDraft(
                 date = LocalDate.of(2026, 11, 10),
                 amount = BigDecimal("150.00"),
                 currencyId = dataset.currencies.first().id,
-                budgetItemId = expenseItem.id,
-                typeId = expenseType.id,
+                budgetItemId = opItem.id,
+                typeId = opType.id,
                 comment = "initial comment",
                 counterpartyId = dataset.counterparties.first { it.name == "Олег" }.id,
-                accountFrom = dataset.accounts.first().id,
-                accountTo = null,
+                accountFrom = if (kind == OperationKind.Income) null else accountId,
+                accountTo = if (kind == OperationKind.Income) accountId else null,
             )
         val draftId =
             AgentSession.open(file).use { agent ->
@@ -357,13 +413,13 @@ class InboxDialogTest {
     }
 
     @Test
-    fun `double clicking an agent draft edits all fields and saves only to the inbox`(
+    fun `double clicking an income draft opens OperationFormDialog and saves only to the inbox`(
         @TempDir dir: Path,
     ) {
-        val (ctrl, draftId) = openRichDraftController(dir)
+        val (ctrl, draftId) = openRichDraftController(dir, OperationKind.Income)
         try {
             val dialog = InboxDialog(null, ctrl)
-            val model = checkNotNull(dialog.agents.model())
+            val model = dialog.treeModel
             val dataset = (ctrl.state.value as AppState.Ready).dataset
             val eur = dataset.currencies.first { it.name == "Евро" }
             val cash = dataset.accounts.first { it.name == "Наличные" }
@@ -373,7 +429,7 @@ class InboxDialogTest {
 
             var savedVisibleAfterSave = false
             val modals =
-                runWithModal(action = { dialog.agents.doubleClicked.emit(model.index(0, 0)) }) { modal ->
+                runWithModal(action = { dialog.agents.doubleClicked.emit(model.index(0, 0, QModelIndex())) }) { modal ->
                     val form = modal as OperationFormDialog
                     savedVisibleAfterSave = editDraftIntoIncomeAndSave(form, ctrl, draftId)
                     form.typeCombo.setCurrentText(transferType.name!!)
@@ -398,9 +454,11 @@ class InboxDialogTest {
 
             val row =
                 (0 until agentHeaders.size).map { col ->
-                    dialog.agents
-                        .item(0, col)
-                        ?.text()
+                    model
+                        .data(
+                            model.index(0, col, QModelIndex()),
+                            io.qt.core.Qt.ItemDataRole.DisplayRole,
+                        )?.toString()
                         .orEmpty()
                 }
             row[agentHeaders.indexOf("Сумма")] shouldBe "777.00"
@@ -420,22 +478,22 @@ class InboxDialogTest {
     fun `check duplicates in draft edit dialog checks the currently edited draft against the main database`(
         @TempDir dir: Path,
     ) {
-        val (ctrl, _) = openRichDraftController(dir)
+        val (ctrl, _) = openRichDraftController(dir, OperationKind.Income)
         try {
             val dataset = (ctrl.state.value as AppState.Ready).dataset
-            val expenseType = dataset.operationTypes.first { it.kind == OperationKind.Expense }
-            val expenseItem = dataset.budgetItems.first { it.parentId == expenseType.budgetRootId }
+            val incomeType = dataset.operationTypes.first { it.kind == OperationKind.Income }
+            val incomeItem = dataset.budgetItems.first { it.parentId == incomeType.budgetRootId }
             ctrl.addOperation(
                 OperationDraft(
                     date = LocalDate.of(2026, 11, 10),
                     amount = BigDecimal("420.00"),
                     currencyId = dataset.currencies.first().id,
-                    budgetItemId = expenseItem.id,
-                    typeId = expenseType.id,
-                    comment = "existing purchase",
+                    budgetItemId = incomeItem.id,
+                    typeId = incomeType.id,
+                    comment = "existing income",
                     counterpartyId = null,
-                    accountFrom = dataset.accounts.first().id,
-                    accountTo = null,
+                    accountFrom = null,
+                    accountTo = dataset.accounts.first().id,
                 ),
             )
             val journalId =
@@ -445,18 +503,17 @@ class InboxDialogTest {
                     .id
 
             val dialog = InboxDialog(null, ctrl)
-            val model = checkNotNull(dialog.agents.model())
+            val model = dialog.treeModel
             var duplicateReportText = ""
             var activeForm: OperationFormDialog? = null
 
             val modals =
                 runWithModal(
-                    action = { dialog.agents.doubleClicked.emit(model.index(0, 0)) },
+                    action = { dialog.agents.doubleClicked.emit(model.index(0, 0, QModelIndex())) },
                 ) { modal ->
                     when (modal) {
                         is OperationFormDialog -> {
                             activeForm = modal
-                            // Change amount to match the journal row before saving, then check duplicates.
                             modal.amountField.setText("420,00")
                             QTimer().apply {
                                 setSingleShot(true)

@@ -3,18 +3,20 @@
 
 package kalita.android
 
-import kalita.agent.api.RECEIPT_STATUS_PENDING
-import kalita.agent.api.RECEIPT_STATUS_REJECTED
-import kalita.agent.api.RECEIPT_STATUS_SAVED
 import kalita.agent.api.ReceiptCategorizationStore
 import kalita.agent.api.ReceiptProposal
 import kalita.agent.api.ReceiptProposalStore
 import kalita.agent.api.ReceiptReviewModel
+import kalita.agent.api.UnifiedReceiptCompleteContext
+import kalita.agent.api.completeUnifiedReceipt
+import kalita.agent.api.rejectUnifiedReceipt
+import kalita.agent.api.saveUnifiedReceiptDraft
 import kalita.core.Dataset
 import kalita.core.DuplicatePlan
 import kalita.presentation.ReceiptDuplicateTexts
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
+import kalita.storage.api.TempKey
 import kalita.storage.api.toOperationColumns
 import java.io.File
 import java.io.InputStream
@@ -33,9 +35,11 @@ fun AndroidAppController.pendingReceipts(): List<ReceiptProposal> {
     ReceiptFrameStore(directory).deleteOrphans()
     val proposals = receiptStore().all()
     proposals
-        .filter { it.status == RECEIPT_STATUS_SAVED || it.status == RECEIPT_STATUS_REJECTED }
-        .forEach { deleteReceiptFrames(it) }
-    return proposals.filter { it.status == RECEIPT_STATUS_PENDING }
+        .filter {
+            it.status == kalita.agent.api.RECEIPT_STATUS_SAVED ||
+                it.status == kalita.agent.api.RECEIPT_STATUS_REJECTED
+        }.forEach { deleteReceiptFrames(it) }
+    return proposals.filter { it.status == kalita.agent.api.RECEIPT_STATUS_PENDING }
 }
 
 internal fun AndroidAppController.receiptFrames(proposal: ReceiptProposal): List<File> =
@@ -56,6 +60,7 @@ fun AndroidAppController.importReceipt(input: InputStream): ReceiptProposal? =
 fun AndroidAppController.saveReceipt(
     model: ReceiptReviewModel,
     plan: DuplicatePlan = DuplicatePlan(),
+    matchedRowIds: List<Long> = emptyList(),
 ): SubmitResult {
     val problems = model.problems()
     if (problems.isNotEmpty()) return SubmitResult.Failed(problems.joinToString("\n"))
@@ -68,15 +73,31 @@ fun AndroidAppController.saveReceipt(
     val title = model.merchant?.trim()?.takeIf { it.isNotEmpty() } ?: "без названия"
     val note = if (plan.updates.isEmpty() && plan.softDeletes.isEmpty()) "" else " (контроль дублей)"
     var changeSetId: String? = null
+    val insertedKeys = ArrayList<TempKey>(toInsert.size)
     val result =
         submitChange("Чек: $title (${toInsert.size})$note", onBuilt = { changeSetId = it.id.toString() }) { builder ->
-            for (draft in toInsert) builder.insert(Table.Operations, builder.nextTempKey(), draft.toOperationColumns())
+            for (draft in toInsert) {
+                val key = builder.nextTempKey()
+                insertedKeys += key
+                builder.insert(Table.Operations, key, draft.toOperationColumns())
+            }
             applyDuplicatePlan(builder, plan)
         }
     if (result is SubmitResult.Applied) {
         val dataset = (state.value as? AndroidAppState.Ready)?.dataset ?: Dataset.EMPTY
-        val stored = receiptStore().find(model.proposal.id) ?: model.proposal
-        receiptStore().complete(stored, model.resolution(changeSetId, toInsert.size), dataset)
+        completeUnifiedReceipt(
+            UnifiedReceiptCompleteContext(
+                dataDirectory = receiptDirectory(),
+                dataset = dataset,
+                model = model,
+                changeSetId = changeSetId,
+                insertedTempKeys = insertedKeys,
+                appliedTempKeys = result.tempKeys,
+                plan = plan,
+                matchedRowIds = matchedRowIds,
+                device = "android",
+            ),
+        )
         deleteReceiptFrames(model.proposal)
     }
     return result
@@ -92,15 +113,27 @@ fun AndroidAppController.deferReceipt(model: ReceiptReviewModel): Result<Unit> =
             } else {
                 ReceiptDuplicateTexts.report(dataset, report, model.rows.size)
             }
-        receiptStore().saveReviewDraft(model.proposal.id, model.reviewDraft().copy(duplicateWarning = warning))
+        val deferred =
+            ReceiptReviewModel(
+                model.proposal.copy(reviewDraft = model.reviewDraft().copy(duplicateWarning = warning)),
+                dataset,
+            )
+        saveUnifiedReceiptDraft(receiptDirectory(), dataset, deferred)
     }.map { }
 
 /** «Отклонить»: nothing is written to the database. */
 fun AndroidAppController.rejectReceipt(
     proposal: ReceiptProposal,
     reason: String?,
+    ignoreBankTransactions: Boolean = false,
 ) {
     val dataset = (state.value as? AndroidAppState.Ready)?.dataset ?: Dataset.EMPTY
-    receiptStore().reject(proposal, reason?.trim()?.ifEmpty { null }, dataset)
+    rejectUnifiedReceipt(
+        dataDirectory = receiptDirectory(),
+        dataset = dataset,
+        proposal = proposal,
+        reason = reason?.trim()?.ifEmpty { null },
+        ignoreBankTransactions = ignoreBankTransactions,
+    )
     deleteReceiptFrames(proposal)
 }

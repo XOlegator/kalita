@@ -77,6 +77,7 @@ class MainWindow(
     private val remoteChangePollTimer = QTimer(this)
     internal var lastNextcloudServer: String? = null
     internal val pluginsMenu = QMenu(Strings.PLUGINS_MENU)
+    internal var inboxMenuAction: io.qt.gui.QAction? = null
 
     private var receiptDialogOpen = false
     private val snoozedReceipts = HashSet<String>()
@@ -112,27 +113,36 @@ class MainWindow(
                 if (controller.consumeRemoteChange()) {
                     updateFromState(controller.remoteFocusOperationId.getAndSet(null))
                 }
-                showNextAgentReceipt()
+                showNextAgentDraft()
             },
         )
         remoteChangePollTimer.start()
         updateFromState()
     }
 
-    internal fun showNextAgentReceipt(includeSnoozed: Boolean = false) {
+    internal fun showNextAgentDraft() {
         if (receiptDialogOpen) return
-        val next =
-            controller.pendingReceipts().firstOrNull { includeSnoozed || it.id !in snoozedReceipts } ?: run {
-                if (includeSnoozed) QMessageBox.information(this, Strings.RECEIPT_TITLE, Strings.RECEIPT_NO_PENDING)
-                return
-            }
+        val next = controller.nextAutoShowAgentDraft(snoozedReceipts) ?: return
         receiptDialogOpen = true
         try {
             activateWindow()
             raise()
-            val dialog = ReceiptReviewDialog(this, controller, next)
-            dialog.exec()
-            if (dialog.outcome == ReceiptReviewDialog.Outcome.Later) snoozedReceipts += next.id else updateFromState()
+            when (next) {
+                is AutoShowAgentTarget.Receipt -> {
+                    val dialog = ReceiptReviewDialog(this, controller, next.proposal)
+                    dialog.exec()
+                    if (dialog.outcome == ReceiptReviewDialog.Outcome.Later) {
+                        snoozedReceipts += next.id
+                    } else {
+                        updateFromState()
+                    }
+                }
+                is AutoShowAgentTarget.Operation -> {
+                    controller.operationForm.editOperation(next.draft)
+                    val dialog = OperationFormDialog(this, controller, Strings.EDIT_INBOX_DRAFT, inboxId = next.id)
+                    if (dialog.exec() == 0) snoozedReceipts += next.id else updateFromState()
+                }
+            }
         } finally {
             receiptDialogOpen = false
         }
@@ -162,6 +172,10 @@ class MainWindow(
         val warnings = controller.consumeWarnings()
         if (warnings.isNotEmpty()) QMessageBox.warning(this, Strings.PLUGINS_TITLE, warnings.joinToString("\n"))
         rebuildMainWindowPluginsMenu(this, controller)
+        val pendingCount = controller.pendingInboxCount()
+        inboxMenuAction?.setText(
+            if (pendingCount > 0) "${Strings.INBOX_MENU_ITEM} ($pendingCount)" else Strings.INBOX_MENU_ITEM,
+        )
         when (val appState = controller.state.value) {
             is AppState.Ready -> {
                 val ro = if (appState.readOnly) " [только чтение]" else ""

@@ -8,6 +8,7 @@ plugins {
 
 dependencies {
     api(project(":modules:presentation"))
+    api(project(":plugins:reconcile"))
     implementation(project(":modules:storage-local"))
     implementation(project(":modules:storage-mdb"))
     implementation(libs.kotlinx.serialization.json)

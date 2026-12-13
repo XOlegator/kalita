@@ -12,9 +12,11 @@ import io.qt.core.QItemSelectionModel
 import io.qt.core.QMetaObject
 import io.qt.core.QModelIndex
 import io.qt.core.QPoint
+import io.qt.core.QPointF
 import io.qt.core.QTimer
 import io.qt.core.Qt
 import io.qt.gui.QKeyEvent
+import io.qt.gui.QMouseEvent
 import io.qt.widgets.QApplication
 import io.qt.widgets.QLabel
 import io.qt.widgets.QMessageBox
@@ -115,21 +117,94 @@ class OperationFormDialogTest {
     }
 
     @Test
-    fun `picking a статья switches the type combo to its branch's type`() {
+    fun `picking a статья switches the type combo and hides all other branches`() {
         val dialog = dialog(controller())
         val model = treeModel(dialog)
         val select = dialog.budgetItemPicker.treeView.selectionModel()!!
         val flags = QItemSelectionModel.SelectionFlags(QItemSelectionModel.SelectionFlag.ClearAndSelect)
 
-        // «Продукты» under «Расход»
+        // «Продукты» under «Расход» (id 6)
         val expenseBranch = model.index(1, 0, QModelIndex())
         select.setCurrentIndex(model.index(0, 0, expenseBranch), flags)
+        QApplication.processEvents()
         dialog.typeCombo.currentText() shouldBe "Expense"
+        topLevelLabels(dialog) shouldBe listOf("Продукты", "Машина")
+        dialog.budgetItemPicker.selectedId shouldBe 6L
 
-        // Then «Зарплата» under «Приход» — the type follows the new branch.
+        // Clearing type restores all three branches, then picking under «Приход» scopes to Income.
+        dialog.typeCombo.setCurrentIndex(0)
+        topLevelLabels(dialog) shouldBe listOf("Income", "Expense", "Transfer")
+
         val incomeBranch = model.index(0, 0, QModelIndex())
         select.setCurrentIndex(model.index(0, 0, incomeBranch), flags)
+        QApplication.processEvents()
         dialog.typeCombo.currentText() shouldBe "Income"
+        topLevelLabels(dialog) shouldBe listOf("Зарплата", "Подарки")
+        dialog.budgetItemPicker.selectedId shouldBe incomeItemId
+    }
+
+    @Test
+    fun `mouse clicking a статья switches type and hides other branches cleanly`() {
+        val dialog = dialog(controller())
+        val tree = dialog.budgetItemPicker.treeView
+        val model = treeModel(dialog)
+        val expenseBranch = model.index(1, 0, QModelIndex())
+        tree.expand(expenseBranch)
+        QApplication.processEvents()
+
+        val itemIndex = model.index(0, 0, expenseBranch)
+        val center = tree.visualRect(itemIndex).center()
+        val viewport = checkNotNull(tree.viewport())
+        val pos = QPointF(center)
+        val globalPos = QPointF(viewport.mapToGlobal(center))
+        QApplication.sendEvent(
+            viewport,
+            QMouseEvent(
+                QEvent.Type.MouseButtonPress,
+                pos,
+                globalPos,
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButtons(Qt.MouseButton.LeftButton),
+                Qt.KeyboardModifiers(Qt.KeyboardModifier.NoModifier),
+            ),
+        )
+        QApplication.sendEvent(
+            viewport,
+            QMouseEvent(
+                QEvent.Type.MouseButtonRelease,
+                pos,
+                globalPos,
+                Qt.MouseButton.LeftButton,
+                Qt.MouseButtons(Qt.MouseButton.NoButton),
+                Qt.KeyboardModifiers(Qt.KeyboardModifier.NoModifier),
+            ),
+        )
+        QApplication.processEvents()
+
+        dialog.typeCombo.currentText() shouldBe "Expense"
+        topLevelLabels(dialog) shouldBe listOf("Продукты", "Машина")
+        dialog.budgetItemPicker.selectedId shouldBe 6L
+    }
+
+    @Test
+    fun `selecting operation type in combo filters left budget tree to matching branch`() {
+        val dialog = dialog(controller())
+        dialog.typeCombo.setCurrentText("Expense")
+        topLevelLabels(dialog) shouldBe listOf("Продукты", "Машина")
+
+        dialog.typeCombo.setCurrentText("Income")
+        topLevelLabels(dialog) shouldBe listOf("Зарплата", "Подарки")
+
+        dialog.typeCombo.setCurrentText("Transfer")
+        topLevelLabels(dialog) shouldBe listOf("Transfer")
+
+        dialog.typeCombo.setCurrentIndex(0)
+        topLevelLabels(dialog) shouldBe listOf("Income", "Expense", "Transfer")
+    }
+
+    private fun topLevelLabels(dialog: OperationFormDialog): List<String> {
+        val model = treeModel(dialog)
+        return (0 until model.rowCount(QModelIndex())).map { model.index(it, 0, QModelIndex()).data().toString() }
     }
 
     @Test

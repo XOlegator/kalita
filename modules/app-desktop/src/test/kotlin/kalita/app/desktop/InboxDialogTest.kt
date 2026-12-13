@@ -401,8 +401,8 @@ class InboxDialogTest {
         form.amountField.setText("500,25")
         form.currencyCombo.setCurrentText(eur.name!!)
         val treeModel = checkNotNull(form.budgetItemPicker.treeView.model())
-        val incomeBranch = treeModel.index(0, 0, QModelIndex())
-        form.budgetItemPicker.treeView.setCurrentIndex(treeModel.index(0, 0, incomeBranch))
+        treeModel.rowCount(QModelIndex()) shouldBe 2
+        form.budgetItemPicker.treeView.setCurrentIndex(treeModel.index(0, 0, QModelIndex()))
         form.typeCombo.currentText() shouldBe Strings.operationTypeName(incomeType)
         form.accountFromCombo.isEnabled shouldBe false
         form.accountToCombo.isEnabled shouldBe true

@@ -218,6 +218,9 @@ class OperationFormDialogTest {
         click(popup, "1")
         click(popup, "0")
         click(popup, "%")
+        popup.expressionDisplay.text() shouldBe "200 + 10%"
+        popup.display.text() shouldBe "= 220"
+        dialog.amountField.text() shouldBe "200 + 10%"
         click(popup, "Ok")
 
         dialog.amountField.text() shouldBe "220.00"

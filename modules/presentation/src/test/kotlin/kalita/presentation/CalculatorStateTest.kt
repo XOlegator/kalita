@@ -191,4 +191,55 @@ class CalculatorStateTest {
     fun `seeded from null starts at zero`() {
         CalculatorState.seeded(null).display shouldBe "0"
     }
+
+    @Test
+    fun `expression tracks full entered sequence and previewDisplay shows live result`() {
+        var s =
+            CalculatorState
+                .seeded(BigDecimal("200"))
+                .operator(CalculatorOp.Add)
+        s.hasOperation shouldBe true
+        s.expression shouldBe "200 +"
+        s.previewDisplay shouldBe "200"
+
+        s = s.digit('1').digit('0')
+        s.expression shouldBe "200 + 10"
+        s.previewDisplay shouldBe "210"
+
+        s = s.operator(CalculatorOp.Subtract).digit('5')
+        s.expression shouldBe "200 + 10 − 5"
+        s.previewDisplay shouldBe "205"
+
+        s = s.evaluate()
+        s.expression shouldBe "200 + 10 − 5 ="
+        s.display shouldBe "205"
+        s.previewDisplay shouldBe "205"
+    }
+
+    @Test
+    fun `operator swap and percent update expression cleanly`() {
+        var s =
+            CalculatorState()
+                .digit('2')
+                .digit('0')
+                .digit('0')
+                .operator(CalculatorOp.Multiply)
+                .operator(CalculatorOp.Add)
+                .digit('1')
+                .digit('0')
+                .percent()
+        s.expression shouldBe "200 + 10%"
+        s.previewValue shouldBe BigDecimal("220")
+
+        s = s.evaluate()
+        s.expression shouldBe "200 + 10% ="
+        s.value shouldBe BigDecimal("220")
+    }
+
+    @Test
+    fun `trailing operator without second operand evaluates safely to accumulated number`() {
+        val s = CalculatorState.seeded(BigDecimal("200")).operator(CalculatorOp.Add).evaluate()
+        s.value shouldBe BigDecimal("200")
+        s.expression shouldBe "200 ="
+    }
 }

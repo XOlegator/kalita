@@ -3,7 +3,10 @@
 
 package kalita.presentation
 
+import kalita.core.BudgetItem
 import kalita.core.JournalColumn
+import kalita.core.OperationKind
+import kalita.core.OperationType
 import kalita.core.ValidationError
 import kalita.presentation.MsgRegistry.str
 import kalita.presentation.MsgRegistry.tpl
@@ -504,4 +507,32 @@ object Strings {
     val INBOX_DRAFT by str("inbox.agent_draft", "Agent draft")
     val INBOX_WHOLE_RECEIPT by str("inbox.whole_receipt", "Whole receipt")
     val DUPLICATES_QUESTION by str("duplicates.question", "What should be done with the new operations?")
+
+    val OP_KIND_INCOME by str("operation_kind.income", "Income")
+    val OP_KIND_EXPENSE by str("operation_kind.expense", "Expense")
+    val OP_KIND_TRANSFER by str("operation_kind.transfer", "Transfer")
+
+    /** Localized display name for [type], replacing fixed X-Cash labels on standard kinds. */
+    fun operationTypeName(type: OperationType?): String =
+        when (type?.kind) {
+            OperationKind.Income -> OP_KIND_INCOME
+            OperationKind.Expense -> OP_KIND_EXPENSE
+            OperationKind.Transfer -> OP_KIND_TRANSFER
+            null -> type?.name.orEmpty()
+        }
+
+    /** Localized name for [item], translating unmodified system root categories. */
+    fun budgetItemName(
+        operationTypes: List<OperationType>,
+        item: BudgetItem?,
+    ): String {
+        val linkedType =
+            item?.takeIf { it.parentId == null }?.let { root ->
+                operationTypes.firstOrNull { it.budgetRootId == root.id && it.kind != null }
+            }
+        val shouldLocalize =
+            linkedType != null &&
+                (item.name.isNullOrBlank() || item.name == linkedType.name)
+        return if (shouldLocalize) operationTypeName(linkedType) else item?.name.orEmpty()
+    }
 }

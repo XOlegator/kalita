@@ -99,7 +99,7 @@ internal fun KalitaReadyHost(
                     journalState = journalState,
                     chips = ui.chips,
                     readOnly = state.readOnly,
-                    syncText = env.syncText,
+                    syncStatus = env.syncStatus,
                     syncing = env.syncing,
                     pendingInboxCount = ui.pendingInboxCount,
                 ),

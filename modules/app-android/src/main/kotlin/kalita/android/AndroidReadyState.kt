@@ -19,6 +19,7 @@ import kalita.presentation.DictKind
 import kalita.presentation.DuplicateTexts
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
+import kalita.storage.api.SyncStatus
 
 /** Which form the Compose tree should show in place of the journal, and how saving it behaves
  * (FR-A3/A4): `editId == null` is a fresh insert — a plain "Добавить", or "Копировать" pre-filled
@@ -89,7 +90,7 @@ internal class ReadyUiState(
 }
 
 internal data class ReadyHostEnv(
-    val syncText: String?,
+    val syncStatus: SyncStatus?,
     val syncing: Boolean,
     val onSync: () -> Unit,
     val onOpenLanguage: () -> Unit,

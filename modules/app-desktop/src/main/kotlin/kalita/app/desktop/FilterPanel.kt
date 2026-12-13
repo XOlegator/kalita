@@ -329,13 +329,16 @@ class FilterPanel(
     fun refreshData() {
         val dict = controller.dictionary.state.value
         (editors.getValue(FilterField.OperationType) as RefFieldEditor).setEntries(
-            dict.operationTypes.filter { !it.deleted }.map { it.id to (it.name ?: "id:${it.id}") },
+            dict.operationTypes.filter { !it.deleted }.map {
+                it.id to Strings.operationTypeName(it).ifEmpty { "id:${it.id}" }
+            },
         )
         val tree = dict.budgetTree
         (editors.getValue(FilterField.BudgetItem) as RefFieldEditor).setEntries(
             tree.preorder().filter { !it.deleted }.map { item ->
                 val depth = (tree.path(item.id).size - 1).coerceAtLeast(0)
-                item.id to ("  ".repeat(depth) + (item.name ?: "id:${item.id}"))
+                val name = Strings.budgetItemName(dict.operationTypes, item).ifEmpty { "id:${item.id}" }
+                item.id to ("  ".repeat(depth) + name)
             },
         )
         (editors.getValue(FilterField.Currency) as RefFieldEditor).setEntries(

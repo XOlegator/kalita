@@ -170,7 +170,7 @@ private fun KalitaApp(controller: AndroidAppController) {
 
     val env =
         ReadyHostEnv(
-            syncText = syncStatusText(syncStatus),
+            syncStatus = syncStatus,
             syncing = syncing,
             onSync = syncNow,
             onOpenLanguage = { pickingLanguage = true },

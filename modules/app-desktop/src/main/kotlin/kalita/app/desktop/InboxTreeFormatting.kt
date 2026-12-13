@@ -14,6 +14,7 @@ import kalita.presentation.DesktopStrings
 import kalita.presentation.Formatter
 import kalita.presentation.ImportUiStrings
 import kalita.presentation.InboxUiStrings
+import kalita.presentation.Strings
 import java.math.RoundingMode
 import java.time.Instant
 import java.time.ZoneId
@@ -134,7 +135,7 @@ private fun entryCells(
     val d = entry.draft
     val ds = ctx.dataset
     val kindName =
-        ds.operationType(d.typeId)?.name
+        ds.operationType(d.typeId)?.let(Strings::operationTypeName)?.takeIf(String::isNotEmpty)
             ?: entry.bankTx
                 ?.let {
                     if (it.amount.signum() < 0) DesktopStrings.BANK_EXPENSE else DesktopStrings.BANK_INCOME
@@ -149,7 +150,7 @@ private fun entryCells(
             .orEmpty(),
         currencyName,
         kindName,
-        ds.budgetItem(d.budgetItemId)?.name.orEmpty(),
+        Strings.budgetItemName(ds.operationTypes, ds.budgetItem(d.budgetItemId)),
         ds.counterparty(d.counterpartyId)?.name ?: entry.bankTx?.merchant.orEmpty(),
         ds.account(d.accountFrom)?.name.orEmpty(),
         ds.account(d.accountTo)?.name.orEmpty(),

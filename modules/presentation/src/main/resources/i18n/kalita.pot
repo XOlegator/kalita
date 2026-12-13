@@ -1378,6 +1378,18 @@ msgctxt "duplicates.question"
 msgid "What should be done with the new operations?"
 msgstr ""
 
+msgctxt "operation_kind.income"
+msgid "Income"
+msgstr ""
+
+msgctxt "operation_kind.expense"
+msgid "Expense"
+msgstr ""
+
+msgctxt "operation_kind.transfer"
+msgid "Transfer"
+msgstr ""
+
 msgctxt "menu.file"
 msgid "&File"
 msgstr ""

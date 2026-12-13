@@ -37,8 +37,9 @@ object JournalRowFormatter {
     ): String =
         when (column) {
             JournalColumn.AccountFrom -> dataset.account(op.accountFrom)?.name.orEmpty()
-            JournalColumn.OperationType -> dataset.operationType(op.typeId)?.name.orEmpty()
-            JournalColumn.BudgetItem -> dataset.budgetItem(op.budgetItemId)?.name.orEmpty()
+            JournalColumn.OperationType -> Strings.operationTypeName(dataset.operationType(op.typeId))
+            JournalColumn.BudgetItem ->
+                Strings.budgetItemName(dataset.operationTypes, dataset.budgetItem(op.budgetItemId))
             JournalColumn.Currency -> dataset.currency(op.currencyId)?.name.orEmpty()
             JournalColumn.Counterparty -> dataset.counterparty(op.counterpartyId)?.name.orEmpty()
             JournalColumn.AccountTo -> dataset.account(op.accountTo)?.name.orEmpty()

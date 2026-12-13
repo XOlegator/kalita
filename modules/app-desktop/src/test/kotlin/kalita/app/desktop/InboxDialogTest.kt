@@ -403,7 +403,7 @@ class InboxDialogTest {
         val treeModel = checkNotNull(form.budgetItemPicker.treeView.model())
         val incomeBranch = treeModel.index(0, 0, QModelIndex())
         form.budgetItemPicker.treeView.setCurrentIndex(treeModel.index(0, 0, incomeBranch))
-        form.typeCombo.currentText() shouldBe incomeType.name
+        form.typeCombo.currentText() shouldBe Strings.operationTypeName(incomeType)
         form.accountFromCombo.isEnabled shouldBe false
         form.accountToCombo.isEnabled shouldBe true
         form.counterpartyCombo.setCurrentText(shop.name!!)
@@ -446,7 +446,7 @@ class InboxDialogTest {
                 runWithModal(action = { dialog.agents.doubleClicked.emit(model.index(0, 0, QModelIndex())) }) { modal ->
                     val form = modal as OperationFormDialog
                     savedVisibleAfterSave = editDraftIntoIncomeAndSave(form, ctrl, draftId)
-                    form.typeCombo.setCurrentText(transferType.name!!)
+                    form.typeCombo.setCurrentText(Strings.operationTypeName(transferType))
                     form.accountFromCombo.isEnabled shouldBe true
                     form.accountToCombo.isEnabled shouldBe true
                     form.accountFromCombo.setCurrentText(card.name!!)
@@ -477,9 +477,9 @@ class InboxDialogTest {
                 }
             row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_AMOUNT)] shouldBe "777.00"
             row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_CURRENCY)] shouldBe eur.name
-            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_TYPE)] shouldBe transferType.name
+            row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_TYPE)] shouldBe Strings.operationTypeName(transferType)
             row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_CATEGORY)] shouldBe
-                dataset.budgetItem(transferType.budgetRootId)?.name.orEmpty()
+                Strings.budgetItemName(dataset.operationTypes, dataset.budgetItem(transferType.budgetRootId))
             row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_COUNTERPARTY)] shouldBe shop.name
             row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_ACCOUNT_FROM)] shouldBe card.name
             row[agentHeaders.indexOf(DesktopStrings.INBOX_COL_ACCOUNT_TO)] shouldBe cash.name

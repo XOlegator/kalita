@@ -220,7 +220,7 @@ internal fun FilterChipsRow(
                     label = Strings.OPERATION_TYPE,
                     items = dataset.operationTypes.filter { !it.deleted },
                     idOf = { it.id },
-                    nameOf = { it.name ?: "—" },
+                    nameOf = { Strings.operationTypeName(it).ifEmpty { "—" } },
                     selectedIds = chips.typeIds,
                 ),
             onChange = { onChipsChange(chips.copy(typeIds = it)) },
@@ -275,6 +275,7 @@ private fun BudgetItemsFilterChip(
             selectedIds = chips.budgetItemIds,
             onChange = { onChipsChange(chips.copy(budgetItemIds = it)) },
             onDismiss = { pickingBudgetItems = false },
+            itemLabel = { Strings.budgetItemName(dataset.operationTypes, it).ifEmpty { "id:${it.id}" } },
         )
     }
 }

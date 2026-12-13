@@ -205,9 +205,9 @@ private fun AddOperationCorePickers(
     )
     PickerField(
         label = Strings.OPERATION_TYPE,
-        selectedText = dataset.operationType(draft.typeId)?.name ?: "—",
+        selectedText = Strings.operationTypeName(dataset.operationType(draft.typeId)).ifEmpty { "—" },
         items = dataset.operationTypes.filter { !it.deleted },
-        itemText = { it.name ?: "id:${it.id}" },
+        itemText = { Strings.operationTypeName(it).ifEmpty { "id:${it.id}" } },
         onSelect = { onFieldChange { copy(typeId = it.id) } },
     )
 }
@@ -232,12 +232,16 @@ private fun AddOperationBudgetItemSection(
         )
     } else {
         BudgetItemShortcuts(dataset) { item -> onFieldChange { copy(budgetItemId = item.id) } }
-        BudgetItemField(
+        BudgetItemFieldBox(
             label = Strings.BUDGET_ITEM,
             selectedText = budgetItemLabel(dataset, draft.budgetItemId),
-            items = dataset.budgetItems,
-            selectedId = draft.budgetItemId,
-            onSelect = { onFieldChange { copy(budgetItemId = it.id) } },
+            options =
+                BudgetFieldPickerOptions(
+                    items = dataset.budgetItems,
+                    selectedId = draft.budgetItemId,
+                    onPick = { picked -> picked?.let { onFieldChange { copy(budgetItemId = it.id) } } },
+                    itemLabel = { Strings.budgetItemName(dataset.operationTypes, it).ifEmpty { "id:${it.id}" } },
+                ),
         )
     }
 }
@@ -274,8 +278,14 @@ private fun budgetItemLabel(
     id: Long?,
 ): String {
     if (id == null) return "—"
-    val path = BudgetTree(dataset.budgetItems).path(id).mapNotNull { it.name }
-    return path.joinToString(" → ").ifEmpty { dataset.budgetItem(id)?.name ?: "id:$id" }
+    val path =
+        BudgetTree(dataset.budgetItems)
+            .path(id)
+            .map {
+                Strings.budgetItemName(dataset.operationTypes, it)
+            }.filter { it.isNotEmpty() }
+    val fallback = Strings.budgetItemName(dataset.operationTypes, dataset.budgetItem(id)).ifEmpty { "id:$id" }
+    return path.joinToString(" → ").ifEmpty { fallback }
 }
 
 /** FR-A3's «недавние» and «частые» rows of budget items — see [recentBudgetItems]/[frequentBudgetItems]. */
@@ -295,7 +305,8 @@ private fun BudgetItemShortcuts(
         Text(caption, style = MaterialTheme.typography.labelMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (item in items) {
-                SuggestionChip(onClick = { onPick(item) }, label = { Text(item.name ?: "id:${item.id}") })
+                val itemName = Strings.budgetItemName(dataset.operationTypes, item).ifEmpty { "id:${item.id}" }
+                SuggestionChip(onClick = { onPick(item) }, label = { Text(itemName) })
             }
         }
     }

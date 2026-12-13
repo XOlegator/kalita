@@ -1388,6 +1388,18 @@ msgctxt "duplicates.question"
 msgid "What should be done with the new operations?"
 msgstr "Шта урадити са новим операцијама?"
 
+msgctxt "operation_kind.income"
+msgid "Income"
+msgstr "Приход"
+
+msgctxt "operation_kind.expense"
+msgid "Expense"
+msgstr "Расход"
+
+msgctxt "operation_kind.transfer"
+msgid "Transfer"
+msgstr "Пренос"
+
 msgctxt "menu.file"
 msgid "&File"
 msgstr "&Датотека"

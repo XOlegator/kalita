@@ -113,7 +113,8 @@ class BudgetTreeBrowser(
     }
 
     fun refreshData() {
-        treeModel.setTree(controller.dictionary.state.value.budgetTree)
+        val dict = controller.dictionary.state.value
+        treeModel.setTree(dict.budgetTree, operationTypes = dict.operationTypes)
         treeView.expandAll()
         updateInfo()
     }

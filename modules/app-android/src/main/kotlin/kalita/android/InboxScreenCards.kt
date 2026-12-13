@@ -252,8 +252,14 @@ private object SingleEntryFormatter {
         draft: kalita.core.OperationDraft,
         dataset: Dataset,
     ): SingleEntryDisplay {
-        val typeName = draft.typeId?.let { dataset.operationType(it)?.name } ?: DesktopStrings.BANK_EXPENSE
-        val itemName = draft.budgetItemId?.let { dataset.budgetItem(it)?.name } ?: "—"
+        val typeName =
+            draft.typeId?.let { Strings.operationTypeName(dataset.operationType(it)).ifEmpty { null } }
+                ?: DesktopStrings.BANK_EXPENSE
+        val itemName =
+            draft.budgetItemId?.let {
+                Strings.budgetItemName(dataset.operationTypes, dataset.budgetItem(it)).ifEmpty { null }
+            }
+                ?: "—"
         val currencyName = draft.currencyId?.let { dataset.currency(it)?.name } ?: "—"
         val dateText = draft.date?.let(Formatter::date) ?: InboxUiStrings.INBOX_NO_DATE
         return SingleEntryDisplay(

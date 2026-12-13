@@ -111,7 +111,7 @@ class OperationFormDialogTest {
         val model = treeModel(dialog)
         model.rowCount(QModelIndex()) shouldBe 3
         (0 until model.rowCount(QModelIndex())).map { model.index(it, 0, QModelIndex()).data().toString() } shouldBe
-            listOf("Приход", "Расход", "Перемещение")
+            listOf("Income", "Expense", "Transfer")
     }
 
     @Test
@@ -124,12 +124,12 @@ class OperationFormDialogTest {
         // «Продукты» under «Расход»
         val expenseBranch = model.index(1, 0, QModelIndex())
         select.setCurrentIndex(model.index(0, 0, expenseBranch), flags)
-        dialog.typeCombo.currentText() shouldBe "Расход"
+        dialog.typeCombo.currentText() shouldBe "Expense"
 
         // Then «Зарплата» under «Приход» — the type follows the new branch.
         val incomeBranch = model.index(0, 0, QModelIndex())
         select.setCurrentIndex(model.index(0, 0, incomeBranch), flags)
-        dialog.typeCombo.currentText() shouldBe "Приход"
+        dialog.typeCombo.currentText() shouldBe "Income"
     }
 
     @Test
@@ -149,7 +149,7 @@ class OperationFormDialogTest {
         dialog.show()
         QApplication.processEvents()
 
-        dialog.typeCombo.currentText() shouldBe "Расход"
+        dialog.typeCombo.currentText() shouldBe "Expense"
         dialog.budgetItemPicker.selectedId shouldBe incomeItemId
     }
 

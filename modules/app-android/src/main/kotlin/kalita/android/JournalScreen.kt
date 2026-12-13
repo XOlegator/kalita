@@ -43,6 +43,7 @@ import kalita.core.JournalRow
 import kalita.presentation.AndroidScreenStrings
 import kalita.presentation.JournalState
 import kalita.presentation.Strings
+import kalita.storage.api.SyncStatus
 
 private const val OLDER_ROWS_PAGE_SIZE = 50
 private const val SCROLL_PREFETCH_THRESHOLD = 3
@@ -56,7 +57,7 @@ internal data class JournalScreenState(
     val journalState: JournalState,
     val chips: JournalChipSelection,
     val readOnly: Boolean,
-    val syncText: String?,
+    val syncStatus: SyncStatus?,
     val syncing: Boolean,
     val pendingInboxCount: Int,
 )
@@ -180,10 +181,7 @@ private fun JournalOperationsList(
     onRequestDelete: (JournalRow) -> Unit,
 ) {
     val jState = state.journalState
-    val olderRows =
-        remember(state.dataset, jState.filter, jState.textFilter, jState.showDeleted, jState.reductionCurrencyId) {
-            olderJournalRows(state.dataset, jState)
-        }
+    val olderRows = rememberOlderRows(state.dataset, jState)
     var olderCount by remember(jState.filter, jState.textFilter, jState.showDeleted, state.dataset) {
         mutableIntStateOf(0)
     }
@@ -236,19 +234,39 @@ private fun JournalOperationsList(
 }
 
 @Composable
+private fun rememberOlderRows(
+    dataset: Dataset,
+    jState: JournalState,
+): List<JournalRow> {
+    val translationRevision = LocalTranslationRevision.current
+    return remember(
+        dataset,
+        jState.filter,
+        jState.textFilter,
+        jState.showDeleted,
+        jState.reductionCurrencyId,
+        translationRevision,
+    ) {
+        olderJournalRows(dataset, jState)
+    }
+}
+
+@Composable
 private fun JournalSyncAndFilters(
     state: JournalScreenState,
     actions: JournalScreenActions,
     filtersOpen: Boolean,
 ) {
-    if (state.syncText != null) {
+    check(LocalTranslationRevision.current >= 0L)
+    val syncText = syncStatusText(state.syncStatus)
+    if (syncText != null) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                if (state.syncing) AndroidScreenStrings.JOURNAL_SYNCING else state.syncText,
+                if (state.syncing) AndroidScreenStrings.JOURNAL_SYNCING else syncText,
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.weight(1f),
             )

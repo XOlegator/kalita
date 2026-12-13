@@ -91,7 +91,8 @@ class BudgetItemPicker(
             },
         )
 
-        treeModel.setTree(controller.dictionary.state.value.budgetTree, typeRootId)
+        val dict = controller.dictionary.state.value
+        treeModel.setTree(dict.budgetTree, typeRootId, dict.operationTypes)
     }
 
     /**
@@ -115,9 +116,12 @@ class BudgetItemPicker(
     /** The transfer type: the whole field collapses to its single pinned статья. */
     private fun pinFixedItem(fixedId: Long) {
         if (fixedId == fixedItemId) return
-        val tree = controller.dictionary.state.value.budgetTree
+        val dict = controller.dictionary.state.value
         fixedItemId = fixedId
-        treeModel.setTree(BudgetTree(listOfNotNull(tree.item(fixedId))))
+        treeModel.setTree(
+            BudgetTree(listOfNotNull(dict.budgetTree.item(fixedId))),
+            operationTypes = dict.operationTypes,
+        )
         clearButton.setVisible(false)
         selectedId = fixedId
     }
@@ -126,19 +130,21 @@ class BudgetItemPicker(
     private fun rescopeBranch(rootId: Long?) {
         if (rootId == typeRootId && fixedItemId == null) return
         val previous = selectedId.takeIf { fixedItemId == null }
+        val dict = controller.dictionary.state.value
         typeRootId = rootId
         fixedItemId = null
-        treeModel.setTree(controller.dictionary.state.value.budgetTree, rootId)
+        treeModel.setTree(dict.budgetTree, rootId, dict.operationTypes)
         clearButton.setVisible(true)
         selectedId = previous
     }
 
     /** Leaving the transfer type: back to the full tree, nothing picked. */
     private fun unpinFixedItem() {
+        val dict = controller.dictionary.state.value
         typeRootId = null
         fixedItemId = null
         clearButton.setVisible(true)
-        treeModel.setTree(controller.dictionary.state.value.budgetTree)
+        treeModel.setTree(dict.budgetTree, operationTypes = dict.operationTypes)
         selectedId = null
     }
 

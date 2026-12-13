@@ -90,9 +90,10 @@ internal fun JournalRowItem(
 
     Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp)) {
-            dataset.operationType(row.operation.typeId)?.name?.let {
-                Text(it, style = MaterialTheme.typography.labelMedium)
-            }
+            Strings
+                .operationTypeName(dataset.operationType(row.operation.typeId))
+                .takeIf { it.isNotEmpty() }
+                ?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     JournalRowFormatter.cellText(dataset, row, JournalColumn.BudgetItem),

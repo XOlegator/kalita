@@ -186,6 +186,7 @@ private fun rememberJournalActions(
         onOpenDuplicateCheck = { ui.showingDuplicateCheck = true },
         onMoveToNextcloud = { ui.nextcloudSetup = NextcloudSetupMode.MoveToNextcloud },
         onOpenFromNextcloud = { ui.nextcloudSetup = NextcloudSetupMode.OpenFromNextcloud },
+        onOpenOtherDatabase = { controller.closeDatabase() },
         onOpenLanguage = env.onOpenLanguage,
         onScrolledToOperation = { ui.scrollToOperationId = null },
     )

@@ -2566,6 +2566,10 @@ msgctxt "android.open_database_button"
 msgid "Open database (Data.mdb)"
 msgstr "Отвори базу (Data.mdb)"
 
+msgctxt "android.open_database_menu"
+msgid "Open another database…"
+msgstr "Отвори другу базу…"
+
 msgctxt "android.receipt_button"
 msgid "Receipt"
 msgstr "Рачун"

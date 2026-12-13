@@ -187,6 +187,10 @@ private fun JournalNavigationMenuItems(
         onClick = runAndClose(actions.onOpenFromNextcloud),
     )
     DropdownMenuItem(
+        text = { Text(AndroidUiStrings.OPEN_DATABASE_MENU) },
+        onClick = runAndClose(actions.onOpenOtherDatabase),
+    )
+    DropdownMenuItem(
         text = { Text(LanguageStrings.MENU_LANGUAGE) },
         onClick = runAndClose(actions.onOpenLanguage),
     )

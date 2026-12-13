@@ -87,6 +87,7 @@ internal data class JournalScreenActions(
     val onOpenDuplicateCheck: () -> Unit,
     val onMoveToNextcloud: () -> Unit,
     val onOpenFromNextcloud: () -> Unit,
+    val onOpenOtherDatabase: () -> Unit = {},
     val onOpenLanguage: () -> Unit,
     val onScrolledToOperation: () -> Unit = {},
 )

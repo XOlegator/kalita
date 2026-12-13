@@ -14,7 +14,7 @@ import java.io.OutputStream
 /** Copies [input] into [AndroidAppController.filesDir] as `Data.mdb`, replacing whatever was open before —
  * an explicit switch back to local, so any remembered Nextcloud location stops shadowing it. */
 fun AndroidAppController.importAndOpen(input: InputStream) {
-    closeDatabase()
+    resetSession(AndroidAppState.Loading)
     runCatching {
         databaseFile.outputStream().use { out -> input.copyTo(out) }
         nextcloudLocationFile().delete()
@@ -44,10 +44,10 @@ fun AndroidAppController.exportTo(output: OutputStream) {
 suspend fun AndroidAppController.openIfExists() =
     withContext(ioDispatcher) {
         val location = rememberedNextcloudLocation()
-        if (location != null) {
-            openNextcloudLocation(location)
-        } else if (databaseFile.isFile) {
-            openPrivateFile()
+        when {
+            location != null -> openNextcloudLocation(location)
+            databaseFile.isFile -> openPrivateFile()
+            else -> setStateNoDatabase()
         }
     }
 

@@ -156,7 +156,6 @@ private fun KalitaApp(controller: AndroidAppController) {
     var syncing by remember { mutableStateOf(false) }
     var pickingLanguage by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val snoozedReceipts = remember { mutableSetOf<String>() }
     var receiptImportTick by remember { mutableIntStateOf(0) }
 
@@ -170,18 +169,7 @@ private fun KalitaApp(controller: AndroidAppController) {
             },
         )
     // FR-A7: one round trip (push the queue, pull what is newer). A no-op for databases that never sync.
-    val syncNow: () -> Unit = {
-        if (!syncing) {
-            scope.launch {
-                syncing = true
-                try {
-                    controller.syncNow()
-                } finally {
-                    syncing = false
-                }
-            }
-        }
-    }
+    val syncNow = rememberSyncCallback(controller) { syncing = it }
 
     val env =
         ReadyHostEnv(
@@ -196,20 +184,59 @@ private fun KalitaApp(controller: AndroidAppController) {
     MaterialTheme(colorScheme = kalitaColorScheme(isSystemInDarkTheme())) {
         CompositionLocalProvider(LocalTranslationRevision provides translationSnapshot.revision) {
             Surface(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-                    KalitaScreenContent(appState, controller, env)
-                    if (pickingLanguage) {
-                        AndroidLanguageDialog(
-                            translationSnapshot.configuredChoice,
-                            {
-                                controller.setLanguageChoice(it)
-                                pickingLanguage = false
-                            },
-                        ) { pickingLanguage = false }
+                if (appState is AndroidAppState.Loading) {
+                    LoadingSplashScreen()
+                } else {
+                    KalitaMainContent(appState, controller, env) {
+                        if (pickingLanguage) {
+                            AndroidLanguageDialog(
+                                translationSnapshot.configuredChoice,
+                                {
+                                    controller.setLanguageChoice(it)
+                                    pickingLanguage = false
+                                },
+                            ) { pickingLanguage = false }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun rememberSyncCallback(
+    controller: AndroidAppController,
+    onSyncingChange: (Boolean) -> Unit,
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    return {
+        if (!running) {
+            scope.launch {
+                running = true
+                onSyncingChange(true)
+                try {
+                    controller.syncNow()
+                } finally {
+                    running = false
+                    onSyncingChange(false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KalitaMainContent(
+    appState: AndroidAppState,
+    controller: AndroidAppController,
+    env: ReadyHostEnv,
+    overlay: @Composable () -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        KalitaScreenContent(appState, controller, env)
+        overlay()
     }
 }
 
@@ -220,6 +247,7 @@ private fun KalitaScreenContent(
     env: ReadyHostEnv,
 ) {
     when (appState) {
+        is AndroidAppState.Loading -> LoadingSplashScreen()
         is AndroidAppState.NoDatabase ->
             OpenPrompt(onOpen = env.launchers.openDatabase, onOpenLanguage = env.onOpenLanguage)
         is AndroidAppState.Error ->

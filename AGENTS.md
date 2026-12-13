@@ -27,10 +27,17 @@ during early development).
 - ChangeSets (operations storing base values plus tempKey references) belong in the data
   layer from the MVP onward; bank reconciliation must never overwrite operations.
 - Do not commit build artifacts, local experiments, or internal-only planning documents.
+- **Localization (i18n)**: All user-facing UI phrases (labels, menus, buttons, tooltips,
+  dialogs, errors, notifications, and plugin labels/actions/settings) must go through the
+  project's localization mechanism (translation keys with English as the source language),
+  never hardcoded as literal strings in Kotlin, Qt, Compose, or plugin code.
+- **English in code and repo workflow**: All code comments (KDoc, inline comments, TODOs)
+  must always be written in English.
 
 ## Commit and PR Hygiene
 
-- Write commit messages, PR titles, and public-facing documentation in English.
+- Write commit messages, PR titles and descriptions, code comments, and public-facing
+  technical documentation in English.
 - Always branch from the latest `main`; never develop directly on `main` — it is
   protected (PR-only, linear history, no force-push/deletion).
 - Merge into `main` only through Pull Requests. Merges squash to one commit and delete

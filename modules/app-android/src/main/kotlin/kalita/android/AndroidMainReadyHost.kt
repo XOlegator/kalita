@@ -159,9 +159,7 @@ private fun rememberJournalActions(
             controller.operationForm.newOperation()
             ui.formMode = OperationFormMode()
         },
-        onOpenDetails = { row -> ui.detailRow = row },
         onEditOperation = { row ->
-            ui.detailRow = null
             controller.operationForm.editOperation(draftFromOperation(row.operation))
             ui.formMode = OperationFormMode(editId = row.operation.id, title = Strings.EDIT_OPERATION)
         },
@@ -198,7 +196,7 @@ private fun ReadyBackHandlers(
     capture: CaptureHostState,
 ) {
     val noModalScreen = !ui.showingReceipts && !nav.showingDictionary && !ui.showingSaldo
-    val atRootJournal = noModalScreen && ui.formMode == null && ui.detailRow == null
+    val atRootJournal = noModalScreen && ui.formMode == null
 
     BackHandler(enabled = ui.showingReceipts) {
         capture.visibleReceipts.firstOrNull()?.let { snoozedReceipts += it.id }
@@ -207,7 +205,6 @@ private fun ReadyBackHandlers(
     BackHandler(enabled = !ui.showingReceipts && nav.showingDictionary) { nav.showingDictionary = false }
     BackHandler(enabled = !ui.showingReceipts && !nav.showingDictionary && ui.showingSaldo) { ui.showingSaldo = false }
     BackHandler(enabled = noModalScreen && ui.formMode != null) { ui.formMode = null }
-    BackHandler(enabled = noModalScreen && ui.detailRow != null && ui.formMode == null) { ui.detailRow = null }
     BackHandler(enabled = !ui.showingReceipts && capture.capturing) { capture.onStopCapturing() }
     ReadySubScreenBackHandlers(ui, nav, atRootJournal)
 }
@@ -255,7 +252,6 @@ private fun ReadyContentBody(
     if (renderReadyToolScreen(controller, state, ui, nav)) return
     val wide = isWideScreen()
     val mode = ui.formMode
-    val activeDetail = ui.detailRow
     when {
         ui.showingReceipts && capture.visibleReceipts.isNotEmpty() ->
             ReadyReceiptReview(controller, state, ui, capture.visibleReceipts.first(), params.snoozedReceipts)
@@ -265,18 +261,6 @@ private fun ReadyContentBody(
             val saldoState by controller.saldo.state.collectAsState()
             SaldoScreen(dataset = state.dataset, saldoState = saldoState) { ui.showingSaldo = false }
         }
-        mode == null && activeDetail != null ->
-            OperationDetailsScreen(
-                dataset = state.dataset,
-                row = activeDetail,
-                readOnly = state.readOnly,
-                onBack = { ui.detailRow = null },
-                onEdit = {
-                    ui.detailRow = null
-                    controller.operationForm.editOperation(draftFromOperation(activeDetail.operation))
-                    ui.formMode = OperationFormMode(editId = activeDetail.operation.id, title = Strings.EDIT_OPERATION)
-                },
-            )
         wide && mode != null ->
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) { journalContent() }

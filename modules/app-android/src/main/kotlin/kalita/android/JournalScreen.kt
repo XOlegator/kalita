@@ -68,7 +68,6 @@ internal data class JournalScreenActions(
     val onShowDeletedChange: (Boolean) -> Unit,
     val onExport: () -> Unit,
     val onAddOperation: () -> Unit,
-    val onOpenDetails: (JournalRow) -> Unit,
     val onEditOperation: (JournalRow) -> Unit,
     val onCopyOperation: (JournalRow) -> Unit,
     val onDeleteOperation: (Long) -> Unit,
@@ -205,7 +204,6 @@ private fun JournalOperationsList(
     }
     val rowActions =
         JournalRowActions(
-            onOpen = actions.onOpenDetails,
             onEdit = actions.onEditOperation,
             onCopy = actions.onCopyOperation,
             onDelete = onRequestDelete,

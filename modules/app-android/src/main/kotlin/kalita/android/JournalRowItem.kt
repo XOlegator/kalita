@@ -58,7 +58,6 @@ private const val TRANSFER_MARKER_LIGHT_ARGB = 0xFF69459BL
 private const val ROW_MENU_DARK_CONTAINER_ARGB = 0xFF3A4048L
 
 internal data class JournalRowActions(
-    val onOpen: (JournalRow) -> Unit,
     val onEdit: (JournalRow) -> Unit,
     val onCopy: (JournalRow) -> Unit,
     val onDelete: (JournalRow) -> Unit,
@@ -67,7 +66,7 @@ internal data class JournalRowActions(
 
 /** FR-A4: tapping a (non-deleted, writable) row edits it directly — the overflow menu covers the
  * actions a tap can't express: copy, soft-delete, or (for an already-deleted row, shown only when
- * "Показать удалённые" is on) restore. */
+ * "Show deleted" is on) restore. */
 @Composable
 internal fun JournalRowItem(
     dataset: Dataset,
@@ -79,14 +78,19 @@ internal fun JournalRowItem(
     val dark = isSystemInDarkTheme()
     val (tint, marker) =
         rowColors(kind, dark, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.outline)
-    val rowModifier =
+    val baseModifier =
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 3.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(tint)
             .drawBehind { drawRect(marker, size = Size(ROW_MARKER_WIDTH_DP.dp.toPx(), size.height)) }
-            .clickable(onClick = { actions.onOpen(row) })
+    val rowModifier =
+        if (!readOnly && !row.operation.deleted) {
+            baseModifier.clickable(onClick = { actions.onEdit(row) })
+        } else {
+            baseModifier
+        }
 
     Row(modifier = rowModifier, verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -190,12 +194,6 @@ private fun JournalRowActionMenu(
                 )
             } else {
                 Column(modifier = Modifier.padding(horizontal = 8.dp)) {
-                    IconButton(onClick = {
-                        menuExpanded = false
-                        actions.onEdit(row)
-                    }) {
-                        Icon(painterResource(R.drawable.material_edit_document), contentDescription = Strings.EDIT)
-                    }
                     IconButton(onClick = {
                         menuExpanded = false
                         actions.onCopy(row)

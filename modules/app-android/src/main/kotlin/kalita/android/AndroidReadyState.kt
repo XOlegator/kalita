@@ -12,7 +12,6 @@ import kalita.core.DuplicateCheckMode
 import kalita.core.DuplicatePlan
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
-import kalita.core.JournalRow
 import kalita.core.Operation
 import kalita.core.OperationDraft
 import kalita.presentation.DictKind
@@ -22,7 +21,7 @@ import kalita.storage.api.SubmitResult
 import kalita.storage.api.SyncStatus
 
 /** Which form the Compose tree should show in place of the journal, and how saving it behaves
- * (FR-A3/A4): `editId == null` is a fresh insert — a plain "Добавить", or "Копировать" pre-filled
+ * (FR-A3/A4): `editId == null` is a fresh insert — a plain "Add", or "Copy" pre-filled
  * from an existing row — while non-null overwrites that same row instead. */
 internal data class OperationFormMode(
     val editId: Long? = null,
@@ -46,7 +45,6 @@ internal class ReadyUiState(
 ) {
     var chips by mutableStateOf(JournalChipSelection())
     var formMode by mutableStateOf<OperationFormMode?>(null)
-    var detailRow by mutableStateOf<JournalRow?>(null)
     var showingSaldo by mutableStateOf(false)
     var showingDuplicateCheck by mutableStateOf(false)
     var nextcloudSetup by mutableStateOf<NextcloudSetupMode?>(null)

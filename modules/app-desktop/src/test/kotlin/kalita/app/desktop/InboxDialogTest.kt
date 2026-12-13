@@ -551,4 +551,51 @@ class InboxDialogTest {
             ctrl.closeDatabase()
         }
     }
+
+    @Test
+    fun `created column is movable and flat drafts have no tree branch indent`(
+        @TempDir dir: Path,
+    ) {
+        val ctrl = openControllerWithDrafts(dir, listOf("flat-op"))
+        try {
+            val dialog = InboxDialog(null, ctrl)
+            val header = checkNotNull(dialog.agents.header())
+            header.sectionsMovable() shouldBe true
+            header.isFirstSectionMovable() shouldBe true
+            header.moveSection(0, 2)
+            header.visualIndex(INBOX_COL_CREATED) shouldBe 2
+            header.moveSection(2, 0)
+
+            // No receipt groups -> no branch gutter indentation on Created column.
+            dialog.agents.rootIsDecorated() shouldBe false
+            dialog.agents.visualRect(dialog.treeModel.index(0, INBOX_COL_CREATED, QModelIndex())).x() shouldBe 0
+
+            // Adding a receipt group turns branch decoration back on for expand/collapse.
+            val dataset = (ctrl.state.value as AppState.Ready).dataset
+            val expenseType = dataset.operationTypes.first { it.kind == OperationKind.Expense }
+            val expenseItem = dataset.budgetItems.first { it.parentId == expenseType.budgetRootId }
+            val file = java.io.File((ctrl.state.value as AppState.Ready).filePath)
+            AgentSession.open(file).use { agent ->
+                ProposeReceiptTool(agent).execute(
+                    ReceiptProposalInput(
+                        merchant = "Market",
+                        date = LocalDate.of(2026, 11, 10),
+                        currencyId = dataset.currencies.first().id,
+                        accountFromId = dataset.accounts.first().id,
+                        total = BigDecimal("100.00"),
+                        note = null,
+                        imagePath = null,
+                        lines = listOf(ReceiptLine("Apple", BigDecimal("100.00"), expenseItem.id)),
+                    ),
+                    WriteMode.Draft,
+                    "indent-rec",
+                    "agent:test",
+                )
+            }
+            dialog.refresh()
+            dialog.agents.rootIsDecorated() shouldBe true
+        } finally {
+            ctrl.closeDatabase()
+        }
+    }
 }

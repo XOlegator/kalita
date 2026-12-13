@@ -108,7 +108,11 @@ internal fun createRecoveryTable(): QTableWidget =
         it.verticalHeader()?.setVisible(false)
         it.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         it.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        it.horizontalHeader()?.setStretchLastSection(true)
+        it.horizontalHeader()?.apply {
+            setStretchLastSection(true)
+            setSectionsMovable(true)
+            setFirstSectionMovable(true)
+        }
     }
 
 internal fun populateRecoveryTable(

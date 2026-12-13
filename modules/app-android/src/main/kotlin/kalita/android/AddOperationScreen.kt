@@ -152,13 +152,7 @@ private fun AddOperationFormBody(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        PickerField(
-            label = Strings.OPERATION_TYPE,
-            selectedText = dataset.operationType(draft.typeId)?.name ?: "—",
-            items = dataset.operationTypes.filter { !it.deleted },
-            itemText = { it.name ?: "id:${it.id}" },
-            onSelect = { onFieldChange { copy(typeId = it.id) } },
-        )
+        AddOperationCorePickers(dataset, draft, onFieldChange)
         AddOperationBudgetItemSection(dataset, draft, onFieldChange)
         AddOperationAccountFields(dataset, formState, onFieldChange)
         ClearablePickerField(
@@ -191,6 +185,28 @@ private fun AddOperationFormBody(
             }
         }
     }
+}
+
+@Composable
+private fun AddOperationCorePickers(
+    dataset: Dataset,
+    draft: OperationDraft,
+    onFieldChange: (OperationDraft.() -> OperationDraft) -> Unit,
+) {
+    PickerField(
+        label = Strings.CURRENCY,
+        selectedText = dataset.currency(draft.currencyId)?.name ?: "—",
+        items = dataset.currencies.filter { !it.deleted },
+        itemText = { it.name ?: "id:${it.id}" },
+        onSelect = { onFieldChange { copy(currencyId = it.id) } },
+    )
+    PickerField(
+        label = Strings.OPERATION_TYPE,
+        selectedText = dataset.operationType(draft.typeId)?.name ?: "—",
+        items = dataset.operationTypes.filter { !it.deleted },
+        itemText = { it.name ?: "id:${it.id}" },
+        onSelect = { onFieldChange { copy(typeId = it.id) } },
+    )
 }
 
 @Composable

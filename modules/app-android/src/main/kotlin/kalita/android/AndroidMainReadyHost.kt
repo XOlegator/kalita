@@ -56,7 +56,15 @@ internal fun KalitaReadyHost(
     env: ReadyHostEnv,
 ) {
     val journalState by controller.journal.state.collectAsState()
-    val ui = remember(state) { ReadyUiState(controller, state.dataset, controller.pendingReceipts()) }
+    val ui =
+        remember(state) {
+            ReadyUiState(
+                controller,
+                state.dataset,
+                controller.pendingReceipts(),
+                controller.pendingInboxCount(),
+            )
+        }
     val nav = remember { ReadyNavigationState() }
     var capturing by rememberSaveable { mutableStateOf(false) }
     val visibleReceipts = ui.pendingReceipts.filter { it.id !in env.snoozedReceipts }
@@ -70,6 +78,7 @@ internal fun KalitaReadyHost(
                 ui.recognizedId = proposalId
                 env.snoozedReceipts -= proposalId
                 ui.pendingReceipts = controller.pendingReceipts()
+                ui.pendingInboxCount = controller.pendingInboxCount()
                 ui.showingReceipts = true
             },
         )
@@ -88,7 +97,7 @@ internal fun KalitaReadyHost(
                     readOnly = state.readOnly,
                     syncText = env.syncText,
                     syncing = env.syncing,
-                    pendingReceiptCount = ui.pendingReceipts.size,
+                    pendingInboxCount = ui.pendingInboxCount,
                 ),
             actions = actions,
         )
@@ -120,6 +129,7 @@ private fun ReadyLaunchedEffects(
     LaunchedEffect(env.receiptImportTick) {
         if (env.receiptImportTick > 0) {
             ui.pendingReceipts = controller.pendingReceipts()
+            ui.pendingInboxCount = controller.pendingInboxCount()
             ui.showingReceipts = ui.pendingReceipts.any { it.id !in env.snoozedReceipts }
         }
     }
@@ -135,9 +145,8 @@ private fun rememberJournalActions(
     nav: ReadyNavigationState,
     env: ReadyHostEnv,
     onCaptureReceipt: () -> Unit,
-): JournalScreenActions {
-    val context = LocalContext.current
-    return JournalScreenActions(
+): JournalScreenActions =
+    JournalScreenActions(
         onChipsChange = { ui.chips = it },
         onSearchChange = controller.journal::setTextFilter,
         onShowDeletedChange = controller.journal::setShowDeleted,
@@ -160,15 +169,6 @@ private fun rememberJournalActions(
         onRestoreOperation = { id -> controller.restoreOperations(listOf(id)) },
         onOpenSaldo = { ui.showingSaldo = true },
         onSync = env.onSync,
-        onOpenReceipts = {
-            env.snoozedReceipts.clear()
-            ui.pendingReceipts = controller.pendingReceipts()
-            if (ui.pendingReceipts.isEmpty()) {
-                Toast.makeText(context, Strings.RECEIPT_NO_PENDING, Toast.LENGTH_SHORT).show()
-            } else {
-                ui.showingReceipts = true
-            }
-        },
         onImportReceipt = env.launchers.importReceipt,
         onCaptureReceipt = onCaptureReceipt,
         onOpenDictionaries = { nav.showingDictionary = true },
@@ -184,7 +184,6 @@ private fun rememberJournalActions(
         onMoveToNextcloud = { ui.nextcloudSetup = NextcloudSetupMode.MoveToNextcloud },
         onOpenFromNextcloud = { ui.nextcloudSetup = NextcloudSetupMode.OpenFromNextcloud },
     )
-}
 
 @Composable
 private fun ReadyBackHandlers(
@@ -297,12 +296,18 @@ private fun renderReadyToolScreen(
         nav.showingInbox ->
             InboxScreen(
                 controller = controller,
-                dataset = state.dataset,
-                readOnly = state.readOnly,
-                onBack = { nav.showingInbox = false },
+                state = state,
+                onBack = {
+                    ui.pendingInboxCount = controller.pendingInboxCount()
+                    nav.showingInbox = false
+                },
                 onReconcile = {
                     nav.statementPendingOnly = true
                     nav.showingStatement = true
+                },
+                onInboxChanged = {
+                    ui.pendingInboxCount = controller.pendingInboxCount()
+                    ui.pendingReceipts = controller.pendingReceipts()
                 },
             )
         nav.showingRules -> CategoryRulesScreen(state.dataset, controller) { nav.showingRules = false }

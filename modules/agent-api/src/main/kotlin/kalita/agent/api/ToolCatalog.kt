@@ -71,14 +71,17 @@ object ToolCatalog {
             ),
             ToolDescriptor(
                 "add_operations",
-                "Add one or more operations, as drafts in «Входящие» or straight to the database, with " +
-                    "validation, per-operation/daily limits, a dry-run preview and idempotent replay.",
+                "Add one or more operations, as drafts in «Входящие черновики» or straight to the database, " +
+                    "with validation, per-operation/daily limits, a dry-run preview and idempotent replay. " +
+                    "Optional `receipt` or `groupId` groups expense drafts as a receipt in «Входящие черновики».",
                 "draft/write",
                 listOf(
                     "drafts (list of operation drafts, ids already resolved)",
                     "mode",
                     "limits",
                     "dryRun",
+                    "receipt (optional: merchant, total, imagePath, note, mergeByItem)",
+                    "groupId (optional receipt group id)",
                     "clientRequestId",
                     "device",
                 ),
@@ -92,24 +95,23 @@ object ToolCatalog {
             ),
             ToolDescriptor(
                 "list_inbox",
-                "Pending drafts awaiting a human's confirmation. An entry's `possibleDuplicates` lists journal rows " +
-                    "that may already be the same purchase — show them to the person before it is confirmed; " +
-                    "with `wholeReceipt: true` those rows are the whole receipt the draft belongs to " +
-                    "(all drafts of one `clientRequestId` added up), not the line itself.",
+                "Pending drafts in unified «Входящие черновики» awaiting a human's confirmation (including " +
+                    "`groupId`, `receipt` metadata, `bankTx`, `possibleDuplicates` and `wholeReceipt`). An entry's " +
+                    "`possibleDuplicates` lists journal rows that may already be the same purchase — show them " +
+                    "before confirming; with `wholeReceipt: true` those rows match the receipt group.",
                 "read",
                 emptyList(),
             ),
             ToolDescriptor(
                 "approve_inbox",
-                "Commit one pending draft straight to the database. Check the entry's `possibleDuplicates` " +
-                    "from `list_inbox` first, and tell the person when a draft looks like an operation " +
-                    "already in the journal.",
+                "Commit one pending draft (or receipt group via inboxIds batch) straight to the database " +
+                    "and sync ReceiptGroupMeta/learning/ReconLink. Check `possibleDuplicates` from `list_inbox` first.",
                 "write",
-                listOf("inboxId"),
+                listOf("inboxId (or inboxIds)"),
             ),
             ToolDescriptor(
                 "reject_inbox",
-                "Mark one pending draft as rejected, without touching the database.",
+                "Mark one pending draft as rejected in unified «Входящие черновики», without touching the database.",
                 "write",
                 listOf("inboxId"),
             ),
@@ -148,9 +150,9 @@ object ToolCatalog {
             ),
             ToolDescriptor(
                 "propose_receipt",
-                "Send a recognized receipt to the person for review: the program shows a window with " +
-                    "the lines, the budget items you picked, the sum and the paying account; nothing is " +
-                    "written until they save. Draft/write mode.",
+                "Send a recognized receipt directly into unified «Входящие черновики» (`inbox.jsonl`) as a " +
+                    "collapsible receipt group (`groupId = proposalId`) for review: the program opens the receipt " +
+                    "window when running; nothing is written until the person saves. Draft/write mode.",
                 "draft/write",
                 listOf(
                     "merchant",

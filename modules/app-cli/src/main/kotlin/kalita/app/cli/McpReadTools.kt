@@ -216,10 +216,11 @@ private fun registerListInboxTool(
     server.addTool(
         name = "list_inbox",
         description =
-            "Pending drafts awaiting a human's confirmation. An entry's `possibleDuplicates` lists journal rows " +
-                "that may already be the same purchase — show them to the person before it is confirmed; with " +
-                "`wholeReceipt: true` those rows are the whole receipt the draft belongs to (all drafts of one " +
-                "`clientRequestId` added up), not the line itself.",
+            "Pending drafts in unified «Входящие черновики» awaiting confirmation (with `groupId`, " +
+                "`receipt` metadata, `bankTx`, and `possibleDuplicates`). An entry's `possibleDuplicates` " +
+                "lists journal rows that may already be the same purchase — show them before confirming; " +
+                "with `wholeReceipt: true` those rows match the receipt group (`groupId` / " +
+                "`clientRequestId`), not one line.",
         inputSchema = ToolSchema(),
         toolAnnotations = ToolAnnotations(readOnlyHint = true),
     ) { _ ->

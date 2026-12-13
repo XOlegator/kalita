@@ -42,7 +42,7 @@ import kalita.core.OperationKind
 import kalita.presentation.JournalRowFormatter
 import kalita.presentation.Strings
 
-private const val ROW_MARKER_WIDTH_DP = 3
+internal const val ROW_MARKER_WIDTH_DP = 3
 private const val EXPENSE_TINT_ALPHA = 0.32f
 private const val INCOME_TINT_DARK_ARGB = 0xFF264526L
 private const val INCOME_TINT_LIGHT_ARGB = 0xFFD6F5D6L
@@ -120,7 +120,7 @@ internal fun JournalRowItem(
     }
 }
 
-private fun rowColors(
+internal fun rowColors(
     kind: OperationKind?,
     dark: Boolean,
     expenseContainer: Color,

@@ -57,7 +57,7 @@ internal data class JournalScreenState(
     val readOnly: Boolean,
     val syncText: String?,
     val syncing: Boolean,
-    val pendingReceiptCount: Int,
+    val pendingInboxCount: Int,
 )
 
 internal data class JournalScreenActions(
@@ -73,7 +73,6 @@ internal data class JournalScreenActions(
     val onRestoreOperation: (Long) -> Unit,
     val onOpenSaldo: () -> Unit,
     val onSync: () -> Unit,
-    val onOpenReceipts: () -> Unit,
     val onImportReceipt: () -> Unit,
     val onCaptureReceipt: () -> Unit,
     val onOpenDictionaries: () -> Unit,

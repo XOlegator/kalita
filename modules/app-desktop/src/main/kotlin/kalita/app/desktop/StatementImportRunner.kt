@@ -81,8 +81,16 @@ internal fun runStatementImport(
             ?.let { readStatementTransactions(parent, controller, importerId, File(it)) }
             ?: return
     try {
-        controller.enqueueStatement(transactions)
-        runPendingStatements(parent, controller)
+        val ready = controller.state.value as? AppState.Ready
+        val mappings = controller.bankMappings()
+        val mapped =
+            ready == null ||
+                mappings == null ||
+                ensureMappings(parent, ready.dataset, mappings, transactions)
+        if (mapped) {
+            controller.enqueueStatement(transactions)
+            runPendingStatements(parent, controller)
+        }
     } catch (e: java.io.IOException) {
         QMessageBox.critical(parent, Strings.IMPORT_TITLE, "Не удалось сохранить входящие:\n${e.message ?: e}")
     } catch (e: IllegalStateException) {

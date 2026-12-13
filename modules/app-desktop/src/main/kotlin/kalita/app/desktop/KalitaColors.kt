@@ -42,6 +42,11 @@ internal fun duplicatesBoxBackgroundColor(): String = if (isDarkColorScheme()) "
 
 internal fun duplicatesBoxBorderColor(): String = if (isDarkColorScheme()) "#363A4F" else "#D0D7DE"
 
+internal val INCOME_BG_LIGHT = QColor(214, 245, 214)
+internal val INCOME_BG_DARK = QColor(38, 69, 38)
+internal val TRANSFER_BG_LIGHT = QColor(230, 220, 250)
+internal val TRANSFER_BG_DARK = QColor(62, 48, 82)
+
 /** Text on an accent-filled button (the 2026-12-11 mockups: dark teal button, near-black label). */
 internal fun accentButtonTextColor(): String = if (isDarkColorScheme()) "#1E2030" else "#FFFFFF"
 

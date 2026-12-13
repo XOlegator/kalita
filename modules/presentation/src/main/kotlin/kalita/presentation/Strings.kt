@@ -260,12 +260,15 @@ object Strings {
     const val AGENT_CONNECTIONS = "Подключения…"
     const val AGENT_CONNECTIONS_TITLE = "Подключения агентов"
     const val NO_AGENT_CONNECTIONS = "Нет подключений"
-    const val INBOX_MENU_ITEM = "Входящие…"
+    const val INBOX_MENU_ITEM = "Входящие черновики…"
+    const val INBOX_OPEN_AS_OPERATION = "Открыть как операцию…"
+    const val INBOX_OPEN_AS_RECEIPT = "Проверить в окне чека…"
+    const val INBOX_EXPAND_ALL = "Развернуть все"
+    const val INBOX_COLLAPSE_ALL = "Свернуть все"
+    const val INBOX_RECONCILE_STATEMENTS = "Сверка выписки…"
 
     // Receipt review window (§12.19)
-    const val RECEIPTS_MENU_ITEM = "Чеки на проверку…"
     const val RECEIPT_TITLE = "Чек от агента — проверка"
-    const val RECEIPT_NO_PENDING = "Нет чеков на проверку."
     const val RECEIPT_MERCHANT = "Магазин"
     const val RECEIPT_DATE = "Дата"
     const val RECEIPT_ACCOUNT = "Оплачено со счёта"
@@ -425,8 +428,8 @@ object Strings {
     const val DUPLICATES_ACCOUNTS_DIFFER = "счета отличаются"
     const val DUPLICATES_ALL_REVIEWED = "Все похожие записи просмотрены."
 
-    // Agent drafts in «Входящие» (FR-AG4) and the duplicate control over them
-    const val INBOX_TITLE = "Входящие"
+    // Unified inbox drafts (FR-AG4, §11.4, §12.19) and duplicate control
+    const val INBOX_TITLE = "Входящие черновики"
     const val EDIT_INBOX_DRAFT = "Изменение черновика"
     const val INBOX_POSSIBLE_DUPLICATES = "Похожие записи"
     const val INBOX_DRAFT = "Черновик агента"

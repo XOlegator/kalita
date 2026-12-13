@@ -319,13 +319,13 @@ class ReceiptReviewDialog(
             } else {
                 null
             }
-        val plan =
+        val (plan, matchedIds) =
             if (report != null) {
                 resolveAndMaybeSave(report) ?: return
             } else {
-                DuplicatePlan(inserts = model.drafts().indices.toSet())
+                DuplicatePlan(inserts = model.drafts().indices.toSet()) to emptyList()
             }
-        saveWithPlan(plan)
+        saveWithPlan(plan, matchedIds)
     }
 
     /** «Проверить дубли»: the check on demand, whatever the mode; a resolved check leads straight into saving. */
@@ -339,14 +339,24 @@ class ReceiptReviewDialog(
             )
             return
         }
-        saveWithPlan(resolveAndMaybeSave(report) ?: return)
+        val (plan, matchedIds) = resolveAndMaybeSave(report) ?: return
+        saveWithPlan(plan, matchedIds)
     }
 
     /** Opens the universal window; `null` when the person chose to defer or cancel (nothing is saved). */
-    private fun resolveAndMaybeSave(report: DuplicateReport): DuplicatePlan? {
+    private fun resolveAndMaybeSave(report: DuplicateReport): Pair<DuplicatePlan, List<Long>>? {
         val session = DuplicateSession(model.duplicateCandidates(), report, DuplicateSource.RECEIPT)
         return when (DuplicateConflictDialog(this, dataset, session).run()) {
-            DuplicateConflictDialog.Result.Applied -> session.plan()
+            DuplicateConflictDialog.Result.Applied -> {
+                val matched =
+                    model
+                        .drafts()
+                        .indices
+                        .mapNotNull { i -> session.outcome(i) as? DuplicateSession.Outcome.Merge }
+                        .flatMap { it.rows }
+                        .distinct()
+                session.plan() to matched
+            }
             DuplicateConflictDialog.Result.Later -> {
                 model.duplicateWarning = ReceiptDuplicateTexts.report(dataset, report, model.rows.size)
                 saveReviewDraft()
@@ -358,9 +368,12 @@ class ReceiptReviewDialog(
         }
     }
 
-    private fun saveWithPlan(plan: DuplicatePlan) {
+    private fun saveWithPlan(
+        plan: DuplicatePlan,
+        matchedRowIds: List<Long> = emptyList(),
+    ) {
         model.duplicateWarning = null
-        when (val result = controller.saveReceipt(model, plan)) {
+        when (val result = controller.saveReceipt(model, plan, matchedRowIds)) {
             is SubmitResult.Applied -> {
                 outcome = Outcome.Saved
                 accept()
@@ -383,14 +396,27 @@ class ReceiptReviewDialog(
                 "",
             )
                 ?: return
+        val ignoreBank =
+            if (controller.inboxHasBankTx(proposal.id)) {
+                QMessageBox.question(
+                    this,
+                    Strings.RECEIPT_REJECT_REASON_TITLE,
+                    "Пометить банковскую строку как игнорируемую (повторный импорт выписки не создаст её снова)?",
+                ) == QMessageBox.StandardButton.Yes
+            } else {
+                false
+            }
         if (!saveReviewDraft()) return
-        controller.rejectReceipt(proposal.copy(reviewDraft = model.reviewDraft()), reason)
+        controller.rejectReceipt(proposal.copy(reviewDraft = model.reviewDraft()), reason, ignoreBank)
         outcome = Outcome.Rejected
         accept()
     }
 
     override fun reject() {
-        if (saveReviewDraft()) super.reject()
+        if (saveReviewDraft()) {
+            outcome = Outcome.Later
+            super.reject()
+        }
     }
 
     /** Keeps the unfinished edits (and the duplicates warning, if there is one) next to the proposal. */

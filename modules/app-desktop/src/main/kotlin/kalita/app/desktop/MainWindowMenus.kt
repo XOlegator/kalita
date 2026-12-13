@@ -237,19 +237,19 @@ private fun buildAgentsAndHelpMenus(
             }
         },
     )
-    agentsMenu.addAction(Strings.RECEIPTS_MENU_ITEM)?.triggered?.connect(
-        QMetaObject.Slot0 { window.showNextAgentReceipt(includeSnoozed = true) },
-    )
-    agentsMenu.addAction(Strings.INBOX_MENU_ITEM)?.triggered?.connect(
-        QMetaObject.Slot0 {
-            if (controller.state.value !is AppState.Ready) {
-                QMessageBox.information(window, "Входящие", "Сначала откройте базу.")
-            } else {
-                InboxDialog(window, controller, onChanged = window::updateFromState).exec()
-                window.updateFromState()
-            }
-        },
-    )
+    window.inboxMenuAction =
+        agentsMenu.addAction(Strings.INBOX_MENU_ITEM)?.also { action ->
+            action.triggered.connect(
+                QMetaObject.Slot0 {
+                    if (controller.state.value !is AppState.Ready) {
+                        QMessageBox.information(window, Strings.INBOX_TITLE, "Сначала откройте базу.")
+                    } else {
+                        InboxDialog(window, controller, onChanged = window::updateFromState).exec()
+                        window.updateFromState()
+                    }
+                },
+            )
+        }
     agentsMenu.addAction(Strings.RECEIPT_CATEGORIES)?.triggered?.connect(
         QMetaObject.Slot0 { ReceiptCategorizationDialog.edit(window, controller) },
     )

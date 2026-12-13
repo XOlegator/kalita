@@ -114,15 +114,14 @@ private fun JournalOverflowMenu(
                 modifier = Modifier.semantics { stateDescription = if (showSummary) "Включено" else "Выключено" },
                 onClick = runAndClose(onToggleSummary),
             )
-            DropdownMenuItem(text = { Text("Входящие") }, onClick = runAndClose(actions.onOpenInbox))
-            DropdownMenuItem(text = { Text(Strings.SALDO_TITLE) }, onClick = runAndClose(actions.onOpenSaldo))
-            val receiptsLabel =
-                if (state.pendingReceiptCount > 0) {
-                    "${Strings.RECEIPTS_MENU_ITEM} (${state.pendingReceiptCount})"
+            val inboxLabel =
+                if (state.pendingInboxCount > 0) {
+                    "${Strings.INBOX_TITLE} (${state.pendingInboxCount})"
                 } else {
-                    Strings.RECEIPTS_MENU_ITEM
+                    Strings.INBOX_TITLE
                 }
-            DropdownMenuItem(text = { Text(receiptsLabel) }, onClick = runAndClose(actions.onOpenReceipts))
+            DropdownMenuItem(text = { Text(inboxLabel) }, onClick = runAndClose(actions.onOpenInbox))
+            DropdownMenuItem(text = { Text(Strings.SALDO_TITLE) }, onClick = runAndClose(actions.onOpenSaldo))
             if (!state.readOnly) JournalWriteMenuItems(actions, runAndClose)
             DropdownMenuItem(
                 text = { Text(Strings.DUPLICATES_SETTINGS_MENU) },

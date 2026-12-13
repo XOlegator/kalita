@@ -3,11 +3,11 @@
 
 package kalita.android
 
+import kalita.agent.api.removePendingStatementTransactions
 import kalita.core.AuditStamp
 import kalita.core.Dataset
 import kalita.core.DuplicatePlan
 import kalita.core.OperationRules
-import kalita.plugin.reconcile.BankTransactionInbox
 import kalita.plugin.reconcile.Decision
 import kalita.plugin.reconcile.ImportGuard
 import kalita.plugin.reconcile.ReconLinkStore
@@ -234,7 +234,8 @@ private fun AndroidAppController.recordAppliedImport(
     target.guard.finish()
     if (!prepared.isEmpty) publish(target.sess)
     val written = links.map { it.bankTx }.toSet()
-    BankTransactionInbox(target.directory).remove(
+    removePendingStatementTransactions(
+        target.directory,
         decisions
             .map { it.proposal.transaction }
             .filter { it.key in written }

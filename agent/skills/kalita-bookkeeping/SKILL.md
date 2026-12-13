@@ -51,14 +51,16 @@ clients: the server already refreshes its own snapshot before every call, so thi
 4. **Write for real**, with the same `clientRequestId`/`--request-id` you would use on a retry — a
    repeated id after a crash or timeout replays the earlier recorded result instead of duplicating
    the write; a *declined* elicitation is not recorded, so retrying after a decline asks again.
-   - On a `draft`-mode connection, the write always lands in «Входящие» (the inbox) for a human to
-     review and `approve_inbox`/`reject_inbox` later in the desktop app, or via `kalita inbox
-     approve|reject` — you are not blocked waiting for that, but say so. `list_inbox` flags every
-     draft that already looks like an operation in the journal (`possibleDuplicates`); pass that on
-     to the human, and check it before an `approve_inbox` of your own. A flag with `wholeReceipt:
-     true` is about the receipt, not the line: the drafts of one `clientRequestId` added up meet
-     journal rows that are that whole receipt already — say so, and expect the human to reject the
-     drafts rather than confirm them one by one.
+   - On a `draft`-mode connection, the write always lands in «Входящие черновики» (the unified inbox)
+     for a human to review and confirm later in the desktop/Android app, or via
+     `approve_inbox`/`reject_inbox` / `kalita inbox approve|reject` — you are not blocked waiting for
+     that, but say so. Optional `receipt` / `groupId` fields on `add_operations` group expense lines
+     into a collapsible receipt card alongside `propose_receipt`. `list_inbox` flags every draft that
+     already looks like an operation in the journal (`possibleDuplicates`); pass that on to the human,
+     and check it before an `approve_inbox` of your own. A flag with `wholeReceipt: true` is about the
+     receipt, not the line: the drafts of one group / `clientRequestId` added up meet journal rows that
+     are that whole receipt already — say so, and expect the human to confirm/merge or reject the
+     receipt rather than confirming lines one by one.
    - On a `write`-mode connection, it goes straight into the database (subject to the elicitation
      confirmation in step 3, when the client supports it).
    - `read-only` connections cannot call `add_operations` at all — only the read tools.
@@ -120,9 +122,10 @@ yourself with `add_operations`. Send the receipt to the person's review window i
 4. `propose_receipt` (CLI: `kalita receipt propose --file receipt.json --request-id … --json`) with
    `merchant`, `date`, `currencyId`, `accountFromId`, `total` (the printed total, so the window can
    show whether the lines add up), `imagePath` (if you know the file's path) and `lines`
-   (`text`, `amount`, `budgetItemId`). Use a fresh `clientRequestId`. Tell the person a window has
-   appeared in Kalita; it needs the program to be running with that database open (it appears at
-   the next start otherwise). Do not retry or create a second proposal while it is pending.
+   (`text`, `amount`, `budgetItemId`). Use a fresh `clientRequestId`. It writes directly into the
+   unified «Входящие черновики» queue (`inbox.jsonl`) as one receipt group (`groupId = proposalId`)
+   and opens automatically in Kalita when that database is open (otherwise it stays in «Входящие
+   черновики» and opens on next start). Do not retry or create a second proposal while it is pending.
 5. `get_receipt_proposal` with `waitSeconds` (CLI: `kalita receipt get <id> --wait 120`) to learn the
    decision. `saved`: the person wrote the receipt; each line says `confirmed`, `corrected` (your
    item → their item), `added` or `removed`. `rejected`: nothing was written; the `reason` says why.

@@ -13,7 +13,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import kalita.agent.api.ReceiptProposal
 import kalita.core.DuplicateCheckMode
+import kalita.presentation.Strings
+import kalita.storage.api.SubmitResult
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 @Composable
 internal fun ReadyOperationForm(
@@ -22,6 +26,14 @@ internal fun ReadyOperationForm(
     ui: ReadyUiState,
     currentMode: OperationFormMode,
 ) {
+    val inboxId = currentMode.inboxId
+    if (inboxId != null) {
+        InboxOperationFormPane(controller, state, inboxId) {
+            ui.pendingInboxCount = controller.pendingInboxCount()
+            ui.formMode = null
+        }
+        return
+    }
     val formState by controller.operationForm.state.collectAsState()
     val onContinue: (() -> Boolean)? =
         if (currentMode.editId != null) {
@@ -58,12 +70,40 @@ internal fun ReadyOperationForm(
 }
 
 @Composable
-internal fun ReadyReceiptReview(
+internal fun InboxOperationFormPane(
     controller: AndroidAppController,
     state: AndroidAppState.Ready,
-    ui: ReadyUiState,
+    inboxId: String,
+    onDone: () -> Unit,
+) {
+    val formState by controller.operationForm.state.collectAsState()
+    AddOperationScreen(
+        title = Strings.EDIT_INBOX_DRAFT,
+        dataset = state.dataset,
+        formState = formState,
+        callbacks =
+            AddOperationCallbacks(
+                onFieldChange = controller.operationForm::updateField,
+                onSaveAndContinue = null,
+                onSaveAndClose = {
+                    val result = runCatching { controller.updateAgentInboxDraft(inboxId, formState.draft) }.getOrNull()
+                    val saved = result?.get("ok")?.jsonPrimitive?.booleanOrNull == true
+                    if (saved) onDone()
+                    saved
+                },
+                onCancel = onDone,
+                onCheckDuplicates = null,
+            ),
+    )
+}
+
+@Composable
+internal fun UnifiedReceiptReviewPane(
+    controller: AndroidAppController,
+    state: AndroidAppState.Ready,
     receipt: ReceiptProposal,
-    snoozedReceipts: MutableSet<String>,
+    onFinished: () -> Unit,
+    onLater: () -> Unit,
 ) {
     ReceiptReviewScreen(
         dataset = state.dataset,
@@ -73,29 +113,56 @@ internal fun ReadyReceiptReview(
                 frames = controller.receiptFrames(receipt),
                 readOnly = state.readOnly,
                 checkOnSave = controller.duplicateOptions().mode == DuplicateCheckMode.ON_SAVE,
+                hasBankTx = controller.inboxHasBankTx(receipt.id),
             ),
         callbacks =
             ReceiptReviewCallbacks(
                 onDeleteFrames = { controller.deleteReceiptFrames(receipt) },
                 onCheck = { model -> controller.receiptDuplicateReport(model) },
                 onPreview = { model -> controller.receiptDuplicateReport(model, includeIncompleteTotal = true) },
-                onSave = { model, plan -> controller.saveReceipt(model, plan) },
-                onReject = { model, reason ->
-                    controller.deferReceipt(model).mapCatching { _ ->
-                        val updated = controller.pendingReceipts().first { it.id == receipt.id }
-                        controller.rejectReceipt(updated, reason)
-                        ui.pendingReceipts = controller.pendingReceipts()
-                        ui.showingReceipts = ui.pendingReceipts.any { it.id !in snoozedReceipts }
+                onSave = { model, plan, matchedRowIds ->
+                    controller.saveReceipt(model, plan, matchedRowIds).also { res ->
+                        if (res is SubmitResult.Applied) onFinished()
+                    }
+                },
+                onReject = { model, reason, ignoreBankTx ->
+                    runCatching {
+                        controller.rejectReceipt(receipt.copy(reviewDraft = model.reviewDraft()), reason, ignoreBankTx)
+                        onFinished()
                     }
                 },
                 onLater = { model ->
-                    controller.deferReceipt(model).map { _ ->
-                        ui.pendingReceipts = controller.pendingReceipts()
-                        snoozedReceipts += receipt.id
-                        ui.showingReceipts = false
+                    controller.deferReceipt(model).also { res ->
+                        if (res.isSuccess) onLater()
                     }
                 },
             ),
+    )
+}
+
+@Composable
+internal fun ReadyReceiptReview(
+    controller: AndroidAppController,
+    state: AndroidAppState.Ready,
+    ui: ReadyUiState,
+    receipt: ReceiptProposal,
+    snoozedReceipts: MutableSet<String>,
+) {
+    UnifiedReceiptReviewPane(
+        controller = controller,
+        state = state,
+        receipt = receipt,
+        onFinished = {
+            ui.pendingReceipts = controller.pendingReceipts()
+            ui.pendingInboxCount = controller.pendingInboxCount()
+            ui.showingReceipts = ui.pendingReceipts.any { it.id !in snoozedReceipts }
+        },
+        onLater = {
+            ui.pendingReceipts = controller.pendingReceipts()
+            ui.pendingInboxCount = controller.pendingInboxCount()
+            snoozedReceipts += receipt.id
+            ui.showingReceipts = false
+        },
     )
 }
 

@@ -35,8 +35,8 @@ SPDX-License-Identifier: GPL-3.0-only
    "Продукты" to "Прочее" (`oftenCorrectedFrom: "Продукты"`). Use those.
 4. `propose_receipt(merchant="Пятёрочка", date=…, accountFromId=<Карта Сбер>, currencyId=…,
    total="1284.50", imagePath="/home/…/receipt.jpg", lines=[{text, amount, budgetItemId} × 7],
-   clientRequestId=<uuid>)`. Tell the human: "Открыл окно проверки чека в Kalita — проверьте статьи и
-   сохраните."
+   clientRequestId=<uuid>)`. Tell the human: "Отправил чек в «Входящие черновики» (окно проверки
+   открылось в Kalita) — проверьте статьи и сохраните."
 5. `get_receipt_proposal(proposalId, waitSeconds=120)` → `saved`, 6 operations after merging; lines:
    six `confirmed`, one `corrected` ("Кофе в зёрнах": "Продукты" → "Кафе"). Reply: "Чек сохранён.
    Вы переложили «Кофе в зёрнах» в «Кафе» — учту."

@@ -57,14 +57,15 @@ data class ReceiptReviewOptions(
     val frames: List<File>,
     val readOnly: Boolean,
     val checkOnSave: Boolean,
+    val hasBankTx: Boolean = false,
 )
 
 data class ReceiptReviewCallbacks(
     val onDeleteFrames: () -> Result<Unit>,
     val onCheck: (ReceiptReviewModel) -> DuplicateReport,
     val onPreview: (ReceiptReviewModel) -> DuplicateReport = onCheck,
-    val onSave: (ReceiptReviewModel, DuplicatePlan) -> SubmitResult,
-    val onReject: (ReceiptReviewModel, String?) -> Result<Unit>,
+    val onSave: (ReceiptReviewModel, DuplicatePlan, List<Long>) -> SubmitResult,
+    val onReject: (ReceiptReviewModel, String?, Boolean) -> Result<Unit>,
     val onLater: (ReceiptReviewModel) -> Result<Unit>,
 )
 
@@ -217,10 +218,11 @@ private fun submitReview(
     plan: DuplicatePlan,
     ui: ReviewDialogState,
     callbacks: ReceiptReviewCallbacks,
+    matchedRowIds: List<Long> = emptyList(),
 ) {
     model.duplicateWarning = null
     ui.saveError =
-        when (val result = callbacks.onSave(model, plan)) {
+        when (val result = callbacks.onSave(model, plan, matchedRowIds)) {
             is SubmitResult.Applied -> null
             is SubmitResult.Failed -> result.reason
             is SubmitResult.Conflicts -> "База изменилась, повторите: ${result.conflicts.size} конфликт(ов)"
@@ -234,11 +236,48 @@ private fun ReceiptReviewDialogs(
     callbacks: ReceiptReviewCallbacks,
 ) {
     val (dataset, model, options, ui) = ctx
+    ReceiptFrameAndDateDialogs(options, ui, model, touch, callbacks.onDeleteFrames)
+    ReceiptReviewDecisionDialogs(
+        dataset = dataset,
+        state =
+            DecisionDialogsState(
+                ui.duplicateSession,
+                ui.cleanInfo,
+                ui.truncatedInfo,
+                ui.rejecting,
+                options.hasBankTx,
+            ),
+        actions =
+            DecisionDialogsActions(
+                onDuplicateResult = { session, result ->
+                    ui.duplicateSession = null
+                    handleReviewDuplicateResult(model, session, result, ui, callbacks)
+                },
+                onDismissClean = { ui.cleanInfo = false },
+                onDismissReject = { ui.rejecting = false },
+                onConfirmReject = { reason, ignoreBankTx ->
+                    ui.rejecting = false
+                    callbacks.onReject(model, reason, ignoreBankTx).onFailure {
+                        ui.saveError = it.message ?: "Не удалось отклонить чек"
+                    }
+                },
+            ),
+    )
+}
+
+@Composable
+private fun ReceiptFrameAndDateDialogs(
+    options: ReceiptReviewOptions,
+    ui: ReviewDialogState,
+    model: ReceiptReviewModel,
+    touch: () -> Unit,
+    onDeleteFrames: () -> Result<Unit>,
+) {
     val dispatchers = remember { AppDispatchers() }
     if (ui.confirmingFrameDeletion) {
         ConfirmDeleteFramesDialog({ ui.confirmingFrameDeletion = false }) {
             ui.confirmingFrameDeletion = false
-            callbacks.onDeleteFrames().fold(
+            onDeleteFrames().fold(
                 onSuccess = {
                     ui.framesRemoved = true
                     ui.frameError = null
@@ -257,34 +296,32 @@ private fun ReceiptReviewDialogs(
             ui.pickingDate = false
         }
     }
-    ReceiptReviewDecisionDialogs(
-        dataset = dataset,
-        state = DecisionDialogsState(ui.duplicateSession, ui.cleanInfo, ui.truncatedInfo, ui.rejecting),
-        actions =
-            DecisionDialogsActions(
-                onDuplicateResult = { session, result ->
-                    ui.duplicateSession = null
-                    when (result) {
-                        DuplicateSessionResult.APPLIED -> submitReview(model, session.plan(), ui, callbacks)
-                        DuplicateSessionResult.LATER ->
-                            callbacks.onLater(model).onFailure {
-                                ui.saveError =
-                                    it.message ?: "Не удалось сохранить черновик"
-                            }
-                        DuplicateSessionResult.CANCELLED -> Unit
-                    }
-                },
-                onDismissClean = { ui.cleanInfo = false },
-                onDismissReject = { ui.rejecting = false },
-                onConfirmReject = { reason ->
-                    ui.rejecting = false
-                    callbacks.onReject(model, reason).onFailure {
-                        ui.saveError =
-                            it.message ?: "Не удалось отклонить чек"
-                    }
-                },
-            ),
-    )
+}
+
+private fun handleReviewDuplicateResult(
+    model: ReceiptReviewModel,
+    session: DuplicateSession,
+    result: DuplicateSessionResult,
+    ui: ReviewDialogState,
+    callbacks: ReceiptReviewCallbacks,
+) {
+    when (result) {
+        DuplicateSessionResult.APPLIED -> {
+            val matched =
+                model
+                    .drafts()
+                    .indices
+                    .mapNotNull { i -> session.outcome(i) as? DuplicateSession.Outcome.Merge }
+                    .flatMap { it.rows }
+                    .distinct()
+            submitReview(model, session.plan(), ui, callbacks, matched)
+        }
+        DuplicateSessionResult.LATER ->
+            callbacks.onLater(model).onFailure {
+                ui.saveError = it.message ?: "Не удалось сохранить черновик"
+            }
+        DuplicateSessionResult.CANCELLED -> Unit
+    }
 }
 
 @Composable

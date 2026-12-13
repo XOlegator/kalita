@@ -108,6 +108,7 @@ class ProposeReceiptTool(
                     status = RECEIPT_STATUS_PENDING,
                     resolution = null,
                 ),
+                dataset = dataset,
             )
         return summary(proposal, replayed = false)
     }
@@ -150,6 +151,7 @@ class ProposeReceiptTool(
         return buildJsonObject {
             put("ok", true)
             put("proposalId", p.id)
+            put("groupId", p.id)
             put("status", p.status)
             put("replayed", replayed)
             put("linesTotal", linesTotal.toPlainString())
@@ -182,6 +184,7 @@ class GetReceiptProposalTool(
         return buildJsonObject {
             put("ok", true)
             put("proposalId", p.id)
+            put("groupId", p.id)
             put("status", p.status)
             p.resolution?.let { r ->
                 put("resolvedAt", r.resolvedAt.toString())

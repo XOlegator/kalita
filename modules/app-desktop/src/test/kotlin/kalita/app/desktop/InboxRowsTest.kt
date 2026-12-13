@@ -5,6 +5,7 @@ package kalita.app.desktop
 
 import io.kotest.matchers.shouldBe
 import kalita.i18n.I18n
+import kalita.presentation.KalitaTranslations
 import kalita.presentation.Strings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -38,8 +39,8 @@ class InboxRowsTest {
         agentInboxRows(result, Locale.US, ZoneId.of("America/New_York")) shouldBe
             listOf(
                 listOf(
-                    "Dec 31, 2025, 7:00:00\u202fPM",
-                    "Jan 2, 2026",
+                    "12/31/25, 7:00:00\u202fPM",
+                    "1/2/26",
                     "10.00",
                     "RUB",
                     "Expense",
@@ -116,5 +117,20 @@ class InboxRowsTest {
     @Test
     fun `empty inbox has no rows`() {
         agentInboxRows(Json.parseToJsonElement("""{"entries":[]}""").jsonObject) shouldBe emptyList()
+    }
+
+    @Test
+    fun `russian language uses numeric dd MM yyyy format regardless of host format locale`() {
+        KalitaTranslations.ensureInitialized()
+        I18n.setLanguage("ru")
+        val result =
+            Json
+                .parseToJsonElement(
+                    """{"entries":[{"id":"draft-ru","createdAt":"2026-12-13T20:53:46Z","device":"agent:test",""" +
+                        """"clientRequestId":"req-ru","preview":{"date":"2026-11-29","amount":"500.00"}}]}""",
+                ).jsonObject
+        val row = agentInboxRows(result, zone = ZoneId.of("UTC")).single()
+        row[INBOX_COL_CREATED] shouldBe "13.12.2026, 20:53:46"
+        row[INBOX_COL_DATE] shouldBe "29.11.2026"
     }
 }

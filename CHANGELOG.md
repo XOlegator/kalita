@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/XOlegator/kalita/compare/v0.25.1...v0.26.0) (2026-12-13)
+
+
+### Features
+
+* **inbox:** unify agent, receipt, and bank drafts into one inbox ([#191](https://github.com/XOlegator/kalita/issues/191)) ([af38df7](https://github.com/XOlegator/kalita/commit/af38df7887092c220b40886d3e0546ef2af7ebc3))
+
 ## [0.25.1](https://github.com/XOlegator/kalita/compare/v0.25.0...v0.25.1) (2026-12-12)
 
 

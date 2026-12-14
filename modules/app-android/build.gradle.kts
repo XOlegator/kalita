@@ -33,9 +33,10 @@ val patchJackcessForAndroid =
 // per-build-type names like "debugRuntimeClasspath"/"debugAndroidTestRuntimeClasspath" — not
 // plain buckets like "runtimeClasspath", which aren't themselves resolvable. `matching` +
 // `configureEach` reacts once a matching configuration actually appears, instead of requiring it
-// to already exist. Matches every "*RuntimeClasspath" (debug/release *and* androidTest) — stage
-// 10's start (dev_plan.md Этап 10 addendum) wires storage-mdb into `main` itself, not just the
-// stage 0.4 PoC's instrumented tests, so the exclusion has to cover the real app's own runtime too.
+// to already exist. Matches every "*RuntimeClasspath" (debug/release, androidTest AND the unit
+// tests' own, which extends the debug one) — stage 10's start (dev_plan.md Этап 10 addendum)
+// wires storage-mdb into `main` itself, not just the stage 0.4 PoC's instrumented tests, so the
+// exclusion has to cover the real app's own runtime too.
 configurations.matching { it.name.endsWith("RuntimeClasspath") }.configureEach {
     // The unpatched jar would otherwise still arrive transitively via storage-mdb's own
     // `implementation(libs.jackcess)` — excluded here, not at compile time, since the public API
@@ -83,7 +84,9 @@ dependencies {
     add("jackcessForPatch", jackcessLibrary)
     // runtimeOnly (not androidTestRuntimeOnly): AGP's variant configuration hierarchy fans this out
     // to every build type's own *RuntimeOnly (debugRuntimeOnly, releaseRuntimeOnly) as well as
-    // androidTest's, so the one patched jar now covers all of them, matching the broadened
-    // exclusion above.
+    // androidTest's — and to the unit tests' runtime, which extends the debug one. The patched jar
+    // works everywhere because the kalita.androidshim.* classes its bytecode calls live in the
+    // main source set (see SystemLoggerShim.kt), so they travel with the app's own classes — on a
+    // device and in the desktop-JVM unit tests alike.
     add("runtimeOnly", files(patchJackcessForAndroid.map { it.outputJar.get().asFile }))
 }

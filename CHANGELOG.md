@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/XOlegator/kalita/compare/v0.27.0...v0.28.0) (2026-12-14)
+
+
+### Features
+
+* refine Android and desktop operation UX, calculator, and inbox ([#195](https://github.com/XOlegator/kalita/issues/195)) ([10af8db](https://github.com/XOlegator/kalita/commit/10af8dbad81b767a98c301c66399ff9d9dd2eac9))
+
 ## [0.27.0](https://github.com/XOlegator/kalita/compare/v0.26.0...v0.27.0) (2026-12-13)
 
 

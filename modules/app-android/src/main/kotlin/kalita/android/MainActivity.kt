@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
         // Must come before super.onCreate() (the library's own documented order) — reads
         // Theme.Kalita.Starting's windowSplashScreenAnimatedIcon/postSplashScreenTheme attributes
         // from the manifest-set Activity theme and swaps back to Theme.Kalita once this hands off.
-        installSplashScreen()
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
         // Android 15+ (targetSdk 36) draws content edge-to-edge unconditionally regardless of this
         // call — explicit here so system bar icon contrast tracks the app's own light/dark choice
@@ -77,13 +77,28 @@ class MainActivity : ComponentActivity() {
         // content/buttons landing under the status/navigation bars is KalitaApp's safeDrawingPadding.
         enableEdgeToEdge()
         controller = AndroidAppController(filesDir, AndroidSecretStore(applicationContext))
+        var startupLoading by mutableStateOf(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setKeepOnScreenCondition { startupLoading }
+        }
         // FR-A1/FR-S2: "the last database opens at launch" — reopens the previous run's Nextcloud
         // location if its password is still in the SecretStore, else Data.mdb if one is in app
-        // storage, instead of always starting at the picker. openIfExists() is now suspend (it can
-        // hit the network) — lifecycleScope.launch, not a blocking call, so onCreate()/setContent
-        // don't wait on it; the UI just starts at NoDatabase until the StateFlow updates.
-        lifecycleScope.launch { controller.openIfExists() }
-        setContent { KalitaApp(controller) }
+        // storage, instead of always starting at the picker. openIfExists() is suspend (it can hit
+        // the network); startupLoading keeps the looping splash active until it finishes.
+        lifecycleScope.launch {
+            try {
+                controller.openIfExists()
+            } finally {
+                startupLoading = false
+            }
+        }
+        setContent {
+            if (startupLoading) {
+                LoadingSplashScreen()
+            } else {
+                KalitaApp(controller)
+            }
+        }
     }
 
     // Found while verifying the back-navigation fix above on a real device: finishing the
@@ -141,7 +156,6 @@ private fun KalitaApp(controller: AndroidAppController) {
     var syncing by remember { mutableStateOf(false) }
     var pickingLanguage by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val snoozedReceipts = remember { mutableSetOf<String>() }
     var receiptImportTick by remember { mutableIntStateOf(0) }
 
@@ -155,18 +169,7 @@ private fun KalitaApp(controller: AndroidAppController) {
             },
         )
     // FR-A7: one round trip (push the queue, pull what is newer). A no-op for databases that never sync.
-    val syncNow: () -> Unit = {
-        if (!syncing) {
-            scope.launch {
-                syncing = true
-                try {
-                    controller.syncNow()
-                } finally {
-                    syncing = false
-                }
-            }
-        }
-    }
+    val syncNow = rememberSyncCallback(controller) { syncing = it }
 
     val env =
         ReadyHostEnv(
@@ -181,20 +184,59 @@ private fun KalitaApp(controller: AndroidAppController) {
     MaterialTheme(colorScheme = kalitaColorScheme(isSystemInDarkTheme())) {
         CompositionLocalProvider(LocalTranslationRevision provides translationSnapshot.revision) {
             Surface(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-                    KalitaScreenContent(appState, controller, env)
-                    if (pickingLanguage) {
-                        AndroidLanguageDialog(
-                            translationSnapshot.configuredChoice,
-                            {
-                                controller.setLanguageChoice(it)
-                                pickingLanguage = false
-                            },
-                        ) { pickingLanguage = false }
+                if (appState is AndroidAppState.Loading) {
+                    LoadingSplashScreen()
+                } else {
+                    KalitaMainContent(appState, controller, env) {
+                        if (pickingLanguage) {
+                            AndroidLanguageDialog(
+                                translationSnapshot.configuredChoice,
+                                {
+                                    controller.setLanguageChoice(it)
+                                    pickingLanguage = false
+                                },
+                            ) { pickingLanguage = false }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun rememberSyncCallback(
+    controller: AndroidAppController,
+    onSyncingChange: (Boolean) -> Unit,
+): () -> Unit {
+    val scope = rememberCoroutineScope()
+    var running by remember { mutableStateOf(false) }
+    return {
+        if (!running) {
+            scope.launch {
+                running = true
+                onSyncingChange(true)
+                try {
+                    controller.syncNow()
+                } finally {
+                    running = false
+                    onSyncingChange(false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KalitaMainContent(
+    appState: AndroidAppState,
+    controller: AndroidAppController,
+    env: ReadyHostEnv,
+    overlay: @Composable () -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
+        KalitaScreenContent(appState, controller, env)
+        overlay()
     }
 }
 
@@ -205,6 +247,7 @@ private fun KalitaScreenContent(
     env: ReadyHostEnv,
 ) {
     when (appState) {
+        is AndroidAppState.Loading -> LoadingSplashScreen()
         is AndroidAppState.NoDatabase ->
             OpenPrompt(onOpen = env.launchers.openDatabase, onOpenLanguage = env.onOpenLanguage)
         is AndroidAppState.Error ->

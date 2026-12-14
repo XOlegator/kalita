@@ -5,6 +5,7 @@ package kalita.app.desktop
 
 import io.qt.gui.QBrush
 import kalita.core.OperationKind
+import kalita.i18n.I18n
 import kalita.presentation.DesktopStrings
 import kalita.presentation.Strings
 import kotlinx.serialization.json.JsonObject
@@ -43,7 +44,7 @@ internal val agentIdColumn: Int
 
 internal fun agentInboxRows(
     result: JsonObject,
-    locale: Locale = Locale.getDefault(Locale.Category.FORMAT),
+    locale: Locale = I18n.currentLocale,
     zone: ZoneId = ZoneId.systemDefault(),
 ): List<List<String>> =
     result.getValue("entries").jsonArray.map { element ->
@@ -71,32 +72,39 @@ internal fun agentInboxRows(
     }
 
 internal fun formatInboxTimestamp(
+    instant: Instant,
+    locale: Locale = I18n.currentLocale,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String =
+    DateTimeFormatter
+        .ofLocalizedDateTime(FormatStyle.SHORT, FormatStyle.MEDIUM)
+        .withLocale(locale)
+        .format(instant.atZone(zone))
+
+internal fun formatInboxTimestamp(
     iso: String,
-    locale: Locale = Locale.getDefault(Locale.Category.FORMAT),
+    locale: Locale = I18n.currentLocale,
     zone: ZoneId = ZoneId.systemDefault(),
 ): String =
     runCatching {
-        DateTimeFormatter
-            .ofLocalizedDateTime(FormatStyle.MEDIUM)
-            .withLocale(locale)
-            .format(Instant.parse(iso).atZone(zone))
+        formatInboxTimestamp(Instant.parse(iso), locale, zone)
     }.getOrDefault(iso)
 
 internal fun formatInboxDate(
     iso: String,
-    locale: Locale = Locale.getDefault(Locale.Category.FORMAT),
+    locale: Locale = I18n.currentLocale,
 ): String =
     runCatching {
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(LocalDate.parse(iso))
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale).format(LocalDate.parse(iso))
     }.getOrDefault(iso)
 
 internal fun formatInboxLocalDate(
     date: LocalDate?,
-    locale: Locale = Locale.getDefault(Locale.Category.FORMAT),
+    locale: Locale = I18n.currentLocale,
 ): String =
     date
         ?.let {
-            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(it)
+            DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(locale).format(it)
         }.orEmpty()
 
 internal fun operationKindBackgroundBrush(

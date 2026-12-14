@@ -278,7 +278,7 @@ internal fun rebuildMainWindowRecentMenu(
     val recent = settings.recentDatabases
     recentMenu.setEnabled(recent.isNotEmpty())
     for (path in recent) {
-        recentMenu.addAction(File(path).name)?.let { action ->
+        recentMenu.addAction(path)?.let { action ->
             action.setToolTip(path)
             val filePath = path
             action.triggered.connect(QMetaObject.Slot0 { window.openFile(File(filePath)) })

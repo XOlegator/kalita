@@ -34,6 +34,8 @@ import java.io.File
 import java.time.LocalDateTime
 
 sealed interface AndroidAppState {
+    data object Loading : AndroidAppState
+
     data object NoDatabase : AndroidAppState
 
     data class Ready(
@@ -78,7 +80,12 @@ class AndroidAppController(
     /** The name of the rate source, for the load dialog's caption. */
     val rateSourceName: String get() = rateSource.sourceName
 
-    private val _state = MutableStateFlow<AndroidAppState>(AndroidAppState.NoDatabase)
+    internal val databaseFile: File = File(filesDir, "Data.mdb")
+
+    private val _state =
+        MutableStateFlow(
+            if (hasSavedDatabase()) AndroidAppState.Loading else AndroidAppState.NoDatabase,
+        )
     val state: StateFlow<AndroidAppState> = _state.asStateFlow()
 
     /** FR-A7: where the open database stands against the server; `null` while none is open. Only the
@@ -94,7 +101,6 @@ class AndroidAppController(
 
     internal var session: StorageSession? = null
     internal var agentDataDirectory: File? = null
-    internal val databaseFile: File = File(filesDir, "Data.mdb")
 
     /** Network seam of [recognizeReceipt]; tests replace it. */
     internal var visionTransport: VisionTransport = HttpVisionTransport
@@ -122,8 +128,15 @@ class AndroidAppController(
         _state.value = AndroidAppState.Ready(sess.status is SyncStatus.ReadOnly, dataset)
     }
 
+    /** Returns whether a previously opened local or Nextcloud database exists for auto-reopening on launch. */
+    internal fun hasSavedDatabase(): Boolean = rememberedNextcloudLocation() != null || databaseFile.isFile
+
     internal fun setStateError(message: String) {
         _state.value = AndroidAppState.Error(message)
+    }
+
+    internal fun setStateNoDatabase() {
+        _state.value = AndroidAppState.NoDatabase
     }
 
     internal fun setSyncStatus(status: SyncStatus?) {
@@ -137,13 +150,15 @@ class AndroidAppController(
         publish(sess)
     }
 
+    fun closeDatabase() = resetSession(AndroidAppState.NoDatabase)
+
     @Synchronized
-    fun closeDatabase() {
+    internal fun resetSession(nextState: AndroidAppState) {
         session?.close()
         session = null
         agentDataDirectory = null
         _syncStatus.value = null
-        _state.value = AndroidAppState.NoDatabase
+        _state.value = nextState
     }
 
     internal fun submitChange(

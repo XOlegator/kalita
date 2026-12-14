@@ -40,10 +40,14 @@ internal class InboxDialog(
             setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
             setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
             setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-            setRootIsDecorated(true)
+            setRootIsDecorated(false)
             setAlternatingRowColors(true)
             setUniformRowHeights(true)
-            header()?.setStretchLastSection(true)
+            header()?.apply {
+                setStretchLastSection(true)
+                setSectionsMovable(true)
+                setFirstSectionMovable(true)
+            }
             setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         }
     internal val recovery = createRecoveryTable()
@@ -118,12 +122,14 @@ internal class InboxDialog(
         reconcileButton.setVisible(false)
         val ready = controller.state.value as? AppState.Ready
         if (ready == null) {
+            agents.setRootIsDecorated(false)
             treeModel.setNodes(emptyList(), Dataset.EMPTY)
             return
         }
         runCatching {
             checkNotNull(controller.unifiedInbox()) to agentInboxRows(controller.agentInboxRecovery())
         }.onSuccess { (snap, recoveryRows) ->
+            agents.setRootIsDecorated(snap.receiptCount > 0)
             treeModel.setNodes(snap.nodes, ready.dataset)
             for (col in agentHeaders.indices) agents.resizeColumnToContents(col)
             populateRecoveryTable(recovery, recoveryRows)
@@ -138,6 +144,7 @@ internal class InboxDialog(
             )
             recoveryStatus.setText(InboxUiStrings.INBOX_RECOVERY_HINT)
         }.onFailure {
+            agents.setRootIsDecorated(false)
             treeModel.setNodes(emptyList(), ready.dataset)
             agentStatus.setText(DesktopStrings.inboxLoadFailed(it.message ?: it.toString()))
             recoveryStatus.setText(DesktopStrings.recoveryLoadFailed(it.message ?: it.toString()))

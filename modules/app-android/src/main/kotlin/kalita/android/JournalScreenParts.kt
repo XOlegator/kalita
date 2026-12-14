@@ -16,10 +16,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -44,6 +46,8 @@ import kalita.presentation.LanguageStrings
 import kalita.presentation.Strings
 
 private const val MENU_DARK_CONTAINER_ARGB = 0xFF353A41L
+private const val ADD_BUTTON_DARK_BG_ARGB = 0xFF668FE9L
+private const val ADD_BUTTON_DARK_FG_ARGB = 0xFFF4F6F8L
 
 private data class MultiSelectChipModel<T>(
     val label: String,
@@ -74,7 +78,16 @@ internal fun JournalTopBar(
                     Icon(painterResource(R.drawable.material_photo_camera), contentDescription = null)
                     Text(" ${AndroidUiStrings.RECEIPT_BUTTON}")
                 }
-                IconButton(onClick = actions.onAddOperation) {
+                val addButtonColors =
+                    if (darkJournal) {
+                        IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color(ADD_BUTTON_DARK_BG_ARGB),
+                            contentColor = Color(ADD_BUTTON_DARK_FG_ARGB),
+                        )
+                    } else {
+                        IconButtonDefaults.filledIconButtonColors()
+                    }
+                FilledIconButton(onClick = actions.onAddOperation, colors = addButtonColors) {
                     Icon(painterResource(R.drawable.material_add_circle), contentDescription = Strings.ADD)
                 }
             }
@@ -172,6 +185,10 @@ private fun JournalNavigationMenuItems(
     DropdownMenuItem(
         text = { Text(AppStrings.MENU_OPEN_FROM_NEXTCLOUD) },
         onClick = runAndClose(actions.onOpenFromNextcloud),
+    )
+    DropdownMenuItem(
+        text = { Text(AndroidUiStrings.OPEN_DATABASE_MENU) },
+        onClick = runAndClose(actions.onOpenOtherDatabase),
     )
     DropdownMenuItem(
         text = { Text(LanguageStrings.MENU_LANGUAGE) },

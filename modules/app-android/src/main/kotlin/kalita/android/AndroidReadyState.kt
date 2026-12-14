@@ -12,7 +12,6 @@ import kalita.core.DuplicateCheckMode
 import kalita.core.DuplicatePlan
 import kalita.core.DuplicateSession
 import kalita.core.DuplicateSource
-import kalita.core.JournalRow
 import kalita.core.Operation
 import kalita.core.OperationDraft
 import kalita.presentation.DictKind
@@ -22,7 +21,7 @@ import kalita.storage.api.SubmitResult
 import kalita.storage.api.SyncStatus
 
 /** Which form the Compose tree should show in place of the journal, and how saving it behaves
- * (FR-A3/A4): `editId == null` is a fresh insert — a plain "Добавить", or "Копировать" pre-filled
+ * (FR-A3/A4): `editId == null` is a fresh insert — a plain "Add", or "Copy" pre-filled
  * from an existing row — while non-null overwrites that same row instead. */
 internal data class OperationFormMode(
     val editId: Long? = null,
@@ -46,7 +45,6 @@ internal class ReadyUiState(
 ) {
     var chips by mutableStateOf(JournalChipSelection())
     var formMode by mutableStateOf<OperationFormMode?>(null)
-    var detailRow by mutableStateOf<JournalRow?>(null)
     var showingSaldo by mutableStateOf(false)
     var showingDuplicateCheck by mutableStateOf(false)
     var nextcloudSetup by mutableStateOf<NextcloudSetupMode?>(null)
@@ -57,6 +55,7 @@ internal class ReadyUiState(
     var showingReceipts by mutableStateOf(false)
     var recognizedId by mutableStateOf<String?>(null)
     var askNextReceipt by mutableStateOf(false)
+    var scrollToOperationId by mutableStateOf<Long?>(null)
 
     /** Runs the duplicate control (in the mode's setting) and then [after]'s save;
      * true when accepted right away or when the resolution dialog took over. */
@@ -149,6 +148,8 @@ internal fun buildDictionaryCallbacks(
         onLookupRate = { name, cbId -> controller.lookupNewCurrencyRate(name, cbId) },
         onOpenRates = onOpenRates,
         onSetBaseCurrency = controller::setBaseCurrency,
+        onAddAccount = { name, closedOn -> controller.addAccount(name, closedOn) },
+        onSetAccountClosingDate = controller::setAccountClosingDate,
     )
 
 private data class NewDictionaryItemArgs(
@@ -208,17 +209,27 @@ private fun restoreDictionaryItem(
         DictionaryKind.BudgetItems -> controller.restoreBudgetItem(id)
     }
 
+internal data class ManualSaveOutcome(
+    val saved: Boolean,
+    val operationId: Long? = null,
+)
+
 internal fun submitManualOperation(
     controller: AndroidAppController,
     editId: Long?,
     draft: OperationDraft,
     plan: DuplicatePlan,
-): Boolean {
+): ManualSaveOutcome {
     val result =
         if (editId != null) {
             controller.updateOperation(editId, draft, plan)
         } else {
             controller.addOperation(draft, plan)
         }
-    return result is SubmitResult.Applied
+    return if (result is SubmitResult.Applied) {
+        val operationId = editId ?: result.tempKeys.values.lastOrNull() ?: plan.updates.keys.firstOrNull()
+        ManualSaveOutcome(saved = true, operationId = operationId)
+    } else {
+        ManualSaveOutcome(saved = false)
+    }
 }

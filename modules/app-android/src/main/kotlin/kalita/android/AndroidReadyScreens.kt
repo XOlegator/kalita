@@ -6,6 +6,7 @@ package kalita.android
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,38 +37,29 @@ internal fun ReadyOperationForm(
         return
     }
     val formState by controller.operationForm.state.collectAsState()
-    val onContinue: (() -> Boolean)? =
-        if (currentMode.editId != null) {
-            null
-        } else {
-            {
-                val kind = formState.draft.typeId?.let { state.dataset.operationType(it)?.kind }
-                ui.checkAndSave(null) { plan ->
-                    val saved = submitManualOperation(controller, null, formState.draft, plan)
-                    if (saved) controller.operationForm.newOperation(kind)
-                    saved
-                }
-            }
-        }
-    AddOperationScreen(
-        title = currentMode.title,
-        dataset = state.dataset,
-        formState = formState,
-        callbacks =
-            AddOperationCallbacks(
-                onFieldChange = controller.operationForm::updateField,
-                onSaveAndContinue = onContinue,
-                onSaveAndClose = {
-                    ui.checkAndSave(currentMode.editId) { plan ->
-                        val saved = submitManualOperation(controller, currentMode.editId, formState.draft, plan)
-                        if (saved) ui.formMode = null
-                        saved
-                    }
-                },
-                onCancel = { ui.formMode = null },
-                onCheckDuplicates = { ui.showDuplicatePreview(currentMode.editId) },
-            ),
-    )
+    key(currentMode.editId, currentMode.inboxId, currentMode.title) {
+        AddOperationScreen(
+            title = currentMode.title,
+            dataset = state.dataset,
+            formState = formState,
+            callbacks =
+                AddOperationCallbacks(
+                    onFieldChange = controller.operationForm::updateField,
+                    onSave = {
+                        ui.checkAndSave(currentMode.editId) { plan ->
+                            val outcome = submitManualOperation(controller, currentMode.editId, formState.draft, plan)
+                            if (outcome.saved) {
+                                ui.scrollToOperationId = outcome.operationId
+                                ui.formMode = null
+                            }
+                            outcome.saved
+                        }
+                    },
+                    onCancel = { ui.formMode = null },
+                    onCheckDuplicates = { ui.showDuplicatePreview(currentMode.editId) },
+                ),
+        )
+    }
 }
 
 @Composable
@@ -85,8 +77,7 @@ internal fun InboxOperationFormPane(
         callbacks =
             AddOperationCallbacks(
                 onFieldChange = controller.operationForm::updateField,
-                onSaveAndContinue = null,
-                onSaveAndClose = {
+                onSave = {
                     val result = runCatching { controller.updateAgentInboxDraft(inboxId, formState.draft) }.getOrNull()
                     val saved = result?.get("ok")?.jsonPrimitive?.booleanOrNull == true
                     if (saved) onDone()

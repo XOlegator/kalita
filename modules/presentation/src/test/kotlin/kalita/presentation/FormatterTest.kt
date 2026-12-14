@@ -69,4 +69,23 @@ class FormatterTest {
         Formatter.parseAmount("") shouldBe null
         Formatter.parseAmount("abc") shouldBe null
     }
+
+    @Test
+    fun `editableAmount shows 2 decimals by default and keeps up to 4 significant decimals`() {
+        KalitaTranslations.ensureBuiltInsLoaded()
+        I18n.setLanguage("ru")
+        Formatter.editableAmount(BigDecimal("285.0000")) shouldBe "285,00"
+        Formatter.editableAmount(BigDecimal("20000.0000")) shouldBe "20000,00"
+        Formatter.editableAmount(BigDecimal("12.3000")) shouldBe "12,30"
+        Formatter.editableAmount(BigDecimal("12.3450")) shouldBe "12,345"
+        Formatter.editableAmount(BigDecimal("12.3456")) shouldBe "12,3456"
+        Formatter.editableAmount(BigDecimal("12.34567")) shouldBe "12,3457"
+        Formatter.editableAmount(BigDecimal.ZERO) shouldBe "0,00"
+
+        I18n.setLanguage("en")
+        Formatter.editableAmount(BigDecimal("285.0000")) shouldBe "285.00"
+        Formatter.editableAmount(BigDecimal("12.3456")) shouldBe "12.3456"
+
+        Formatter.parseAmount(Formatter.editableAmount(BigDecimal("12.3456"))) shouldBe BigDecimal("12.3456")
+    }
 }

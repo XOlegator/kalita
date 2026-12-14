@@ -26,3 +26,36 @@ fun groupByDay(rows: List<JournalRow>): List<JournalDayGroup> {
         JournalDayGroup(date, dayRows, aggregate(dayRows.map { it.values.convertedAmount }, Aggregate.Sum))
     }
 }
+
+/**
+ * Returns the `LazyColumn` item index of [operationId] inside [groups], accounting for one
+ * sticky day header item before each group's rows, or `null` if [operationId] is absent.
+ */
+fun journalLazyItemIndex(
+    groups: List<JournalDayGroup>,
+    operationId: Long,
+): Int? {
+    var index = 0
+    for (group in groups) {
+        index += 1 // Skip this group's stickyHeader item.
+        val rowOffset = group.rows.indexOfFirst { it.operation.id == operationId }
+        if (rowOffset >= 0) return index + rowOffset
+        index += group.rows.size
+    }
+    return null
+}
+
+/**
+ * Computes the number of older rows to load (in multiples of [pageSize], capped at [totalOlder])
+ * so the item at [olderIndex] becomes visible.
+ */
+fun requiredOlderRowsCount(
+    olderIndex: Int,
+    pageSize: Int,
+    totalOlder: Int,
+): Int {
+    if (olderIndex < 0 || pageSize <= 0 || totalOlder <= 0) return 0
+    val needed = olderIndex + 1
+    val pages = (needed + pageSize - 1) / pageSize
+    return (pages * pageSize).coerceAtMost(totalOlder)
+}

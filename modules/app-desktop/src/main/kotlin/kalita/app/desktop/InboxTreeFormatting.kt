@@ -16,10 +16,7 @@ import kalita.presentation.ImportUiStrings
 import kalita.presentation.InboxUiStrings
 import kalita.presentation.Strings
 import java.math.RoundingMode
-import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import java.util.Locale
 
 internal const val INBOX_COL_CREATED = 0
@@ -59,7 +56,7 @@ internal fun inboxRowDisplayText(
             ).getOrElse(col) { "" }
         is InboxTreeRow.Single ->
             entryCells(
-                createdText = formatInstantText(row.node.createdAt, ctx),
+                createdText = formatInboxTimestamp(row.node.createdAt, ctx.locale, ctx.zone),
                 entry = row.node.entry,
                 duplicateHint = row.node.duplicateHint,
                 ctx = ctx,
@@ -104,7 +101,7 @@ private fun groupCells(
     ctx: InboxFormatContext,
 ): List<String> =
     listOf(
-        formatInstantText(node.createdAt, ctx),
+        formatInboxTimestamp(node.createdAt, ctx.locale, ctx.zone),
         formatInboxLocalDate(node.date, ctx.locale),
         Formatter.amount(node.totalAmount),
         ctx.dataset
@@ -161,12 +158,3 @@ private fun entryCells(
         entry.id,
     )
 }
-
-private fun formatInstantText(
-    instant: Instant,
-    ctx: InboxFormatContext,
-): String =
-    DateTimeFormatter
-        .ofLocalizedDateTime(FormatStyle.MEDIUM)
-        .withLocale(ctx.locale)
-        .format(instant.atZone(ctx.zone))

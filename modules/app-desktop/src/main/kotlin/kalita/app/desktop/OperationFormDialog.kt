@@ -61,7 +61,7 @@ class OperationFormDialog(
     internal val counterpartyCombo = QComboBox()
     internal val accountFromCombo = QComboBox()
     internal val accountToCombo = QComboBox()
-    internal val budgetItemPicker = BudgetItemPicker(controller)
+    internal val budgetItemPicker = BudgetItemPicker(controller, restrictToBranch = true)
     internal val commentField = QTextEdit()
     internal val errorLabel = QLabel()
     internal val saveButton = QPushButton(Strings.SAVE)
@@ -83,6 +83,7 @@ class OperationFormDialog(
             .filter { !it.deleted }
 
     private var saved = false
+    private var loadingForm = false
 
     /** ID of the last operation created or updated by this dialog, if any. */
     var savedOperationId: Long? = null
@@ -109,7 +110,7 @@ class OperationFormDialog(
         typeCombo.addItem("—")
         for (t in types) typeCombo.addItem(Strings.operationTypeName(t).ifEmpty { "id:${t.id}" })
         typeCombo.setToolTip(Strings.OPERATION_TYPE_AUTO_HINT)
-        typeCombo.currentIndexChanged.connect(QMetaObject.Slot1<Int> { updateAccountFieldsEnabled() })
+        typeCombo.currentIndexChanged.connect(QMetaObject.Slot1<Int> { if (!loadingForm) updateAccountFieldsEnabled() })
         layout.addRow(Strings.OPERATION_TYPE, typeCombo)
         budgetItemPicker.onTypeSuggested = { typeId ->
             val index = types.indexOfFirst { it.id == typeId }
@@ -200,17 +201,22 @@ class OperationFormDialog(
 
     private fun loadDraftToForm() {
         val draft = controller.operationForm.state.value.draft
-        selectId(typeCombo, types.map { it.id }, draft.typeId)
-        draft.amount?.let { amountField.setText(Formatter.amount(it)) } ?: amountField.clear()
-        selectId(currencyCombo, currencies.map { it.id }, draft.currencyId, offset = 0)
-        val d = draft.date ?: LocalDate.now()
-        dateEdit.setDate(QDate(d.year, d.monthValue, d.dayOfMonth))
-        selectId(counterpartyCombo, counterparties.map { it.id }, draft.counterpartyId)
-        selectId(accountFromCombo, accounts.map { it.id }, draft.accountFrom)
-        selectId(accountToCombo, accounts.map { it.id }, draft.accountTo)
-        budgetItemPicker.selectedId = draft.budgetItemId
-        commentField.setPlainText(draft.comment.orEmpty())
-        updateAccountFieldsEnabled()
+        loadingForm = true
+        try {
+            selectId(typeCombo, types.map { it.id }, draft.typeId)
+            draft.amount?.let { amountField.setText(Formatter.amount(it)) } ?: amountField.clear()
+            selectId(currencyCombo, currencies.map { it.id }, draft.currencyId, offset = 0)
+            val d = draft.date ?: LocalDate.now()
+            dateEdit.setDate(QDate(d.year, d.monthValue, d.dayOfMonth))
+            selectId(counterpartyCombo, counterparties.map { it.id }, draft.counterpartyId)
+            selectId(accountFromCombo, accounts.map { it.id }, draft.accountFrom)
+            selectId(accountToCombo, accounts.map { it.id }, draft.accountTo)
+            budgetItemPicker.selectedId = draft.budgetItemId
+            commentField.setPlainText(draft.comment.orEmpty())
+        } finally {
+            loadingForm = false
+        }
+        updateAccountFieldsEnabled(preserveOutOfBranchItemId = draft.budgetItemId)
     }
 
     private fun buildDraft(): OperationDraft {
@@ -251,16 +257,24 @@ class OperationFormDialog(
         )
     }
 
-    private fun updateAccountFieldsEnabled() {
+    private fun updateAccountFieldsEnabled(preserveOutOfBranchItemId: Long? = null) {
         val type = types.getOrNull(typeCombo.currentIndex() - 1)
-        val rules =
-            kalita.core
-                .OperationRules(
-                    (controller.state.value as? AppState.Ready)?.dataset ?: kalita.core.Dataset.EMPTY,
-                ).accountRules(type?.kind)
+        val dataset = (controller.state.value as? AppState.Ready)?.dataset ?: Dataset.EMPTY
+        val rules = kalita.core.OperationRules(dataset).accountRules(type?.kind)
         accountFromCombo.setEnabled(rules.fromEnabled)
         accountToCombo.setEnabled(rules.toEnabled)
-        budgetItemPicker.setTypeRoot(type?.budgetRootId, controller.operationForm.transferBudgetItemId(type?.id))
+        val transferItemId = controller.operationForm.transferBudgetItemId(type?.id)
+        val rootId = type?.budgetRootId
+        val tree = controller.dictionary.state.value.budgetTree
+        val itemRootId =
+            preserveOutOfBranchItemId
+                ?.let { tree.path(it).firstOrNull()?.id }
+        val itemOutsideBranch =
+            preserveOutOfBranchItemId != null &&
+                transferItemId == null &&
+                rootId != null &&
+                itemRootId != rootId
+        budgetItemPicker.setTypeRoot(if (itemOutsideBranch) null else rootId, transferItemId)
     }
 
     /** «Проверить дубли» — the on-demand preview, without deciding or saving. */

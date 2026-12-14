@@ -3,18 +3,23 @@
 
 package kalita.android
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,9 +34,10 @@ import kalita.presentation.Strings
 import java.math.BigDecimal
 
 /**
- * FR-A3's «настоящий калькулятор»: the same [CalculatorState] machine the desktop popup uses
- * (§6.4), laid out as a phone keypad. «Ok» evaluates whatever is pending and hands the number back
- * through [onResult]; the amount field is seeded from [initial].
+ * FR-A3 quick calculator: shares [CalculatorState] with the desktop popup (§6.4), using a compact
+ * 4-column keypad (without `√` and `1/x`) and a two-line display showing both the full entered
+ * expression and the live result preview. «Ok» evaluates any pending operator and passes the
+ * number back through [onResult].
  */
 @Composable
 fun CalculatorDialog(
@@ -50,9 +56,7 @@ fun CalculatorDialog(
     ) {
         val onClick = { calc = action(calc) }
         if (primary) {
-            Button(onClick = onClick, modifier = modifier) {
-                Text(label)
-            }
+            Button(onClick = onClick, modifier = modifier) { Text(label) }
         } else {
             OutlinedButton(onClick = onClick, modifier = modifier) { Text(label) }
         }
@@ -77,12 +81,7 @@ fun CalculatorDialog(
         title = { Text(Strings.CALCULATOR) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    calc.display.replace('.', ','),
-                    style = MaterialTheme.typography.headlineMedium,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                )
+                CalculatorDisplay(calc)
                 KeyRow(
                     Triple("C", false) { s -> s.clear() },
                     Triple("⌫", false) { s -> s.backspace() },
@@ -98,17 +97,45 @@ fun CalculatorDialog(
                     Triple(",", false) { s -> s.decimalPoint() },
                     Triple("=", true) { s -> s.evaluate() },
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Key("√", Modifier.weight(1f)) { it.sqrt() }
-                    Key("1/x", Modifier.weight(1f)) { it.reciprocal() }
-                }
             }
         },
         confirmButton = { TextButton(onClick = { onResult(calc.evaluate().value) }) { Text(Strings.CALCULATOR_OK) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(Strings.CANCEL) } },
     )
+}
+
+@Composable
+private fun CalculatorDisplay(calc: CalculatorState) {
+    val exprText = calc.expression.replace('.', ',')
+    val scrollState = rememberScrollState()
+    LaunchedEffect(exprText) { scrollState.scrollTo(scrollState.maxValue) }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Text(
+                    exprText,
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 1,
+                )
+            }
+            Text(
+                if (calc.hasOperation) "= ${calc.previewDisplay.replace('.', ',')}" else " ",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+            )
+        }
+    }
 }

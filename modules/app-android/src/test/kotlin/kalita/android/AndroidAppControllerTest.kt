@@ -7,6 +7,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kalita.core.JournalFilter
 import kalita.storage.mdb.createDemoFixture
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -66,6 +67,7 @@ class AndroidAppControllerTest {
         @TempDir tempDir: Path,
     ) {
         val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
+        controller.state.value.shouldBeInstanceOf<AndroidAppState.NoDatabase>()
 
         runBlocking { controller.openIfExists() }
 
@@ -73,7 +75,7 @@ class AndroidAppControllerTest {
     }
 
     @Test
-    fun `a database left over from a previous launch reopens by itself`(
+    fun `a database left over from a previous launch starts in Loading and reopens by itself`(
         @TempDir tempDir: Path,
     ) {
         val privateDir = tempDir.resolve("private").toFile().apply { mkdirs() }
@@ -82,6 +84,7 @@ class AndroidAppControllerTest {
         // would be after a real importAndOpen on an earlier run.
         createDemoFixture(File(privateDir, "Data.mdb"), operationCount = 3, softDeleteEvery = 4)
         val controller = AndroidAppController(privateDir)
+        controller.state.value.shouldBeInstanceOf<AndroidAppState.Loading>()
 
         runBlocking { controller.openIfExists() }
 
@@ -89,6 +92,26 @@ class AndroidAppControllerTest {
         state.shouldBeInstanceOf<AndroidAppState.Ready>()
         controller.journal.applyFilter(JournalFilter.NONE)
         controller.journal.state.value.rows.size shouldBe 3
+    }
+
+    @Test
+    fun `switching database via importAndOpen transitions through Loading instead of NoDatabase`(
+        @TempDir tempDir: Path,
+    ) {
+        val firstDb = createDemoFixture(tempDir.resolve("first.mdb").toFile(), operationCount = 1)
+        val secondDb = createDemoFixture(tempDir.resolve("second.mdb").toFile(), operationCount = 2)
+        val controller = AndroidAppController(tempDir.resolve("private").toFile().apply { mkdirs() })
+        firstDb.inputStream().use { controller.importAndOpen(it) }
+
+        val observed = mutableListOf<AndroidAppState>()
+        runBlocking {
+            val collector = launch { controller.state.collect { observed += it } }
+            secondDb.inputStream().use { controller.importAndOpen(it) }
+            collector.cancel()
+        }
+
+        observed.none { it is AndroidAppState.NoDatabase } shouldBe true
+        controller.state.value.shouldBeInstanceOf<AndroidAppState.Ready>()
     }
 
     @Test

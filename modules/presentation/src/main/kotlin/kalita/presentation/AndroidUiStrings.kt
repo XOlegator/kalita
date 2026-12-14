@@ -9,6 +9,7 @@ import kalita.presentation.MsgRegistry.tpl
 /** Android-specific UI strings shared through the common translation catalog. */
 object AndroidUiStrings {
     val OPEN_DATABASE_BUTTON by str("android.open_database_button", "Open database (Data.mdb)")
+    val OPEN_DATABASE_MENU by str("android.open_database_menu", "Open another database…")
     val RECEIPT_BUTTON by str("android.receipt_button", "Receipt")
     val FILTERS_DESC by str("android.filters_desc", "Filters")
     val MENU_DESC by str("android.menu_desc", "Menu")

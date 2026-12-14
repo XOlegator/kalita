@@ -11,6 +11,7 @@ import kalita.agent.api.InboxEntry
 import kalita.agent.api.ReceiptProposal
 import kalita.core.Dataset
 import kalita.core.OperationDraft
+import kalita.i18n.I18n
 import java.time.ZoneId
 import java.util.Locale
 
@@ -62,10 +63,10 @@ internal data class InboxApprovalDecision(
  * Income/Transfer drafts share the journal's green/purple row tints.
  */
 internal class InboxTreeModel(
-    locale: Locale = Locale.getDefault(Locale.Category.FORMAT),
+    private val fixedLocale: Locale? = null,
     zone: ZoneId = ZoneId.systemDefault(),
 ) : QAbstractItemModel() {
-    private var formatContext = InboxFormatContext(Dataset.EMPTY, locale, zone)
+    private var formatContext = InboxFormatContext(Dataset.EMPTY, fixedLocale ?: I18n.currentLocale, zone)
     private var roots: List<InboxTreeRow> = emptyList()
     private val childrenByGroup = HashMap<InboxTreeRow.Group, List<InboxTreeRow.Child>>()
 
@@ -74,7 +75,7 @@ internal class InboxTreeModel(
         dataset: Dataset,
     ) {
         beginResetModel()
-        formatContext = formatContext.copy(dataset = dataset)
+        formatContext = formatContext.copy(dataset = dataset, locale = fixedLocale ?: I18n.currentLocale)
         childrenByGroup.clear()
         roots =
             nodes.map { node ->

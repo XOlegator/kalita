@@ -5,17 +5,44 @@ package kalita.android
 
 import kalita.presentation.HistoryStrings
 import kalita.storage.api.SubmitResult
+import kalita.storage.api.SyncStatus
 import kalita.storage.api.Table
+import kalita.storage.api.TempKey
+import kalita.storage.local.DatabaseSettings
+import kalita.storage.local.defaultDataDirectory
+import java.time.LocalDate
 
-// --- Dictionaries (FR-A6, dev_plan.md Этап 10): view/add/edit/soft-delete, mirrors the
+// --- Dictionaries (FR-A6, dev_plan.md stage 10): view/add/edit/soft-delete, mirrors the
 // desktop AppController's dictionary CRUD 1:1 (kalita.app.desktop.AppController). The budget
-// item tree's moveUp/moveDown has no Android equivalent — FR-A6 explicitly cuts reordering
-// ("перестановки делаются на компьютере"), so only the tree-shaped add/edit/delete exist.
+// item tree's moveUp/moveDown has no Android equivalent — FR-A6 keeps tree reordering on desktop,
+// so only tree-shaped add/edit/delete exist here.
 
-fun AndroidAppController.addAccount(name: String): SubmitResult =
-    submitChange(HistoryStrings.histAddAccount(name)) { builder ->
-        builder.insert(Table.Accounts, builder.nextTempKey(), mapOf("Name" to name))
+fun AndroidAppController.addAccount(
+    name: String,
+    closedOn: LocalDate? = null,
+): SubmitResult {
+    var key: TempKey? = null
+    val result =
+        submitChange(HistoryStrings.histAddAccount(name)) { builder ->
+            key = builder.nextTempKey()
+            builder.insert(Table.Accounts, checkNotNull(key), mapOf("Name" to name))
+        }
+    if (result is SubmitResult.Applied && closedOn != null) {
+        key?.let { result.tempKeys[it] }?.let { setAccountClosingDate(it, closedOn) }
     }
+    return result
+}
+
+/** Sets or clears (`closedOn == null`) an account's closing date in per-database Kalita settings. */
+fun AndroidAppController.setAccountClosingDate(
+    accountId: Long,
+    closedOn: LocalDate?,
+) {
+    val sess = session ?: return
+    if (sess.status is SyncStatus.ReadOnly) return
+    DatabaseSettings(defaultDataDirectory(databaseFile)).setAccountClosingDate(accountId, closedOn)
+    publish(sess)
+}
 
 fun AndroidAppController.updateAccount(
     id: Long,

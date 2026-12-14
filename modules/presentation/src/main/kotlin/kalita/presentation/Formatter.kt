@@ -18,6 +18,8 @@ import java.util.Locale
  * to match journal and X-Cash conventions.
  */
 object Formatter {
+    private const val MIN_EDITABLE_SCALE = 2
+    private const val MAX_EDITABLE_SCALE = 4
     private val DATE_FMT = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
     private fun amountSymbols(): DecimalFormatSymbols {
@@ -56,6 +58,21 @@ object Formatter {
         fmt.roundingMode = roundingMode
         // Round via BigDecimal first: DecimalFormat misrounds (-1, 0) under RoundingMode.UP into "-0".
         return fmt.format(value.setScale(targetScale, roundingMode))
+    }
+
+    /**
+     * Formats [value] for an editable amount input: 2 decimal places by default, preserving up
+     * to 4 significant decimal digits when present (matching Jet 4 Currency precision), without
+     * grouping separators so cursor editing on mobile stays predictable.
+     */
+    fun editableAmount(value: BigDecimal): String {
+        val targetScale = value.stripTrailingZeros().scale().coerceIn(MIN_EDITABLE_SCALE, MAX_EDITABLE_SCALE)
+        val fmt =
+            DecimalFormat("0.${"0".repeat(targetScale)}", amountSymbols()).apply {
+                isGroupingUsed = false
+                roundingMode = RoundingMode.HALF_UP
+            }
+        return fmt.format(value.setScale(targetScale, RoundingMode.HALF_UP))
     }
 
     fun rate(value: BigDecimal): String {

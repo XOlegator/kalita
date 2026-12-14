@@ -350,4 +350,44 @@ class AndroidAppControllerDictionaryTest {
         result.shouldBeInstanceOf<SubmitResult.Failed>()
         blockingSession.close()
     }
+
+    @Test
+    fun `addAccount with closedOn and setAccountClosingDate persist in local settings across reopen`(
+        @TempDir tempDir: Path,
+    ) {
+        val privateDir = tempDir.resolve("private").toFile().apply { mkdirs() }
+        val fixture = createDemoFixture(tempDir.resolve("picked.mdb").toFile(), operationCount = 1)
+        val controller = AndroidAppController(privateDir)
+        fixture.inputStream().use { controller.importAndOpen(it) }
+
+        val closedDate = LocalDate.of(2026, 11, 30)
+        controller.addAccount("Closed account", closedDate).shouldBeInstanceOf<SubmitResult.Applied>()
+        val created = ready(controller).dataset.accounts.first { it.name == "Closed account" }
+        created.closedOn shouldBe closedDate
+        controller.dictionary.state.value.accounts
+            .first { it.id == created.id }
+            .closedOn shouldBe closedDate
+
+        val updatedDate = LocalDate.of(2026, 12, 1)
+        controller.setAccountClosingDate(created.id, updatedDate)
+        ready(controller)
+            .dataset.accounts
+            .first { it.id == created.id }
+            .closedOn shouldBe updatedDate
+
+        controller.closeDatabase()
+        val reopened = AndroidAppController(privateDir)
+        runBlocking { reopened.openIfExists() }
+        ready(reopened)
+            .dataset.accounts
+            .first { it.id == created.id }
+            .closedOn shouldBe updatedDate
+
+        reopened.setAccountClosingDate(created.id, null)
+        ready(reopened)
+            .dataset.accounts
+            .first { it.id == created.id }
+            .closedOn shouldBe null
+        reopened.closeDatabase()
+    }
 }

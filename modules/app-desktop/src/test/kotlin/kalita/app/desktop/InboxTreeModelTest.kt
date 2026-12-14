@@ -18,7 +18,9 @@ import kalita.agent.api.WriteMode
 import kalita.core.Dataset
 import kalita.core.OperationDraft
 import kalita.core.OperationKind
+import kalita.i18n.I18n
 import kalita.presentation.ImportUiStrings
+import kalita.presentation.KalitaTranslations
 import kalita.storage.mdb.createOperationFormFixture
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterAll
@@ -75,6 +77,32 @@ class InboxTreeModelTest {
             (model.data(trIdx, Qt.ItemDataRole.BackgroundRole) as QBrush).color() shouldBe
                 operationKindBackgroundBrush(OperationKind.Transfer)!!.color()
         } finally {
+            ctrl.closeDatabase()
+        }
+    }
+
+    @Test
+    fun `tree model formats Created and Date numerically for the active I18n language`(
+        @TempDir dir: Path,
+    ) {
+        KalitaTranslations.ensureInitialized()
+        I18n.setLanguage("ru")
+        val file = createOperationFormFixture(dir.resolve("Data.mdb").toFile())
+        val ctrl = AppController(AppSettings(dir.resolve("config")))
+        ctrl.openDatabase(file)
+        try {
+            val dataset = (ctrl.state.value as AppState.Ready).dataset
+            seedMixedInbox(file, dataset)
+            val snap = checkNotNull(ctrl.unifiedInbox())
+            val model = InboxTreeModel(zone = ZoneId.of("UTC"))
+            model.setNodes(snap.nodes, dataset)
+
+            val created = model.data(model.index(1, INBOX_COL_CREATED, QModelIndex()), Qt.ItemDataRole.DisplayRole)
+            val date = model.data(model.index(1, INBOX_COL_DATE, QModelIndex()), Qt.ItemDataRole.DisplayRole)
+            (created as String).matches(Regex("""\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}:\d{2}""")) shouldBe true
+            date shouldBe "11.11.2026"
+        } finally {
+            I18n.setLanguage(I18n.SYSTEM_LANGUAGE)
             ctrl.closeDatabase()
         }
     }

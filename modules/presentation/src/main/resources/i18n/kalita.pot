@@ -2510,6 +2510,10 @@ msgctxt "android.open_database_button"
 msgid "Open database (Data.mdb)"
 msgstr ""
 
+msgctxt "android.open_database_menu"
+msgid "Open another database…"
+msgstr ""
+
 msgctxt "android.receipt_button"
 msgid "Receipt"
 msgstr ""

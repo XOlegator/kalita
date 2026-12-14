@@ -152,7 +152,10 @@ class MainWindow(
                 is AutoShowAgentTarget.Operation -> {
                     controller.operationForm.editOperation(next.draft)
                     val dialog = OperationFormDialog(this, controller, Strings.EDIT_INBOX_DRAFT, inboxId = next.id)
-                    if (dialog.exec() == 0) snoozedReceipts += next.id else updateFromState()
+                    val saved = dialog.exec() != 0
+                    // Draft saves stay pending in inbox.jsonl until confirmed, so snooze to avoid reopening it.
+                    snoozedReceipts += next.id
+                    if (saved) updateFromState()
                 }
             }
         } finally {

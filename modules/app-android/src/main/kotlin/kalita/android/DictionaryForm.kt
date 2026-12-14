@@ -3,14 +3,18 @@
 
 package kalita.android
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -32,17 +36,20 @@ import kalita.presentation.Formatter
 import kalita.presentation.RateStrings
 import kalita.presentation.Strings
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @Composable
 internal fun DictFormFields(
     initial: DictFormState,
-    onSubmit: (name: String, cbId: String, rate: Double?) -> Unit,
+    onSubmit: (DictFormSubmission) -> Unit,
     onCancel: () -> Unit,
     onLookupRate: suspend (name: String, cbId: String?) -> RateLookup,
 ) {
     var name by remember(initial) { mutableStateOf(initial.name) }
     var cbId by remember(initial) { mutableStateOf(initial.cbId) }
     var rate by remember(initial) { mutableStateOf("") }
+    var hasClosedDate by remember(initial) { mutableStateOf(initial.closedOn != null) }
+    var closedDate by remember(initial) { mutableStateOf(initial.closedOn ?: LocalDate.now()) }
     var rateNote by remember(initial, I18n.activeLanguageCode) { mutableStateOf(Strings.CURRENCY_RATE_HINT) }
     var fetching by remember(initial) { mutableStateOf(false) }
     var confirmNoRate by remember(initial) { mutableStateOf(false) }
@@ -51,7 +58,8 @@ internal fun DictFormFields(
     val adding = initial.id == null
     val parsedRate = parseRate(rate)
     val rateInvalid = rate.isNotBlank() && parsedRate == null
-    Column {
+    val effectiveClosedOn = if (initial.kind == DictionaryKind.Accounts && hasClosedDate) closedDate else null
+    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
@@ -59,33 +67,39 @@ internal fun DictFormFields(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (initial.kind == DictionaryKind.Accounts) {
+            DictAccountClosingSection(hasClosedDate, closedDate, { hasClosedDate = it }, { closedDate = it })
+        }
         if (isCurrency) {
-            DictCurrencyCodeField(name, cbId) { cbId = it }
-            if (adding) {
-                DictNewCurrencyRateRow(NewRateRowState(rate, rateInvalid, rateNote, fetching, name.isNotBlank()), {
-                    rate =
-                        it
-                }) {
-                    fetching = true
-                    scope.launch {
-                        lookupRateQuote(name, cbId, onLookupRate) { foundRate, note ->
-                            foundRate?.let { rate = it }
-                            rateNote = note
-                        }
-                        fetching = false
+            val rateRow = NewRateRowState(rate, rateInvalid, rateNote, fetching, name.isNotBlank())
+            DictCurrencyFieldsSection(
+                DictCurrencySectionState(name, cbId, adding, rateRow),
+                { cbId = it },
+                { rate = it },
+            ) {
+                fetching = true
+                scope.launch {
+                    lookupRateQuote(name, cbId, onLookupRate) { foundRate, note ->
+                        foundRate?.let { rate = it }
+                        rateNote = note
                     }
+                    fetching = false
                 }
             }
         }
         val needsRateConfirm = isCurrency && adding && parsedRate == null
         DictFormButtons(name.isNotBlank() && !rateInvalid, onCancel) {
-            if (needsRateConfirm) confirmNoRate = true else onSubmit(name, cbId, parsedRate)
+            if (needsRateConfirm) {
+                confirmNoRate = true
+            } else {
+                onSubmit(DictFormSubmission(name, cbId, parsedRate, effectiveClosedOn))
+            }
         }
     }
     if (confirmNoRate) {
         DictConfirmNoRateDialog({ confirmNoRate = false }) {
             confirmNoRate = false
-            onSubmit(name, cbId, null)
+            onSubmit(DictFormSubmission(name, cbId, null, effectiveClosedOn))
         }
     }
 }
@@ -93,7 +107,7 @@ internal fun DictFormFields(
 internal data class DictionaryDialogParams(
     val formState: DictFormState?,
     val confirmDelete: DictRow?,
-    val onSubmitForm: (String, String, Double?) -> Unit,
+    val onSubmitForm: (DictFormSubmission) -> Unit,
     val onClearForm: () -> Unit,
     val onClearDelete: () -> Unit,
 )
@@ -191,6 +205,61 @@ private fun DictFormButtons(
     ) {
         TextButton(onClick = onCancel) { Text(Strings.CANCEL) }
         Button(enabled = canSave, onClick = onSave) { Text(Strings.SAVE) }
+    }
+}
+
+private data class DictCurrencySectionState(
+    val name: String,
+    val cbId: String,
+    val adding: Boolean,
+    val rateRow: NewRateRowState,
+)
+
+@Composable
+private fun DictCurrencyFieldsSection(
+    state: DictCurrencySectionState,
+    onCbIdChange: (String) -> Unit,
+    onRateChange: (String) -> Unit,
+    onLookup: () -> Unit,
+) {
+    DictCurrencyCodeField(state.name, state.cbId, onCbIdChange)
+    if (state.adding) DictNewCurrencyRateRow(state.rateRow, onRateChange, onLookup)
+}
+
+/** Account closing date section (stored locally in Kalita settings, not in Data.mdb). */
+@Composable
+private fun DictAccountClosingSection(
+    hasClosedDate: Boolean,
+    closedDate: LocalDate,
+    onToggleClosed: (Boolean) -> Unit,
+    onDateChange: (LocalDate) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { onToggleClosed(!hasClosedDate) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = hasClosedDate, onCheckedChange = onToggleClosed)
+            Text(
+                Strings.ACCOUNT_CLOSED_CHECK,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        OperationDateField(
+            date = closedDate,
+            onDateChange = onDateChange,
+            label = Strings.ACCOUNT_CLOSED_ON,
+            enabled = hasClosedDate,
+        )
+        Text(
+            Strings.ACCOUNT_CLOSED_HINT,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

@@ -58,12 +58,15 @@ data class DictionaryCallbacks(
         },
     val onOpenRates: () -> Unit = {},
     val onSetBaseCurrency: (Long?) -> Unit = {},
+    val onAddAccount: (String, LocalDate?) -> kalita.storage.api.SubmitResult = { name, _ ->
+        onAdd(DictionaryKind.Accounts, null, name, null, null)
+    },
+    val onSetAccountClosingDate: (Long, LocalDate?) -> Unit = { _, _ -> },
 )
 
 data class AddOperationCallbacks(
     val onFieldChange: (OperationDraft.() -> OperationDraft) -> Unit,
-    val onSaveAndContinue: (() -> Boolean)?,
-    val onSaveAndClose: () -> Boolean,
+    val onSave: () -> Boolean,
     val onCancel: () -> Unit,
     val onCheckDuplicates: (() -> Unit)? = null,
 )
@@ -81,6 +84,14 @@ internal data class DictFormState(
     val parentId: Long? = null,
     val name: String = "",
     val cbId: String = "",
+    val closedOn: LocalDate? = null,
+)
+
+internal data class DictFormSubmission(
+    val name: String,
+    val cbId: String = "",
+    val rate: Double? = null,
+    val closedOn: LocalDate? = null,
 )
 
 internal class ReceiptReviewBodyCallbacks(

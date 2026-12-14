@@ -94,7 +94,7 @@ suspend fun AndroidAppController.openFromNextcloud(
 
 internal fun AndroidAppController.openNextcloudLocation(location: DbLocation.Nextcloud) {
     synchronized(this) {
-        closeDatabase()
+        resetSession(AndroidAppState.Loading)
         runCatching {
             val sess = NextcloudStorageProvider.open(location)
             session = sess

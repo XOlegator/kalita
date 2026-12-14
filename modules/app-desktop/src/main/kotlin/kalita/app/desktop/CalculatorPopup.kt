@@ -10,6 +10,7 @@ import io.qt.gui.QKeyEvent
 import io.qt.widgets.QFrame
 import io.qt.widgets.QGridLayout
 import io.qt.widgets.QLabel
+import io.qt.widgets.QLineEdit
 import io.qt.widgets.QPushButton
 import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
@@ -19,20 +20,15 @@ import kalita.presentation.Strings
 import java.math.BigDecimal
 
 /**
- * The amount field's quick calculator (dev_plan.md §6.4, the approved "улучшенный, компактный"
- * mockup of 2026-12-08): a compact 4-column grid of equal square buttons — √ and 1/x are gone,
- * they were the two the owner asked to drop — with "C ← % Ok" as the bottom row. Opened from the
- * "="-button inside the amount field and aligned to that field's left edge
- * ([OperationFormDialog.onOpenCalculator]).
+ * The amount field's quick calculator (dev_plan.md §6.4, the approved "improved, compact"
+ * mockup of 2026-12-08): a compact 4-column grid of equal square buttons — without √ and 1/x —
+ * with "C ← % Ok" as the bottom row and a two-line display showing both the entered expression
+ * ([expressionDisplay]) and the live calculated result ([display]).
  *
  * While it is open, the keyboard works too: digits, `.`/`,`, the four operators, `%`, clear,
- * backspace, Enter as "Ok", Esc as cancel — typed numbers and symbols land in the display, the
- * same duplication the mockups show. [onDisplay] mirrors every display change into the amount
- * field; [onDismiss] fires when the popup closes without "Ok", so the dialog can restore the
- * field's original text.
- *
- * A [Qt.WindowType.Popup] top-level widget, the same mechanism `QComboBox`'s own dropdown uses:
- * it grabs the pointer and closes itself on an outside click, with no extra wiring needed here.
+ * backspace, Enter as "Ok", Esc as cancel. [onDisplay] mirrors the current expression into the
+ * amount field; [onDismiss] fires when the popup closes without "Ok", so the dialog can restore
+ * the field's original text.
  */
 class CalculatorPopup(
     parent: QWidget?,
@@ -42,6 +38,7 @@ class CalculatorPopup(
     private val onDismiss: () -> Unit = {},
 ) : QFrame(parent, Qt.WindowType.Popup) {
     private var state = CalculatorState.seeded(initial)
+    internal val expressionDisplay = QLineEdit()
     internal val display = QLabel()
     private var accepted = false
 
@@ -52,14 +49,23 @@ class CalculatorPopup(
         outer.setContentsMargins(MARGIN, MARGIN, MARGIN, MARGIN)
         outer.setSpacing(GAP)
 
+        expressionDisplay.setReadOnly(true)
+        expressionDisplay.setFrame(false)
+        expressionDisplay.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        expressionDisplay.setAlignment(Qt.AlignmentFlag.AlignRight)
+        expressionDisplay.setStyleSheet(
+            "background: transparent; font-size: ${EXPR_FONT_PT}pt; padding: 0px $PADDING px;",
+        )
+        expressionDisplay.setFixedHeight(EXPR_HEIGHT)
+        outer.addWidget(expressionDisplay)
+
         display.setAlignment(Qt.AlignmentFlag.AlignRight, Qt.AlignmentFlag.AlignVCenter)
-        display.setStyleSheet("font-size: ${DISPLAY_FONT_PT}pt; padding: $PADDING px $PADDING px;")
+        display.setStyleSheet("font-size: ${DISPLAY_FONT_PT}pt; padding: 0px $PADDING px;")
         display.setFixedHeight(DISPLAY_HEIGHT)
         outer.addWidget(display)
 
         val grid = QGridLayout()
         grid.setSpacing(GAP)
-        // The approved layout: 7 8 9 ÷ / 4 5 6 × / 1 2 3 − / 0 ± . + — every button the same square.
         val rows: List<List<Pair<String, () -> CalculatorState>>> =
             listOf(
                 listOf(
@@ -104,7 +110,7 @@ class CalculatorPopup(
         grid.addWidget(okButton, rows.size - 1, rows.last().size)
         outer.addLayout(grid)
 
-        display.setText(state.display)
+        updateDisplays()
     }
 
     /** The keyboard half of the mockup behavior: a key press is the same as a button press. */
@@ -163,8 +169,14 @@ class CalculatorPopup(
 
     private fun apply(next: CalculatorState) {
         state = next
-        display.setText(state.display)
-        onDisplay(state.display)
+        updateDisplays()
+        onDisplay(state.expression)
+    }
+
+    private fun updateDisplays() {
+        expressionDisplay.setText(state.expression)
+        expressionDisplay.end(false)
+        display.setText(if (state.hasOperation) "= ${state.previewDisplay}" else state.previewDisplay)
     }
 
     private fun onOk() {
@@ -176,8 +188,10 @@ class CalculatorPopup(
     private companion object {
         const val MARGIN = 8
         const val GAP = 4
-        const val BUTTON_SIZE = 26
-        const val DISPLAY_HEIGHT = 28
+        const val BUTTON_SIZE = 28
+        const val EXPR_HEIGHT = 18
+        const val EXPR_FONT_PT = 9
+        const val DISPLAY_HEIGHT = 24
         const val DISPLAY_FONT_PT = 12
         const val PADDING = 2
         const val CLEAR_LABEL = "C"

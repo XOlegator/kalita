@@ -70,4 +70,33 @@ class JournalDayGroupingTest {
 
         groups[0].date shouldBe null
     }
+
+    @Test
+    fun `journalLazyItemIndex counts one sticky header per group`() {
+        val day1 = LocalDate.of(2026, 11, 7)
+        val day2 = LocalDate.of(2026, 11, 6)
+        val groups =
+            groupByDay(
+                listOf(
+                    row(10, day1, BigDecimal.ONE),
+                    row(20, day1, BigDecimal.ONE),
+                    row(30, day2, BigDecimal.ONE),
+                ),
+            )
+
+        // Group 0: header@0, id 10@1, id 20@2; Group 1: header@3, id 30@4
+        journalLazyItemIndex(groups, 10) shouldBe 1
+        journalLazyItemIndex(groups, 20) shouldBe 2
+        journalLazyItemIndex(groups, 30) shouldBe 4
+        journalLazyItemIndex(groups, 999) shouldBe null
+    }
+
+    @Test
+    fun `requiredOlderRowsCount rounds up to full page and caps at total`() {
+        requiredOlderRowsCount(olderIndex = 0, pageSize = 50, totalOlder = 120) shouldBe 50
+        requiredOlderRowsCount(olderIndex = 49, pageSize = 50, totalOlder = 120) shouldBe 50
+        requiredOlderRowsCount(olderIndex = 50, pageSize = 50, totalOlder = 120) shouldBe 100
+        requiredOlderRowsCount(olderIndex = 110, pageSize = 50, totalOlder = 120) shouldBe 120
+        requiredOlderRowsCount(olderIndex = -1, pageSize = 50, totalOlder = 120) shouldBe 0
+    }
 }

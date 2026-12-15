@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.1](https://github.com/XOlegator/kalita/compare/v0.28.0...v0.28.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* scoped item picker, saldo column colors, android shim, deps update ([#199](https://github.com/XOlegator/kalita/issues/199)) ([a600a3b](https://github.com/XOlegator/kalita/commit/a600a3bb661b8ce6e88565c5f113e2ead93dacf4))
+
 ## [0.28.0](https://github.com/XOlegator/kalita/compare/v0.27.0...v0.28.0) (2026-12-14)
 
 

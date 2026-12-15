@@ -28,6 +28,23 @@ detekt {
 dependencies {
     libs.findBundle("build-tool-security-floors").get().get().forEach {
         constraints.add("ktlint", it) { because("security floor for build tooling") }
+        // detekt's Kotlin Analysis API (2.0.0-alpha.8) pulls guava 33.3.1-jre and opentelemetry-api
+        // 1.41.0 (GHSA-xxph-c9ww-hj94, GHSA-rcgg-9c38-7xpx, GHSA-ccrj-gw8r-854m); the same floors
+        // raise them here — `detekt` is tooling-only and never ends up in a shipped app.
+        constraints.add("detekt", it) { because("security floor for build tooling") }
+    }
+}
+
+// detekt's Kotlin Analysis API also pulls org.lz4:lz4-java 1.7.1 (GHSA-vqf4-7m7x-wgfc plus the
+// seven yawkat advisories). Upstream relocated the coordinates to at.yawk.lz4:lz4-java, and the
+// relocation POM's Gradle capability aliases make plain dependency constraints fail (they either
+// clash or get dropped), so swap the module outright (catalog: build-floor-lz4).
+val lz4Floor = libs.findLibrary("build-floor-lz4").get().get()
+configurations.matching { it.name == "detekt" }.configureEach {
+    resolutionStrategy.dependencySubstitution {
+        substitute(module("org.lz4:lz4-java"))
+            .using(module("${lz4Floor.module.group}:${lz4Floor.module.name}:${lz4Floor.versionConstraint.requiredVersion}"))
+            .because("security floor: org.lz4:lz4-java is relocated to at.yawk.lz4:lz4-java")
     }
 }
 

@@ -20,6 +20,7 @@ import kalita.agent.api.budgetPath
 import kalita.core.Dataset
 import kalita.core.DuplicateReport
 import kalita.core.OperationKind
+import kalita.presentation.AppStrings
 import kalita.presentation.ReceiptDuplicateKind
 import kalita.presentation.ReceiptDuplicateTexts
 import kalita.presentation.Strings
@@ -39,6 +40,29 @@ internal fun parseReceiptAmount(s: String): BigDecimal? =
         .trim()
         .toBigDecimalOrNull()
 
+/**
+ * The operation-type branch [itemId] lives in — the topmost ancestor when it is a type's
+ * `budgetRootId`, otherwise the expense branch's root (the receipt's default kind).
+ */
+internal fun budgetBranchRootId(
+    dataset: Dataset,
+    itemId: Long?,
+): Long? {
+    val expenseRoot =
+        dataset.operationTypes
+            .firstOrNull { !it.deleted && it.kind == OperationKind.Expense }
+            ?.budgetRootId
+    if (itemId == null) return expenseRoot
+    var cur = dataset.budgetItem(itemId)
+    val seen = HashSet<Long>()
+    var root = cur?.id
+    while (cur != null && seen.add(cur.id)) {
+        root = cur.id
+        cur = dataset.budgetItem(cur.parentId)
+    }
+    return if (dataset.operationTypes.any { !it.deleted && it.budgetRootId == root }) root else expenseRoot
+}
+
 internal fun pickReceiptBudgetItem(
     parent: QWidget,
     controller: AppController,
@@ -50,20 +74,20 @@ internal fun pickReceiptBudgetItem(
     dialog.resize(ITEM_PICKER_WIDTH, ITEM_PICKER_HEIGHT)
     val layout = QVBoxLayout(dialog)
     val picker = BudgetItemPicker(controller, restrictToBranch = true)
-    picker.setTypeRoot(
-        dataset.operationTypes
-            .firstOrNull { !it.deleted && it.kind == OperationKind.Expense }
-            ?.budgetRootId,
-    )
+    // Scope the tree to the branch of the row's current статья (an agent-suggested line may point
+    // at the income branch); unknown roots fall back to the expense branch.
+    picker.setTypeRoot(budgetBranchRootId(dataset, row.budgetItemId))
     picker.selectedId = row.budgetItemId
     layout.addWidget(picker, 1)
+    // The 2026-12-11 mockups' order: the primary action on the left, accent-styled and default.
     val buttons = QHBoxLayout()
+    val select = QPushButton(AppStrings.OK)
+    select.applyAccentButtonStyle(defaultButton = true)
+    select.clicked.connect(QMetaObject.Slot0 { dialog.accept() })
+    buttons.addWidget(select)
     val cancel = QPushButton(Strings.CANCEL)
     cancel.clicked.connect(QMetaObject.Slot0 { dialog.reject() })
     buttons.addWidget(cancel)
-    val select = QPushButton("OK")
-    select.clicked.connect(QMetaObject.Slot0 { dialog.accept() })
-    buttons.addWidget(select)
     layout.addLayout(buttons)
     val accepted = dialog.exec() == QDialog.DialogCode.Accepted.value()
     if (accepted) row.budgetItemId = picker.selectedId

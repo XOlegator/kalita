@@ -11,6 +11,12 @@ import java.util.function.Supplier
 // implements (see PatchJackcessForAndroidTask, build-logic). Method/constant names mirror the
 // real API exactly — the patch task only rewrites type references in Jackcess's bytecode, it
 // does not rename methods, so the signatures here must match what Jackcess actually calls.
+//
+// Lives in the `main` source set (not androidTest): the patched jar's bytecode calls these classes
+// from every runtime that carries it — the production APK included — and the plain-JVM unit tests
+// inherit them through the main classes too. There android.jar is the mockable stub whose methods
+// throw, so every Log call below is guarded: on a device it logs as usual, in a unit test the
+// entry is silently dropped instead of failing DatabaseImpl's <clinit>.
 enum class Level { ALL, TRACE, DEBUG, INFO, WARNING, ERROR, OFF }
 
 interface Logger {
@@ -46,9 +52,14 @@ interface Logger {
 }
 
 object SystemLoggerShim {
+    /** Android log tags are limited to 23 characters — keep only the tail of Jackcess's logger name. */
+    private const val MAX_TAG_LENGTH = 23
+
     @JvmStatic
-    fun getLogger(name: String): Logger = AndroidLogger(name.takeLast(23))
+    fun getLogger(name: String): Logger = AndroidLogger(name.takeLast(MAX_TAG_LENGTH))
 }
+
+private const val OFF_PRIORITY = Int.MAX_VALUE
 
 private fun Level.toAndroidPriority(): Int =
     when (this) {
@@ -57,20 +68,23 @@ private fun Level.toAndroidPriority(): Int =
         Level.INFO -> Log.INFO
         Level.WARNING -> Log.WARN
         Level.ERROR -> Log.ERROR
-        Level.OFF -> Int.MAX_VALUE
+        Level.OFF -> OFF_PRIORITY
     }
+
+/** `android.util.Log` on a device; `null` on a JVM unit test (android.jar's throwing stub). */
+private inline fun <T> withLog(block: () -> T): T? = runCatching(block).getOrNull()
 
 private class AndroidLogger(
     private val tag: String,
 ) : Logger {
     override fun isLoggable(level: Level): Boolean =
-        level != Level.OFF && Log.isLoggable(tag, level.toAndroidPriority())
+        level != Level.OFF && (withLog { Log.isLoggable(tag, level.toAndroidPriority()) } ?: false)
 
     override fun log(
         level: Level,
         msg: String?,
     ) {
-        if (isLoggable(level)) Log.println(level.toAndroidPriority(), tag, msg ?: "null")
+        if (isLoggable(level)) withLog { Log.println(level.toAndroidPriority(), tag, msg ?: "null") }
     }
 
     override fun log(
@@ -78,7 +92,9 @@ private class AndroidLogger(
         msg: String?,
         thrown: Throwable?,
     ) {
-        if (isLoggable(level)) Log.println(level.toAndroidPriority(), tag, "$msg\n${Log.getStackTraceString(thrown)}")
+        if (isLoggable(level)) {
+            withLog { Log.println(level.toAndroidPriority(), tag, "$msg\n${Log.getStackTraceString(thrown)}") }
+        }
     }
 
     override fun log(
@@ -87,7 +103,7 @@ private class AndroidLogger(
         vararg params: Any?,
     ) {
         if (isLoggable(level)) {
-            Log.println(level.toAndroidPriority(), tag, String.format(Locale.US, msg ?: "null", *params))
+            withLog { Log.println(level.toAndroidPriority(), tag, String.format(Locale.US, msg ?: "null", *params)) }
         }
     }
 
@@ -95,7 +111,7 @@ private class AndroidLogger(
         level: Level,
         msgSupplier: Supplier<String>?,
     ) {
-        if (isLoggable(level)) Log.println(level.toAndroidPriority(), tag, msgSupplier?.get() ?: "null")
+        if (isLoggable(level)) withLog { Log.println(level.toAndroidPriority(), tag, msgSupplier?.get() ?: "null") }
     }
 
     override fun log(
@@ -104,7 +120,9 @@ private class AndroidLogger(
         thrown: Throwable?,
     ) {
         if (isLoggable(level)) {
-            Log.println(level.toAndroidPriority(), tag, "${msgSupplier?.get()}\n${Log.getStackTraceString(thrown)}")
+            withLog {
+                Log.println(level.toAndroidPriority(), tag, "${msgSupplier?.get()}\n${Log.getStackTraceString(thrown)}")
+            }
         }
     }
 }

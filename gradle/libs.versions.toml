@@ -57,8 +57,8 @@ qtjambi = "6.10.2"
 # build-logic (a separate included build, dev_plan.md §9.2) cannot read this catalog — kept here
 # only so Renovate tracks it and a human knows what to also bump in build-logic/build.gradle.kts.
 cyclonedx = "3.6.1"
-detekt = "2.0.0-alpha.7"
-ktlint-gradle = "14.2.0"
+detekt = "2.0.0-alpha.8"
+ktlint-gradle = "15.0.1"
 konsist = "1.0.0-beta.1"
 
 [libraries]
@@ -117,7 +117,7 @@ build-floor-commons-lang3 = "org.apache.commons:commons-lang3:3.22.0" # GHSA-j28
 build-floor-httpclient = "org.apache.httpcomponents:httpclient:4.5.14" # GHSA-7r82-7xv7-xcpj
 build-floor-guava = "com.google.guava:guava:33.7.2-jre"               # GHSA-xxph-c9ww-hj94
 # Pulled in by cyclonedx-core-java (via jackson-dataformat-xml/yaml) at jackson-bom 2.22.2.
-build-floor-jackson-core = "com.fasterxml.jackson.core:jackson-core:2.23.0"         # GHSA-7hhh-6rmp-j9qf, GHSA-p6pp-m3f8-5c89
+build-floor-jackson-core = "com.fasterxml.jackson.core:jackson-core:2.23.1"         # GHSA-7hhh-6rmp-j9qf, GHSA-p6pp-m3f8-5c89
 build-floor-jackson-databind = "com.fasterxml.jackson.core:jackson-databind:2.23.0" # GHSA-cxp5-3px4-pw24, GHSA-wv8q-qhhj-9h54
 # Pulled in by ktlint-cli 1.5.0 (its logback-classic is 1.3.14); the 1.3.x line ends at 1.3.16,
 # still inside the vulnerable ranges of the 2026 advisories, so the floor is on the 1.5.x line

@@ -109,14 +109,27 @@ private class SaldoTableModel : QAbstractTableModel() {
         orientation: Qt.Orientation,
         role: Int,
     ): Any? {
-        if (role != Qt.ItemDataRole.DisplayRole || orientation != Qt.Orientation.Horizontal) return null
-        return when (SALDO_COLS.getOrNull(section)) {
-            SaldoCol.Account -> Strings.ACCOUNTS_TITLE
-            SaldoCol.Currency -> Strings.CURRENCY
-            SaldoCol.Received -> Strings.RECEIVED
-            SaldoCol.Spent -> Strings.SPENT
-            SaldoCol.Balance -> Strings.BALANCE
-            null -> null
+        val col = SALDO_COLS.getOrNull(section)
+        return when {
+            orientation != Qt.Orientation.Horizontal -> null
+            // The «Концепция 01 · Итоги за период включены» mockup: the income/expense column
+            // headers carry the operation-kind colors.
+            role == Qt.ItemDataRole.ForegroundRole ->
+                when (col) {
+                    SaldoCol.Received -> QBrush(QColor(successTextColor()))
+                    SaldoCol.Spent -> QBrush(QColor(dangerTextColor()))
+                    else -> null
+                }
+            role == Qt.ItemDataRole.DisplayRole ->
+                when (col) {
+                    SaldoCol.Account -> Strings.ACCOUNTS_TITLE
+                    SaldoCol.Currency -> Strings.CURRENCY
+                    SaldoCol.Received -> Strings.RECEIVED
+                    SaldoCol.Spent -> Strings.SPENT
+                    SaldoCol.Balance -> Strings.BALANCE
+                    null -> null
+                }
+            else -> null
         }
     }
 

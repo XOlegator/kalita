@@ -128,6 +128,14 @@ build-floor-jackson-databind = "com.fasterxml.jackson.core:jackson-databind:2.23
 # ones, no 1.3.x backport).
 build-floor-logback-classic = "ch.qos.logback:logback-classic:1.5.38" # must stay in lockstep with logback-core
 build-floor-logback-core = "ch.qos.logback:logback-core:1.5.38"
+# Pulled in by detekt 2.0.0-alpha.8's Kotlin Analysis API (IntelliJ); build-tool only,
+# it never ends up in a shipped app:
+build-floor-opentelemetry-api = "io.opentelemetry:opentelemetry-api:1.67.0" # GHSA-rcgg-9c38-7xpx (fixed 1.62.0), GHSA-ccrj-gw8r-854m (fixed 1.67.0)
+# org.lz4:lz4-java relocated to the yawkat fork (the 1.8.1 relocation POM's capability aliases
+# clash with Gradle dependency constraints, so this floor is applied as a dependency
+# substitution in kalita.quality.gradle.kts, not via the bundle below); covers
+# GHSA-vqf4-7m7x-wgfc and the seven yawkat advisories.
+build-floor-lz4 = "at.yawk.lz4:lz4-java:1.16.0"
 
 [bundles]
 build-tool-security-floors = [
@@ -135,6 +143,7 @@ build-tool-security-floors = [
     "build-floor-jdom2", "build-floor-commons-lang3", "build-floor-httpclient", "build-floor-guava",
     "build-floor-jackson-core", "build-floor-jackson-databind",
     "build-floor-logback-classic", "build-floor-logback-core",
+    "build-floor-opentelemetry-api",
 ]
 
 [plugins]

@@ -18,6 +18,7 @@ import org.objectweb.asm.MethodVisitor
 import org.objectweb.asm.Opcodes
 import org.objectweb.asm.commons.ClassRemapper
 import org.objectweb.asm.commons.SimpleRemapper
+import java.time.LocalDateTime
 import java.util.jar.JarEntry
 import java.util.jar.JarFile
 import java.util.jar.JarOutputStream
@@ -53,13 +54,18 @@ abstract class PatchJackcessForAndroidTask : DefaultTask() {
 
         val output = outputJar.get().asFile
         output.parentFile.mkdirs()
+        val fixedTimestamp = LocalDateTime.of(1980, 1, 1, 0, 0, 0)
         JarFile(inputJar.get().asFile).use { jar ->
             JarOutputStream(output.outputStream()).use { out ->
-                val entries = jar.entries()
-                while (entries.hasMoreElements()) {
-                    val entry = entries.nextElement()
+                val entries = jar.entries().toList().sortedBy { it.name }
+                for (entry in entries) {
                     val bytes = jar.getInputStream(entry).use { it.readBytes() }
-                    out.putNextEntry(JarEntry(entry.name))
+                    val outEntry = JarEntry(entry.name).apply {
+                        // Fixed DOS-epoch local timestamp keeps the patched jar deterministic
+                        // across timezones and build runs (F-Droid reproducible builds).
+                        timeLocal = fixedTimestamp
+                    }
+                    out.putNextEntry(outEntry)
                     out.write(if (entry.name.endsWith(".class")) patchClass(bytes, remapper) else bytes)
                     out.closeEntry()
                 }

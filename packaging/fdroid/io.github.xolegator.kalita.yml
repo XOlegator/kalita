@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: 2026 Oleg Ekhlakov <o.ekhlakov@protonmail.com>
+# SPDX-License-Identifier: GPL-3.0-only
+
+# Reference F-Droid metadata recipe for submitting Kalita to https://gitlab.com/fdroid/fdroiddata
+# (metadata/io.github.xolegator.kalita.yml). Validated by `fdroid lint` in CI.
+#
+# Before opening the Merge Request in fdroiddata:
+#   1. Cut or re-run a release so GitHub Releases publishes Kalita-vX.Y.Z-android.apk and
+#      android-version.txt signed with the AllowedAPKSigningKeys certificate below.
+#   2. Update Builds/CurrentVersion/CurrentVersionCode to the release tag being submitted.
+
+AntiFeatures:
+  NonFreeNet:
+    en-US: >-
+      Optional receipt photo recognition can send receipt images to user-configured proprietary
+      AI APIs (such as Anthropic or OpenAI-compatible services).
+
+Categories:
+  - Money
+
+License: GPL-3.0-only
+AuthorName: Oleg Ekhlakov
+AuthorEmail: o.ekhlakov@protonmail.com
+SourceCode: https://github.com/XOlegator/kalita
+IssueTracker: https://github.com/XOlegator/kalita/issues
+Changelog: https://github.com/XOlegator/kalita/blob/HEAD/CHANGELOG.md
+
+RepoType: git
+Repo: https://github.com/XOlegator/kalita.git
+
+# Reproducible build verification (F-Droid compiles from source and compares byte-for-byte with
+# the signed APK published on GitHub Releases, then distributes the developer-signed APK):
+Binaries: https://github.com/XOlegator/kalita/releases/download/v%v/Kalita-v%v-android.apk
+AllowedAPKSigningKeys: 086fec87809bd2613b0d84a913383426fddffb0718474316180cfba18d21ccb4
+
+Builds:
+  - versionName: 0.28.1
+    versionCode: 28001
+    commit: v0.28.1
+    subdir: modules/app-android
+    sudo:
+      - apt-get update
+      - apt-get install -y openjdk-25-jdk-headless
+      - update-alternatives --auto java
+    gradle:
+      - yes
+    gradleprops:
+      - fdroid=true
+    output: build/outputs/apk/release/app-android-release-unsigned.apk
+
+AutoUpdateMode: Version v%v
+UpdateCheckMode: HTTP
+UpdateCheckData: https://github.com/XOlegator/kalita/releases/latest/download/android-version.txt|versionCode=(\d+)|.|versionName=([\d.]+)
+CurrentVersion: 0.28.1
+CurrentVersionCode: 28001

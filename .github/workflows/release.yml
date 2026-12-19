@@ -14,8 +14,9 @@ name: release
 # - .rpm: jpackage can build one (`--type rpm`), but needs `rpmbuild` and a plain (not AppDir-
 #   restructured) Qt-bundled app-image input `packageMsi`/`packageTarGz` already build from — this
 #   wants its own task, not a copy-paste of either.
-# - Android .apk / F-Droid: needs a real signing key, which isn't in this repo's secrets (same class
-#   of blocker as the PPA's own LAUNCHPAD_GPG_* secrets before those were set up).
+# - Android .apk / F-Droid: built and signed in `build-android` whenever ANDROID_KEYSTORE_BASE64
+#   (plus password/alias secrets, see docs/fdroid.md) is configured in repo secrets; when absent,
+#   `build-android` still verifies an unsigned reproducible APK without blocking desktop releases.
 # - Code signing (Windows/macOS, Q7): no certificates/setup yet.
 #
 # Added since: kalita.mcpb + kalita-bookkeeping.zip (§12.16, Linux-only server binary — no Windows/
@@ -208,9 +209,109 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.release.tag_name || inputs.source_ref || github.sha }}
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Prepare signing keystore (when configured)
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            for var in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+              if [ -z "${!var}" ]; then
+                echo "::error::$var secret is missing while ANDROID_KEYSTORE_BASE64 is set"
+                exit 1
+              fi
+            done
+            keystore="$RUNNER_TEMP/kalita-release.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > "$keystore"
+            chmod 600 "$keystore"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=$keystore" >> "$GITHUB_OUTPUT"
+          else
+            if [ "${{ github.event_name }}" = "release" ] || [ "${{ inputs.upload }}" = "true" ]; then
+              echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not configured; skipping Android APK upload (see docs/fdroid.md)"
+            else
+              echo "::notice::ANDROID_KEYSTORE_BASE64 not set; building unsigned release APK for dry-run verification"
+            fi
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android release APK and version metadata
+        env:
+          KALITA_ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          KALITA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KALITA_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KALITA_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew -Pfdroid :modules:app-android:assembleRelease :modules:app-android:writeAndroidVersionInfo
+
+      - name: Verify signed APK signature and F-Droid hygiene
+        if: steps.signing.outputs.configured == 'true'
+        run: |
+          apk="modules/app-android/build/outputs/apk/release/app-android-release.apk"
+          [ -f "$apk" ] || { echo "::error::Expected signed APK at $apk"; exit 1; }
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          [ -n "$apksigner" ] || { echo "::error::apksigner not found under $ANDROID_HOME/build-tools"; exit 1; }
+          "$apksigner" verify --verbose --print-certs "$apk"
+          if unzip -l "$apk" | grep -q "META-INF/version-control-info.textproto"; then
+            echo "::error::APK unexpectedly contains META-INF/version-control-info.textproto"
+            exit 1
+          fi
+
+      - name: Verify unsigned APK hygiene (dry-run without keystore)
+        if: steps.signing.outputs.configured != 'true'
+        run: |
+          apk="modules/app-android/build/outputs/apk/release/app-android-release-unsigned.apk"
+          [ -f "$apk" ] || { echo "::error::Expected unsigned APK at $apk"; exit 1; }
+          if unzip -l "$apk" | grep -q "META-INF/version-control-info.textproto"; then
+            echo "::error::APK unexpectedly contains META-INF/version-control-info.textproto"
+            exit 1
+          fi
+
+      - name: Collect Android release artifacts and checksums
+        if: steps.signing.outputs.configured == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/release-android"
+          version=$(jq -r '."."' .release-please-manifest.json)
+          cp modules/app-android/build/outputs/apk/release/app-android-release.apk \
+            "$RUNNER_TEMP/release-android/Kalita-v${version}-android.apk"
+          cp modules/app-android/build/outputs/version/android-version.txt \
+            "$RUNNER_TEMP/release-android/android-version.txt"
+          (cd "$RUNNER_TEMP/release-android" && sha256sum * > SHA256SUMS-android)
+
+      - name: Clean up keystore file
+        if: always() && steps.signing.outputs.configured == 'true'
+        run: rm -f "${{ steps.signing.outputs.keystore_path }}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.signing.outputs.configured == 'true'
+        with:
+          name: kalita-release-android
+          path: ${{ runner.temp }}/release-android/*
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Attach artifacts to the GitHub Release
-    needs: [build-linux, build-windows]
+    needs: [build-linux, build-windows, build-android]
     runs-on: ubuntu-24.04
     if: >-
       github.event_name == 'release' ||
@@ -230,6 +331,10 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/release"
           cat SHA256SUMS-linux SHA256SUMS-windows > SHA256SUMS
+          if [ -f SHA256SUMS-android ]; then
+            cat SHA256SUMS-android >> SHA256SUMS
+            rm SHA256SUMS-android
+          fi
           rm SHA256SUMS-linux SHA256SUMS-windows
 
       - name: Attest build provenance (SLSA)

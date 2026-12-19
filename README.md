@@ -12,6 +12,7 @@ Kotlin core shared between a Qt Widgets desktop UI (QtJambi) and a Jetpack Compo
 - **User guide** (Russian): [`docs/user/README.md`](docs/user/README.md)
 - **Translating Kalita**: [`docs/translating.md`](docs/translating.md)
 - **Connecting an AI agent**: [`docs/agents/README.md`](docs/agents/README.md)
+- **Android releases & F-Droid**: [`docs/fdroid.md`](docs/fdroid.md)
 - **Releases**: [github.com/XOlegator/kalita/releases](https://github.com/XOlegator/kalita/releases)
 
 License: GPL-3.0-only. See [LICENSE](LICENSE).

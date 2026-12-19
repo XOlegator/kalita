@@ -1,0 +1,1 @@
+Personal finance manager compatible with X-Cash Data.mdb and Nextcloud sync

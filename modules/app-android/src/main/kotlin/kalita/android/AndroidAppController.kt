@@ -80,7 +80,7 @@ class AndroidAppController(
     /** The name of the rate source, for the load dialog's caption. */
     val rateSourceName: String get() = rateSource.sourceName
 
-    internal val databaseFile: File = File(filesDir, "Data.mdb")
+    internal var databaseFile: File = resolveActiveLocalDatabaseFile(filesDir)
 
     private val _state =
         MutableStateFlow(
@@ -129,7 +129,8 @@ class AndroidAppController(
     }
 
     /** Returns whether a previously opened local or Nextcloud database exists for auto-reopening on launch. */
-    internal fun hasSavedDatabase(): Boolean = rememberedNextcloudLocation() != null || databaseFile.isFile
+    internal fun hasSavedDatabase(): Boolean =
+        rememberedNextcloudLocation() != null || databaseFile.isFile || listLocalDatabases().isNotEmpty()
 
     internal fun setStateError(message: String) {
         _state.value = AndroidAppState.Error(message)

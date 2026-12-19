@@ -19,6 +19,7 @@ import kalita.presentation.DuplicateTexts
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.SyncStatus
+import kalita.sync.NextcloudCredentials
 
 /** Which form the Compose tree should show in place of the journal, and how saving it behaves
  * (FR-A3/A4): `editId == null` is a fresh insert — a plain "Add", or "Copy" pre-filled
@@ -47,6 +48,9 @@ internal class ReadyUiState(
     var formMode by mutableStateOf<OperationFormMode?>(null)
     var showingSaldo by mutableStateOf(false)
     var showingDuplicateCheck by mutableStateOf(false)
+    var showingCreateDb by mutableStateOf(false)
+    var showingDbSwitcher by mutableStateOf(false)
+    var pendingCloudCreate by mutableStateOf<Pair<NextcloudCredentials, String>?>(null)
     var nextcloudSetup by mutableStateOf<NextcloudSetupMode?>(null)
     var manualDuplicates by mutableStateOf<ManualDuplicates?>(null)
     var duplicatePreview by mutableStateOf<String?>(null)

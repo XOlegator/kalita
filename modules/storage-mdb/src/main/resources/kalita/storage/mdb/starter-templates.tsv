@@ -1,0 +1,161 @@
+# SPDX-FileCopyrightText: 2026 Oleg Ekhlakov <o.ekhlakov@protonmail.com>
+# SPDX-License-Identifier: GPL-3.0-only
+# Localized starter database templates for Kalita (X-Cash compatible Data.mdb).
+# Format:
+#   LANG <code>
+#   TYPE <+1|-1|0> <name>
+#   CURRENCY <1=base|0=extra> <name> <cb_id>
+#   ACCOUNT <name>
+#   ITEM <+1|-1> <name[/child]>
+
+LANG	en
+TYPE	1	Income
+TYPE	-1	Expense
+TYPE	0	Transfer
+CURRENCY	1	US Dollar	USD
+CURRENCY	0	Euro	EUR
+CURRENCY	0	British Pound	GBP
+ACCOUNT	Cash
+ACCOUNT	Bank Card
+ACCOUNT	Savings
+ITEM	1	Salary
+ITEM	1	Side Income
+ITEM	1	Gifts
+ITEM	1	Interest & Dividends
+ITEM	1	Refunds
+ITEM	1	Currency Exchange
+ITEM	1	Opening Balance
+ITEM	1	Other Income
+ITEM	-1	Groceries
+ITEM	-1	Groceries/Supermarket
+ITEM	-1	Groceries/Market
+ITEM	-1	Housing & Utilities
+ITEM	-1	Housing & Utilities/Rent
+ITEM	-1	Housing & Utilities/Utilities
+ITEM	-1	Transport
+ITEM	-1	Transport/Public Transit
+ITEM	-1	Transport/Fuel & Car
+ITEM	-1	Dining Out
+ITEM	-1	Health & Pharmacy
+ITEM	-1	Clothing & Footwear
+ITEM	-1	Phone & Internet
+ITEM	-1	Home & Household
+ITEM	-1	Kids & Education
+ITEM	-1	Leisure & Hobbies
+ITEM	-1	Gifts
+ITEM	-1	Currency Exchange
+ITEM	-1	Other Expenses
+
+LANG	ru
+TYPE	1	Приход
+TYPE	-1	Расход
+TYPE	0	Перемещение
+CURRENCY	1	Рубль	RUB
+CURRENCY	0	Доллар	R01235
+CURRENCY	0	Евро	R01239
+ACCOUNT	Наличные
+ACCOUNT	Банковская карта
+ACCOUNT	Накопления
+ITEM	1	Зарплата
+ITEM	1	Подработка
+ITEM	1	Подарки
+ITEM	1	Проценты и вклады
+ITEM	1	Возвраты
+ITEM	1	Обмен валюты
+ITEM	1	Ввод остатков
+ITEM	1	Прочие доходы
+ITEM	-1	Продукты
+ITEM	-1	Продукты/Супермаркет
+ITEM	-1	Продукты/Рынок
+ITEM	-1	Жильё и коммунальные
+ITEM	-1	Жильё и коммунальные/Аренда
+ITEM	-1	Жильё и коммунальные/Коммунальные услуги
+ITEM	-1	Транспорт
+ITEM	-1	Транспорт/Общественный транспорт
+ITEM	-1	Транспорт/Топливо и авто
+ITEM	-1	Кафе и рестораны
+ITEM	-1	Здоровье и аптека
+ITEM	-1	Одежда и обувь
+ITEM	-1	Связь и интернет
+ITEM	-1	Дом и быт
+ITEM	-1	Дети и образование
+ITEM	-1	Отдых и хобби
+ITEM	-1	Подарки
+ITEM	-1	Обмен валюты
+ITEM	-1	Прочие расходы
+
+LANG	sr
+TYPE	1	Приход
+TYPE	-1	Расход
+TYPE	0	Пренос
+CURRENCY	1	Српски динар	RSD
+CURRENCY	0	Евро	EUR
+CURRENCY	0	Амерички долар	USD
+ACCOUNT	Готовина
+ACCOUNT	Платна картица
+ACCOUNT	Штедња
+ITEM	1	Плата
+ITEM	1	Додатни приход
+ITEM	1	Поклони
+ITEM	1	Камате и штедња
+ITEM	1	Повраћај
+ITEM	1	Мењачница
+ITEM	1	Почетно стање
+ITEM	1	Остали приходи
+ITEM	-1	Намирнице
+ITEM	-1	Намирнице/Супермаркет
+ITEM	-1	Намирнице/Пијаца
+ITEM	-1	Становање и рачуни
+ITEM	-1	Становање и рачуни/Кирија
+ITEM	-1	Становање и рачуни/Комуналије
+ITEM	-1	Превоз
+ITEM	-1	Превоз/Јавни превоз
+ITEM	-1	Превоз/Гориво и ауто
+ITEM	-1	Кафићи и ресторани
+ITEM	-1	Здравље и апотека
+ITEM	-1	Одећа и обућа
+ITEM	-1	Телефон и интернет
+ITEM	-1	Кућа и домаћинство
+ITEM	-1	Деца и образовање
+ITEM	-1	Одмор и хоби
+ITEM	-1	Поклони
+ITEM	-1	Мењачница
+ITEM	-1	Остали расходи
+
+LANG	sr-Latn
+TYPE	1	Prihod
+TYPE	-1	Rashod
+TYPE	0	Prenos
+CURRENCY	1	Srpski dinar	RSD
+CURRENCY	0	Evro	EUR
+CURRENCY	0	Američki dolar	USD
+ACCOUNT	Gotovina
+ACCOUNT	Platna kartica
+ACCOUNT	Štednja
+ITEM	1	Plata
+ITEM	1	Dodatni prihod
+ITEM	1	Pokloni
+ITEM	1	Kamate i štednja
+ITEM	1	Povraćaj
+ITEM	1	Menjačnica
+ITEM	1	Početno stanje
+ITEM	1	Ostali prihodi
+ITEM	-1	Namirnice
+ITEM	-1	Namirnice/Supermarket
+ITEM	-1	Namirnice/Pijaca
+ITEM	-1	Stanovanje i računi
+ITEM	-1	Stanovanje i računi/Kirija
+ITEM	-1	Stanovanje i računi/Komunalije
+ITEM	-1	Prevoz
+ITEM	-1	Prevoz/Javni prevoz
+ITEM	-1	Prevoz/Gorivo i auto
+ITEM	-1	Kafići i restorani
+ITEM	-1	Zdravlje i apoteka
+ITEM	-1	Odeća i obuća
+ITEM	-1	Telefon i internet
+ITEM	-1	Kuća i domaćinstvo
+ITEM	-1	Deca i obrazovanje
+ITEM	-1	Odmor i hobi
+ITEM	-1	Pokloni
+ITEM	-1	Menjačnica
+ITEM	-1	Ostali rashodi

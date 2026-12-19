@@ -4,9 +4,11 @@
 package kalita.android
 
 import kalita.presentation.AppStrings
+import kalita.presentation.OnboardingStrings
 import kalita.storage.api.DbLocation
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.SyncStatus
+import kalita.storage.mdb.NewDatabaseTemplate
 import kalita.sync.NextcloudCredentials
 import kalita.sync.NextcloudStorageProvider
 import kotlinx.coroutines.CancellationException
@@ -91,6 +93,32 @@ suspend fun AndroidAppController.openFromNextcloud(
 ) = withContext(ioDispatcher) {
     openNextcloudLocation(buildNextcloudLocation(credentials, remotePath))
 }
+
+/** Generates a new X-Cash-compatible `Data.mdb`, uploads it to Nextcloud without overwriting, and opens it. */
+suspend fun AndroidAppController.createInNextcloud(
+    credentials: NextcloudCredentials,
+    remotePath: String,
+    template: NewDatabaseTemplate,
+    languageCode: String,
+): SubmitResult =
+    withContext(ioDispatcher) {
+        val location = buildNextcloudLocation(credentials, remotePath)
+        when (val result = NextcloudStorageProvider.createDatabaseInNextcloud(location, template, languageCode)) {
+            is NextcloudStorageProvider.MoveResult.Moved -> {
+                openNextcloudLocation(location)
+                SubmitResult.Applied(emptyMap())
+            }
+            is NextcloudStorageProvider.MoveResult.AlreadyExistsOnServer -> {
+                setStateError(AppStrings.NEXTCLOUD_ALREADY_EXISTS)
+                SubmitResult.Failed(AppStrings.NEXTCLOUD_ALREADY_EXISTS)
+            }
+            is NextcloudStorageProvider.MoveResult.Failed -> {
+                val msg = OnboardingStrings.createFailed(result.reason)
+                setStateError(msg)
+                SubmitResult.Failed(msg)
+            }
+        }
+    }
 
 internal fun AndroidAppController.openNextcloudLocation(location: DbLocation.Nextcloud) {
     synchronized(this) {

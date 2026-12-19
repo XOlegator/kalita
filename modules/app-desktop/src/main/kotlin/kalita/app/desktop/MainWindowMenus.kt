@@ -13,6 +13,7 @@ import io.qt.widgets.QMessageBox
 import kalita.i18n.I18n
 import kalita.presentation.AppStrings
 import kalita.presentation.LanguageStrings
+import kalita.presentation.OnboardingStrings
 import kalita.presentation.Strings
 import java.io.File
 
@@ -39,6 +40,10 @@ private fun buildFileMenu(
     settings: AppSettings,
 ) {
     val fileMenu = bar.addMenu(AppStrings.MENU_FILE) ?: return
+    fileMenu.addAction(OnboardingStrings.MENU_NEW_DATABASE)?.also {
+        it.setShortcut(QKeySequence(QKeySequence.StandardKey.New))
+        it.triggered.connect(QMetaObject.Slot0 { promptWindowCreateDatabase(window, window.controllerRef, settings) })
+    }
     fileMenu.addAction(AppStrings.MENU_OPEN)?.also {
         it.setShortcut(QKeySequence(QKeySequence.StandardKey.Open))
         it.triggered.connect(QMetaObject.Slot0 { promptWindowLocalOpen(window, settings) })
@@ -56,11 +61,20 @@ private fun buildFileMenu(
         )
     }
     fileMenu.addSeparator()
-    fileMenu.addAction(AppStrings.MENU_MOVE_TO_NEXTCLOUD)?.triggered?.connect(
-        QMetaObject.Slot0 { connectWindowNextcloud(window, window.controllerRef, moveExisting = true) },
+    fileMenu.addAction(OnboardingStrings.MENU_CREATE_IN_NEXTCLOUD)?.triggered?.connect(
+        QMetaObject.Slot0 {
+            connectWindowNextcloud(window, window.controllerRef, settings, NextcloudWizardMode.CREATE_NEW)
+        },
     )
     fileMenu.addAction(AppStrings.MENU_OPEN_FROM_NEXTCLOUD)?.triggered?.connect(
-        QMetaObject.Slot0 { connectWindowNextcloud(window, window.controllerRef, moveExisting = false) },
+        QMetaObject.Slot0 {
+            connectWindowNextcloud(window, window.controllerRef, settings, NextcloudWizardMode.OPEN_EXISTING)
+        },
+    )
+    fileMenu.addAction(AppStrings.MENU_MOVE_TO_NEXTCLOUD)?.triggered?.connect(
+        QMetaObject.Slot0 {
+            connectWindowNextcloud(window, window.controllerRef, settings, NextcloudWizardMode.MOVE_EXISTING)
+        },
     )
     fileMenu.addSeparator()
     fileMenu.addAction(AppStrings.MENU_CLOSE_DATABASE)?.also {

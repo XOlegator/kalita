@@ -145,7 +145,7 @@ object KalitaTranslations {
         RateStrings.currencyCodeSuggested("")
         ReceiptStrings.receiptUnavailableItem(0L)
         DuplicateStrings.duplicatesProgress(1, 1)
-        touchObjects(DuplicateTexts, ReceiptDuplicateTexts)
+        touchObjects(DuplicateTexts, ReceiptDuplicateTexts, OnboardingStrings)
     }
 
     private fun touchObjects(vararg objects: Any) {

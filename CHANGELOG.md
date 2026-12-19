@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.28.2](https://github.com/XOlegator/kalita/compare/v0.28.1...v0.28.2) (2026-12-19)
+
+
+### Build System
+
+* **android:** add Fastlane phone screenshots and update F-Droid category ([#204](https://github.com/XOlegator/kalita/issues/204)) ([e709424](https://github.com/XOlegator/kalita/commit/e709424ba82ac7e6c485bbbd76da53b98860a905))
+* **android:** configure reproducible F-Droid builds, release signing, and Fastlane metadata ([#202](https://github.com/XOlegator/kalita/issues/202)) ([fea94c0](https://github.com/XOlegator/kalita/commit/fea94c0571df6c5cc591d7893a7fc7126a929460))
+* **deps:** floor detekt's transitive guava, opentelemetry and lz4 ([#201](https://github.com/XOlegator/kalita/issues/201)) ([dcdd2d3](https://github.com/XOlegator/kalita/commit/dcdd2d3f4b9317a65003fc5218cd54596cddf924))
+
 ## [0.28.1](https://github.com/XOlegator/kalita/compare/v0.28.0...v0.28.1) (2026-12-15)
 
 

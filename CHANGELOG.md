@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/XOlegator/kalita/compare/v0.28.2...v0.29.0) (2026-12-19)
+
+
+### Features
+
+* add first-launch wizard, new X-Cash database creation, and Nextcloud wizard ([#205](https://github.com/XOlegator/kalita/issues/205)) ([ba4715b](https://github.com/XOlegator/kalita/commit/ba4715b5875a1f819d987f09a2697328fa1138b9))
+
 ## [0.28.2](https://github.com/XOlegator/kalita/compare/v0.28.1...v0.28.2) (2026-12-19)
 
 

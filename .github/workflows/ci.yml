@@ -331,11 +331,11 @@ jobs:
           scenario82-output\scenario82.mdb
           scenario82-output\scenario82.expected.txt
 
-  fdroid-check:
-    # dev_plan.md §13.3 `fdroid-check` / stage 11: verifies the Android release APK stays
-    # byte-for-byte reproducible across independent checkout directories, checks Fastlane metadata
-    # limits, and runs `fdroid lint` + `fdroid scanner` against the reference recipe and built APK.
-    name: fdroid-check
+  android-release-apk:
+    # Verifies the Android release APK builds cleanly without desktop/Qt (`-Pfdroid`) and keeps
+    # release hygiene intact. F-Droid submission checks (`fdroid lint`/`fdroid scanner`/Fastlane)
+    # are paused after fdroid/fdroiddata!63108 was rejected due to project age.
+    name: android-release-apk
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -349,94 +349,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      - name: Build unsigned release APK twice from different paths and compare byte-for-byte
+      - name: Build unsigned Android release APK and verify hygiene
         run: |
-          dir_a="$RUNNER_TEMP/repro-build-a"
-          dir_b="$RUNNER_TEMP/repro-build-b"
-          rm -rf "$dir_a" "$dir_b"
-          mkdir -p "$dir_a" "$dir_b"
-          git archive HEAD | tar -x -C "$dir_a"
-          git archive HEAD | tar -x -C "$dir_b"
-
-          (cd "$dir_a" && ./gradlew -Pfdroid --no-build-cache --no-daemon \
-            :modules:app-android:assembleRelease :modules:app-android:writeAndroidVersionInfo)
-          (cd "$dir_b" && ./gradlew -Pfdroid --no-build-cache --no-daemon \
-            :modules:app-android:assembleRelease)
-
-          apk_a="$dir_a/modules/app-android/build/outputs/apk/release/app-android-release-unsigned.apk"
-          apk_b="$dir_b/modules/app-android/build/outputs/apk/release/app-android-release-unsigned.apk"
-          sha_a=$(sha256sum "$apk_a" | awk '{print $1}')
-          sha_b=$(sha256sum "$apk_b" | awk '{print $1}')
-          echo "Build A SHA-256: $sha_a"
-          echo "Build B SHA-256: $sha_b"
-          if [ "$sha_a" != "$sha_b" ]; then
-            echo "::error::Release APKs built from two paths are not byte-for-byte identical"
-            diff -u <(unzip -v "$apk_a") <(unzip -v "$apk_b") || true
-            exit 1
-          fi
-
-          if unzip -l "$apk_a" | grep -q "META-INF/version-control-info.textproto"; then
+          ./gradlew -Pfdroid :modules:app-android:assembleRelease
+          apk="modules/app-android/build/outputs/apk/release/app-android-release-unsigned.apk"
+          [ -f "$apk" ] || { echo "::error::Expected unsigned APK at $apk"; exit 1; }
+          if unzip -l "$apk" | grep -q "META-INF/version-control-info.textproto"; then
             echo "::error::Release APK must not contain META-INF/version-control-info.textproto"
             exit 1
           fi
-
-          ver_file="$dir_a/modules/app-android/build/outputs/version/android-version.txt"
-          grep -qE '^versionCode=[0-9]+$' "$ver_file"
-          grep -qE '^versionName=[0-9]+\.[0-9]+\.[0-9]+$' "$ver_file"
-          cp "$apk_a" "$RUNNER_TEMP/kalita-release-unsigned.apk"
-
-      - name: Validate Fastlane metadata constraints
-        run: |
-          python3 - <<'EOF'
-          from pathlib import Path
-          import sys
-
-          root = Path("fastlane/metadata/android")
-          errors = []
-          for locale in ("en-US", "ru-RU", "sr"):
-              d = root / locale
-              if not d.is_dir():
-                  errors.append(f"Missing locale directory: {d}")
-                  continue
-              for name, limit in (("title.txt", 50), ("short_description.txt", 80), ("full_description.txt", 4000)):
-                  f = d / name
-                  if not f.is_file():
-                      errors.append(f"Missing {f}")
-                      continue
-                  text = f.read_text(encoding="utf-8").strip()
-                  if not text:
-                      errors.append(f"Empty {f}")
-                  elif len(text) > limit:
-                      errors.append(f"{f} is {len(text)} chars (limit {limit})")
-          icon = root / "en-US/images/icon.png"
-          if not icon.is_file():
-              errors.append(f"Missing {icon}")
-          if errors:
-              for e in errors:
-                  print(f"::error::{e}")
-              sys.exit(1)
-          print("Fastlane metadata checks passed.")
-          EOF
-
-      - name: Run fdroid lint and fdroid scanner on the built APK
-        run: |
-          python3 -m venv "$RUNNER_TEMP/fdroid-venv"
-          "$RUNNER_TEMP/fdroid-venv/bin/pip" install --quiet --no-cache-dir fdroidserver
-          export PATH="$RUNNER_TEMP/fdroid-venv/bin:$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1):$PATH"
-
-          fdroid_dir="$RUNNER_TEMP/fdroid-repo"
-          mkdir -p "$fdroid_dir/metadata" "$fdroid_dir/config"
-          printf 'sdk_path: %s\n' "$ANDROID_HOME" > "$fdroid_dir/config.yml"
-          cat > "$fdroid_dir/config/categories.yml" <<'EOF'
-          Finance Manager:
-            name:
-              en-US: Finance Manager
-          EOF
-          cat > "$fdroid_dir/config/antiFeatures.yml" <<'EOF'
-          NonFreeNet:
-            name:
-              en-US: Non-Free Network Services
-          EOF
-          cp packaging/fdroid/io.github.xolegator.kalita.yml "$fdroid_dir/metadata/"
-          (cd "$fdroid_dir" && fdroid lint --verbose io.github.xolegator.kalita)
-          (cd "$fdroid_dir" && fdroid scanner --verbose "$RUNNER_TEMP/kalita-release-unsigned.apk")

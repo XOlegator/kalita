@@ -14,7 +14,7 @@ name: release
 # - .rpm: jpackage can build one (`--type rpm`), but needs `rpmbuild` and a plain (not AppDir-
 #   restructured) Qt-bundled app-image input `packageMsi`/`packageTarGz` already build from — this
 #   wants its own task, not a copy-paste of either.
-# - Android .apk / F-Droid: built and signed in `build-android` whenever ANDROID_KEYSTORE_BASE64
+# - Android .apk: built and signed in `build-android` whenever ANDROID_KEYSTORE_BASE64
 #   (plus password/alias secrets, see docs/fdroid.md) is configured in repo secrets; when absent,
 #   `build-android` still verifies an unsigned reproducible APK without blocking desktop releases.
 # - Code signing (Windows/macOS, Q7): no certificates/setup yet.
@@ -255,15 +255,15 @@ jobs:
             echo "configured=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Android release APK and version metadata
+      - name: Build Android release APK
         env:
           KALITA_ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
           KALITA_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KALITA_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KALITA_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew -Pfdroid :modules:app-android:assembleRelease :modules:app-android:writeAndroidVersionInfo
+        run: ./gradlew -Pfdroid :modules:app-android:assembleRelease
 
-      - name: Verify signed APK signature and F-Droid hygiene
+      - name: Verify signed APK signature and release hygiene
         if: steps.signing.outputs.configured == 'true'
         run: |
           apk="modules/app-android/build/outputs/apk/release/app-android-release.apk"
@@ -293,8 +293,6 @@ jobs:
           version=$(jq -r '."."' .release-please-manifest.json)
           cp modules/app-android/build/outputs/apk/release/app-android-release.apk \
             "$RUNNER_TEMP/release-android/Kalita-v${version}-android.apk"
-          cp modules/app-android/build/outputs/version/android-version.txt \
-            "$RUNNER_TEMP/release-android/android-version.txt"
           (cd "$RUNNER_TEMP/release-android" && sha256sum * > SHA256SUMS-android)
 
       - name: Clean up keystore file

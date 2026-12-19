@@ -13,18 +13,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material3.Button
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -38,7 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -49,7 +42,6 @@ import androidx.lifecycle.lifecycleScope
 import kalita.agent.api.RECEIPT_STATUS_PENDING
 import kalita.i18n.I18n
 import kalita.presentation.AndroidUiStrings
-import kalita.presentation.LanguageStrings
 import kotlinx.coroutines.launch
 
 private const val WIDE_SCREEN_BREAKPOINT_DP = 600
@@ -248,10 +240,8 @@ private fun KalitaScreenContent(
 ) {
     when (appState) {
         is AndroidAppState.Loading -> LoadingSplashScreen()
-        is AndroidAppState.NoDatabase ->
-            OpenPrompt(onOpen = env.launchers.openDatabase, onOpenLanguage = env.onOpenLanguage)
-        is AndroidAppState.Error ->
-            OpenPrompt(env.launchers.openDatabase, env.onOpenLanguage, appState.message)
+        is AndroidAppState.NoDatabase -> FirstLaunchHost(controller = controller, env = env)
+        is AndroidAppState.Error -> FirstLaunchHost(controller = controller, env = env, error = appState.message)
         is AndroidAppState.Ready -> KalitaReadyHost(controller = controller, state = appState, env = env)
     }
 }
@@ -294,25 +284,4 @@ private fun rememberAppLaunchers(
         exportDatabase = { exportDatabase.launch("Data.mdb") },
         importReceipt = { importReceipt.launch(arrayOf("*/*")) },
     )
-}
-
-@Composable
-private fun OpenPrompt(
-    onOpen: () -> Unit,
-    onOpenLanguage: () -> Unit,
-    error: String? = null,
-) {
-    check(LocalTranslationRevision.current >= 0L)
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text("Kalita", style = MaterialTheme.typography.headlineLarge)
-        if (error != null) {
-            Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-        }
-        Button(onClick = onOpen) { Text(AndroidUiStrings.OPEN_DATABASE_BUTTON) }
-        TextButton(onClick = onOpenLanguage) { Text(LanguageStrings.MENU_LANGUAGE) }
-    }
 }

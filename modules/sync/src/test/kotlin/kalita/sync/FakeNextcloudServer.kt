@@ -91,6 +91,7 @@ class FakeNextcloudServer(
             "PROPFIND" -> handlePropfind(exchange, path)
             "GET" -> handleGet(exchange, path)
             "PUT" -> handlePut(exchange, path)
+            "MKCOL" -> handleMkcol(exchange, path)
             else -> exchange.sendEmpty(405)
         }
     }
@@ -159,6 +160,18 @@ class FakeNextcloudServer(
         files[path] = StoredFile(bytes, newEtag)
         exchange.responseHeaders.add("ETag", "\"$newEtag\"")
         exchange.sendEmpty(204)
+    }
+
+    private fun handleMkcol(
+        exchange: HttpExchange,
+        path: String,
+    ) {
+        drainBody(exchange)
+        if (path.isEmpty() || files.containsKey(path)) return exchange.sendEmpty(405)
+        val parent = path.substringBeforeLast('/', "")
+        if (parent.isNotEmpty() && files[parent]?.isFolder != true) return exchange.sendEmpty(409)
+        files[path] = StoredFile(ByteArray(0), "folder", isFolder = true)
+        exchange.sendEmpty(201)
     }
 
     private fun handleLoginStart(exchange: HttpExchange) {

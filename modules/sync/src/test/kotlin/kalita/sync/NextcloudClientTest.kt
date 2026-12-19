@@ -108,4 +108,16 @@ class NextcloudClientTest {
             "Documents/private/sub" to true,
         )
     }
+
+    @Test
+    fun `mkcol and ensureFolder create nested folders idempotently`() {
+        client.ensureFolder("Kalita/2026-04-17_14-30")
+        client.ensureFolder("Kalita/2026-04-17_14-30")
+
+        val top = client.list("")
+        top.map { it.path to it.isFolder }.shouldContainExactlyInAnyOrder("Kalita" to true)
+
+        val children = client.list("Kalita")
+        children.map { it.path to it.isFolder }.shouldContainExactlyInAnyOrder("Kalita/2026-04-17_14-30" to true)
+    }
 }

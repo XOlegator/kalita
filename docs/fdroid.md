@@ -5,10 +5,16 @@ SPDX-License-Identifier: GPL-3.0-only
 
 # Android Releases and F-Droid Publishing
 
-Kalita ships its Android application (`io.github.xolegator.kalita`) through both GitHub Releases
-and **F-Droid** using **reproducible builds**. Because the release APK built by GitHub Actions and
-the unsigned APK built from source by F-Droid's buildserver are byte-for-byte identical, F-Droid
-can verify and publish Kalita with the maintainer's own signing key — allowing seamless upgrades
+> **Status (2026-12-19):** F-Droid submission (`fdroid/fdroiddata!63108`) is currently paused
+> because F-Droid rejected the initial request due to the project's age. Signed Android APKs
+> continue to be built and published in GitHub Releases (`Kalita-vX.Y.Z-android.apk`); F-Droid
+> metadata/polling upload (`android-version.txt`) and `fdroid lint`/`scanner` CI checks are
+> disabled until we re-submit.
+
+Kalita ships its Android application (`io.github.xolegator.kalita`) through GitHub Releases
+using reproducible builds, keeping the recipe and Fastlane metadata ready for a future **F-Droid**
+re-submission. Because the release APK built by GitHub Actions and the unsigned APK built from
+source remain byte-for-byte identical, re-enabling F-Droid later will preserve seamless upgrades
 between GitHub Releases and F-Droid.
 
 ## How the Automated Release Flow Works

@@ -3583,3 +3583,303 @@ msgstr "запись #{id} от {date}"
 msgctxt "duplicates.receipt_expand_suffix"
 msgid " — will be expanded into individual lines of this receipt."
 msgstr " — будет разложена на отдельные позиции этого чека."
+
+msgctxt "menu.file.new_db"
+msgid "&New database…"
+msgstr "&Создать новую базу…"
+
+msgctxt "menu.file.create_nextcloud"
+msgid "Create database in Nextcloud…"
+msgstr "Создать базу в Nextcloud…"
+
+msgctxt "android.new_database_menu"
+msgid "Create new database…"
+msgstr "Создать новую базу…"
+
+msgctxt "android.switch_database_menu"
+msgid "Open / switch database…"
+msgstr "Открыть / переключить…"
+
+msgctxt "android.database_section"
+msgid "Database"
+msgstr "База данных"
+
+msgctxt "onboarding.welcome_title"
+msgid "Welcome to Kalita"
+msgstr "Добро пожаловать в Kalita"
+
+msgctxt "onboarding.welcome_subtitle"
+msgid "Family budget · compatible with X-Cash (Data.mdb)"
+msgstr "Семейный бюджет · формат X-Cash (Data.mdb)"
+
+msgctxt "onboarding.language_label"
+msgid "Language"
+msgstr "Язык"
+
+msgctxt "onboarding.language_default_hint"
+msgid "Default: system language"
+msgstr "По умолчанию: системный"
+
+msgctxt "onboarding.language_unknown_fallback"
+msgid "Unknown → EN"
+msgstr "Неизвестный → EN"
+
+msgctxt "onboarding.language_other_po"
+msgid "Other translation (.po)…"
+msgstr "Другой перевод (.po)…"
+
+msgctxt "onboarding.language_affects_db_short"
+msgid "Affects both the interface and starter accounts/categories when creating a new database."
+msgstr "Влияет на интерфейс и на стартовые счета и статьи при создании новой базы."
+
+msgctxt "onboarding.section_local_db"
+msgid "Local database"
+msgstr "Локальная база"
+
+msgctxt "onboarding.section_nextcloud"
+msgid "Cloud · Nextcloud"
+msgstr "Облако · Nextcloud"
+
+msgctxt "onboarding.plugin_active"
+msgid "Plugin active"
+msgstr "Плагин активен"
+
+msgctxt "onboarding.action_create_title"
+msgid "Create new database"
+msgstr "Создать новую базу"
+
+msgctxt "onboarding.action_create_desc"
+msgid "Clean or with starter accounts and categories. Created in a separate folder without overwriting existing files."
+msgstr "Чистая или с готовыми счетами и статьями. Создаётся в отдельной папке, не затирает прежнюю базу."
+
+msgctxt "onboarding.action_open_title"
+msgid "Open existing database…"
+msgstr "Открыть существующую…"
+
+msgctxt "onboarding.action_open_desc"
+msgid "Select a Data.mdb file (including an existing X-Cash database)."
+msgstr "Выбрать файл Data.mdb (в том числе существующую базу X-Cash)."
+
+msgctxt "onboarding.action_nc_open_title"
+msgid "Open database from Nextcloud…"
+msgstr "Открыть базу из Nextcloud…"
+
+msgctxt "onboarding.action_nc_open_desc"
+msgid "Connect to an existing database on your Nextcloud server with sync."
+msgstr "Подключиться к существующей базе на сервере Nextcloud с синхронизацией."
+
+msgctxt "onboarding.action_nc_create_title"
+msgid "Create database in Nextcloud…"
+msgstr "Создать базу в Nextcloud…"
+
+msgctxt "onboarding.action_nc_create_desc"
+msgid "Create a new database and place it in Nextcloud right away."
+msgstr "Создать новую базу и сразу разместить её в облаке Nextcloud."
+
+msgctxt "onboarding.safety_note"
+msgid "A new database is saved in a separate timestamped subfolder — your previous database is not overwritten."
+msgstr "Новая база создаётся в отдельном подкаталоге по дате и времени — прежняя база не затирается."
+
+msgctxt "onboarding.footer_hint"
+msgid "You can always return to these actions later from the File menu."
+msgstr "Эти же действия всегда доступны позже в главном меню «Файл»."
+
+msgctxt "create_db.title"
+msgid "New database"
+msgstr "Новая база данных"
+
+msgctxt "create_db.change_lang"
+msgid "Change…"
+msgstr "Изменить…"
+
+msgctxt "create_db.lang_info"
+msgid "The selected language affects not only the app interface, but also starter accounts, budget categories, and default base currency. Everything can be edited after creation."
+msgstr "Выбранный язык влияет не только на интерфейс программы, но и на названия стартовых счетов, статей бюджета и базовую валюту. После создания всё можно изменить."
+
+msgctxt "create_db.template_section"
+msgid "Database contents"
+msgstr "Наполнение базы данных"
+
+msgctxt "create_db.recommended_title"
+msgid "Recommended database"
+msgstr "Рекомендуемая база"
+
+msgctxt "create_db.recommended_badge"
+msgid "Quick start"
+msgstr "Для быстрого старта"
+
+msgctxt "create_db.recommended_desc"
+msgid "Starter accounts, currencies, and budget categories modeled on X-Cash (adapted for the selected language)."
+msgstr "Стартовые счета, валюты и дерево статей по образцу X-Cash (адаптировано под выбранный язык)."
+
+msgctxt "create_db.preview_currencies"
+msgid "Currencies"
+msgstr "Валюты"
+
+msgctxt "create_db.preview_accounts"
+msgid "Accounts"
+msgstr "Счета"
+
+msgctxt "create_db.preview_budget_items"
+msgid "Budget items"
+msgstr "Статьи бюджета"
+
+msgctxt "create_db.preview_income"
+msgid "Income"
+msgstr "Приход"
+
+msgctxt "create_db.preview_expense"
+msgid "Expense"
+msgstr "Расход"
+
+msgctxt "create_db.base_tag"
+msgid "base"
+msgstr "базовая"
+
+msgctxt "create_db.clean_title"
+msgid "Clean database"
+msgstr "Чистая база"
+
+msgctxt "create_db.clean_desc"
+msgid "No sample accounts or categories — only system operation types (Income, Expense, Transfer) and base currency."
+msgstr "Без примеров счетов и статей — только системные корни типов операций (Приход, Расход, Перемещение) и базовая валюта."
+
+msgctxt "create_db.location_section"
+msgid "Location (without overwriting existing database)"
+msgstr "Расположение (без затирания существующей базы)"
+
+msgctxt "create_db.folder_label"
+msgid "Folder:"
+msgstr "Папка:"
+
+msgctxt "create_db.browse"
+msgid "Browse…"
+msgstr "Обзор…"
+
+msgctxt "create_db.subfolder_hint"
+msgid "Subfolder for the new database (Data.mdb filename is fixed for X-Cash):"
+msgstr "Подкаталог новой базы (имя Data.mdb фиксировано для X-Cash):"
+
+msgctxt "create_db.safe_note_desktop"
+msgid "Saved in a timestamped subfolder — your previous Data.mdb stays intact. Switch back anytime via File → Recent."
+msgstr "Создаётся в подкаталоге по дате и времени — прежняя Data.mdb сохранится. Вернуться к ней можно через «Файл → Недавние»."
+
+msgctxt "create_db.safe_note_android"
+msgid "Your previous Data.mdb stays intact. Switch back anytime via Menu → Open / switch database."
+msgstr "Предыдущая база Data.mdb сохранится. Вернуться к ней можно в «Меню → Открыть / переключить…»."
+
+msgctxt "create_db.create_button"
+msgid "Create and open"
+msgstr "Создать и открыть"
+
+msgctxt "nextcloud.connect_title"
+msgid "Connect to Nextcloud"
+msgstr "Подключение к Nextcloud"
+
+msgctxt "nextcloud.mode_open"
+msgid "Open existing database"
+msgstr "Открыть существующую базу"
+
+msgctxt "nextcloud.mode_create"
+msgid "Create new database in cloud"
+msgstr "Создать новую базу в облаке"
+
+msgctxt "nextcloud.mode_move"
+msgid "Move current database to cloud"
+msgstr "Переместить текущую базу в облако"
+
+msgctxt "nextcloud.server_hint"
+msgid "Kalita will open the sign-in page in your browser (Login Flow v2). The app password is saved securely."
+msgstr "Kalita откроет страницу авторизации в браузере (Login Flow v2). Пароль приложения сохранится безопасно."
+
+msgctxt "nextcloud.sign_in_browser"
+msgid "Sign in via browser"
+msgstr "Войти в браузере"
+
+msgctxt "nextcloud.wait_details"
+msgid "Sign in to your Nextcloud account and grant access. Kalita will continue automatically once confirmed."
+msgstr "Войдите в свой аккаунт Nextcloud и нажмите «Предоставить доступ». Kalita автоматически продолжит настройку."
+
+msgctxt "nextcloud.waiting_status"
+msgid "Waiting for confirmation…"
+msgstr "Ожидание подтверждения…"
+
+msgctxt "nextcloud.reopen_browser"
+msgid "Open sign-in page again"
+msgstr "Открыть страницу входа снова"
+
+msgctxt "nextcloud.change_server"
+msgid "Change server"
+msgstr "Изменить сервер"
+
+msgctxt "nextcloud.new_folder"
+msgid "+ New folder"
+msgstr "+ Новая папка"
+
+msgctxt "nextcloud.new_folder_prompt"
+msgid "Folder name:"
+msgstr "Имя папки:"
+
+msgctxt "nextcloud.safe_subfolder_note"
+msgid "Data.mdb already exists in this folder — a timestamped subfolder is suggested to avoid overwriting it."
+msgstr "В этой папке уже есть Data.mdb — предложен подкаталог по дате и времени, чтобы не перезаписать существующую базу."
+
+msgctxt "nextcloud.next_choose_template"
+msgid "Next: choose template"
+msgstr "Далее: выбрать шаблон"
+
+msgctxt "nextcloud.open_selected"
+msgid "Open database"
+msgstr "Открыть базу"
+
+msgctxt "nextcloud.upload_move"
+msgid "Move here"
+msgstr "Переместить сюда"
+
+msgctxt "nextcloud.new_path_label"
+msgid "New database path on server:"
+msgstr "Путь к новой базе на сервере:"
+
+msgctxt "android.db_switcher_title"
+msgid "My databases"
+msgstr "Мои базы данных"
+
+msgctxt "android.db_current_badge"
+msgid "current"
+msgstr "текущая"
+
+msgctxt "android.db_root_label"
+msgid "Main database (Data.mdb)"
+msgstr "Основная база (Data.mdb)"
+
+msgctxt "android.db_import_file"
+msgid "Import .mdb file from device…"
+msgstr "Выбрать файл .mdb с устройства…"
+
+msgctxt "create_db.step_badge"
+msgid "Step {step} of {total}"
+msgstr "Шаг {step} из {total}"
+
+msgctxt "create_db.lang_header"
+msgid "New database language: {language}"
+msgstr "Язык новой базы: {language}"
+
+msgctxt "create_db.preview_header"
+msgid "Will be created for \"{language}\":"
+msgstr "Будут созданы для языка «{language}»:"
+
+msgctxt "create_db.target_file_label"
+msgid "Target file: {path}"
+msgstr "Итоговый файл: {path}"
+
+msgctxt "create_db.safe_note_cloud"
+msgid "Will be created in Nextcloud at {path} without overwriting existing files."
+msgstr "База будет создана в Nextcloud по пути {path} без перезаписи существующих файлов."
+
+msgctxt "create_db.failed"
+msgid "Failed to create database: {reason}"
+msgstr "Не удалось создать базу данных: {reason}"
+
+msgctxt "android.db_count_badge"
+msgid "{count} local"
+msgstr "{count} лок."

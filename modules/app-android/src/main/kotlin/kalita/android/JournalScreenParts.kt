@@ -19,6 +19,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -43,6 +44,7 @@ import kalita.presentation.AndroidUiStrings
 import kalita.presentation.AppStrings
 import kalita.presentation.Formatter
 import kalita.presentation.LanguageStrings
+import kalita.presentation.OnboardingStrings
 import kalita.presentation.Strings
 
 private const val MENU_DARK_CONTAINER_ARGB = 0xFF353A41L
@@ -176,24 +178,55 @@ private fun JournalNavigationMenuItems(
         text = { Text(AndroidUiStrings.EXPORT_MENU) },
         onClick = runAndClose(actions.onExport),
     )
+    JournalDatabaseMenuItems(state, actions, runAndClose)
+    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+    DropdownMenuItem(
+        text = { Text(LanguageStrings.MENU_LANGUAGE) },
+        onClick = runAndClose(actions.onOpenLanguage),
+    )
+}
+
+@Composable
+private fun JournalDatabaseMenuItems(
+    state: JournalScreenState,
+    actions: JournalScreenActions,
+    runAndClose: (() -> Unit) -> () -> Unit,
+) {
+    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+    DropdownMenuItem(
+        text = {
+            Text(
+                OnboardingStrings.ANDROID_NEW_DATABASE_MENU,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        },
+        onClick = runAndClose(actions.onCreateNewDatabase),
+    )
+    val switchLabel =
+        if (state.localDatabaseCount > 1) {
+            val badge = OnboardingStrings.dbCountBadge(state.localDatabaseCount)
+            "${OnboardingStrings.ANDROID_SWITCH_DATABASE_MENU} ($badge)"
+        } else {
+            OnboardingStrings.ANDROID_SWITCH_DATABASE_MENU
+        }
+    DropdownMenuItem(
+        text = { Text(switchLabel) },
+        onClick = runAndClose(actions.onOpenOtherDatabase),
+    )
+    DropdownMenuItem(
+        text = { Text(AppStrings.MENU_OPEN_FROM_NEXTCLOUD) },
+        onClick = runAndClose(actions.onOpenFromNextcloud),
+    )
+    DropdownMenuItem(
+        text = { Text(OnboardingStrings.MENU_CREATE_IN_NEXTCLOUD) },
+        onClick = runAndClose(actions.onCreateInNextcloud),
+    )
     if (!state.readOnly) {
         DropdownMenuItem(
             text = { Text(AppStrings.MENU_MOVE_TO_NEXTCLOUD) },
             onClick = runAndClose(actions.onMoveToNextcloud),
         )
     }
-    DropdownMenuItem(
-        text = { Text(AppStrings.MENU_OPEN_FROM_NEXTCLOUD) },
-        onClick = runAndClose(actions.onOpenFromNextcloud),
-    )
-    DropdownMenuItem(
-        text = { Text(AndroidUiStrings.OPEN_DATABASE_MENU) },
-        onClick = runAndClose(actions.onOpenOtherDatabase),
-    )
-    DropdownMenuItem(
-        text = { Text(LanguageStrings.MENU_LANGUAGE) },
-        onClick = runAndClose(actions.onOpenLanguage),
-    )
 }
 
 @Composable

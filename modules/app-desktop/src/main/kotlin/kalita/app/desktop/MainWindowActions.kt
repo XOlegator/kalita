@@ -15,7 +15,6 @@ import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
 import kalita.presentation.AppStrings
 import kalita.presentation.Strings
-import kalita.sync.NextcloudClient
 import java.io.File
 
 internal fun setupMainWindowDocks(window: MainWindow) {
@@ -94,7 +93,7 @@ internal fun showWindowPanelVisibilityDialog(window: MainWindow) {
 internal fun promptWindowLocalOpen(
     window: MainWindow,
     settings: AppSettings,
-) {
+): Boolean {
     val dialogResult =
         QFileDialog.getOpenFileName(
             window,
@@ -102,26 +101,120 @@ internal fun promptWindowLocalOpen(
             settings.lastDatabasePath?.let { File(it).parent } ?: System.getProperty("user.home"),
             AppStrings.MDB_FILE_FILTER,
         )
-    dialogResult?.result?.takeIf { it.isNotEmpty() }?.let { window.openFile(File(it)) }
+    val picked = dialogResult?.result?.takeIf { it.isNotEmpty() }
+    if (picked != null) {
+        window.openFile(File(picked))
+    }
+    return picked != null
 }
+
+internal fun promptWindowCreateDatabase(
+    window: MainWindow,
+    controller: AppController,
+    settings: AppSettings,
+    showBackButton: Boolean = false,
+): Boolean {
+    val dialog = CreateDatabaseDialog(window, settings, remotePath = null, showBackButton = showBackButton)
+    val accepted = dialog.exec() == QDialog.DialogCode.Accepted.value()
+    val choice = dialog.resultChoice
+    if (accepted && choice?.localTargetFile != null) {
+        val result = controller.createDatabase(choice.localTargetFile, choice.template, choice.languageCode)
+        window.handleOpenResult(result, refreshRecent = true)
+    }
+    if (dialog.languageChanged) window.relocalizeWindow()
+    return dialog.wentBack
+}
+
+internal fun promptWindowFirstLaunch(
+    window: MainWindow,
+    controller: AppController,
+    settings: AppSettings,
+) {
+    var relocalizeNeeded = false
+    var active = true
+    while (active) {
+        val welcome = FirstLaunchDialog(window, settings, nextcloudAvailable = true)
+        val accepted = welcome.exec() == QDialog.DialogCode.Accepted.value()
+        if (welcome.languageChanged) relocalizeNeeded = true
+        active =
+            if (!accepted) {
+                false
+            } else {
+                handleFirstLaunchChoice(window, controller, settings, welcome.choice)
+            }
+    }
+    if (relocalizeNeeded) window.relocalizeWindow()
+}
+
+private fun handleFirstLaunchChoice(
+    window: MainWindow,
+    controller: AppController,
+    settings: AppSettings,
+    choice: FirstLaunchChoice,
+): Boolean =
+    when (choice) {
+        FirstLaunchChoice.CREATE_LOCAL ->
+            promptWindowCreateDatabase(window, controller, settings, showBackButton = true)
+        FirstLaunchChoice.OPEN_LOCAL -> !promptWindowLocalOpen(window, settings)
+        FirstLaunchChoice.OPEN_NEXTCLOUD ->
+            !connectWindowNextcloud(window, controller, settings, NextcloudWizardMode.OPEN_EXISTING)
+        FirstLaunchChoice.CREATE_NEXTCLOUD ->
+            !connectWindowNextcloud(window, controller, settings, NextcloudWizardMode.CREATE_NEW)
+        FirstLaunchChoice.CANCEL -> false
+    }
 
 internal fun connectWindowNextcloud(
     window: MainWindow,
     controller: AppController,
-    moveExisting: Boolean,
-) {
-    val credentials = promptNextcloudLogin(window, window.lastNextcloudServer) ?: return
-    window.lastNextcloudServer = credentials.server
-    val client = NextcloudClient(credentials.server, credentials.loginName, credentials.appPassword)
-    val remotePath = promptRemotePath(window, client) ?: return
+    settings: AppSettings,
+    initialMode: NextcloudWizardMode,
+): Boolean {
+    val wizard = promptNextcloudWizard(window, window.lastNextcloudServer, initialMode)
     val result =
-        if (moveExisting) {
-            controller.moveToNextcloud(credentials, remotePath)
-        } else {
-            controller.openFromNextcloud(credentials, remotePath)
+        wizard?.let {
+            window.lastNextcloudServer = it.credentials.server
+            executeNextcloudWizardResult(window, controller, settings, it)
         }
-    window.handleOpenResult(result, refreshRecent = false)
+    if (result != null) {
+        window.handleOpenResult(result, refreshRecent = false)
+    }
+    return result is OpenResult.Success
 }
+
+private fun executeNextcloudWizardResult(
+    window: MainWindow,
+    controller: AppController,
+    settings: AppSettings,
+    wizard: NextcloudWizardResult,
+): OpenResult? =
+    when (wizard.mode) {
+        NextcloudWizardMode.OPEN_EXISTING ->
+            controller.openFromNextcloud(wizard.credentials, wizard.remotePath)
+        NextcloudWizardMode.MOVE_EXISTING ->
+            controller.moveToNextcloud(wizard.credentials, wizard.remotePath)
+        NextcloudWizardMode.CREATE_NEW -> {
+            val createDialog =
+                CreateDatabaseDialog(
+                    window,
+                    settings,
+                    remotePath = wizard.remotePath,
+                    showBackButton = false,
+                )
+            val accepted = createDialog.exec() == QDialog.DialogCode.Accepted.value()
+            val choice = createDialog.resultChoice
+            if (createDialog.languageChanged) window.relocalizeWindow()
+            if (accepted && choice != null) {
+                controller.createInNextcloud(
+                    wizard.credentials,
+                    wizard.remotePath,
+                    choice.template,
+                    choice.languageCode,
+                )
+            } else {
+                null
+            }
+        }
+    }
 
 internal fun loadWindowRatesFromInternet(
     window: MainWindow,

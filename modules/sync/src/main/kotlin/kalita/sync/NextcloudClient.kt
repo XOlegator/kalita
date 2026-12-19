@@ -142,6 +142,29 @@ class NextcloudClient(
         }
     }
 
+    /** `MKCOL` — creates a folder on the server. Succeeds if created (`201`) or already exists (`405`). */
+    fun mkcol(folderPath: String) {
+        val trimmed = folderPath.trim('/')
+        if (trimmed.isEmpty()) return
+        val req = request(trimmed).method("MKCOL", EMPTY_BODY).build()
+        http.newCall(req).execute().use { resp ->
+            if (resp.code != HTTP_CREATED && resp.code != HTTP_METHOD_NOT_ALLOWED) {
+                throw NextcloudHttpException(resp.code, resp.body.string())
+            }
+        }
+    }
+
+    /** Creates every missing segment along [folderPath] using WebDAV `MKCOL`. */
+    fun ensureFolder(folderPath: String) {
+        val segments = folderPath.trim('/').split('/').filter { it.isNotEmpty() }
+        val acc = StringBuilder()
+        for (segment in segments) {
+            if (acc.isNotEmpty()) acc.append('/')
+            acc.append(segment)
+            mkcol(acc.toString())
+        }
+    }
+
     /** `PROPFIND Depth: 1` — the folder's immediate children, for a file picker (FR-S1/FR-S2). */
     fun list(folderPath: String): List<NextcloudEntry> {
         val req = request(folderPath).method("PROPFIND", PROPFIND_BASIC_BODY).header("Depth", "1").build()
@@ -178,10 +201,13 @@ class NextcloudClient(
         }
 
     companion object {
+        private const val HTTP_CREATED = 201
         private const val HTTP_MULTI_STATUS = 207
         private const val HTTP_NOT_FOUND = 404
+        private const val HTTP_METHOD_NOT_ALLOWED = 405
         private const val HTTP_PRECONDITION_FAILED = 412
         private const val QUOTE = '"'
+        private val EMPTY_BODY = ByteArray(0).toRequestBody(null)
         private val XML_MEDIA_TYPE = "application/xml".toMediaType()
         private val OCTET_STREAM = "application/octet-stream".toMediaType()
         private val PROPFIND_BASIC_BODY =

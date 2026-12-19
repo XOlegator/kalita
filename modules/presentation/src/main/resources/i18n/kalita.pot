@@ -3520,3 +3520,303 @@ msgstr ""
 msgctxt "duplicates.receipt_expand_suffix"
 msgid " — will be expanded into individual lines of this receipt."
 msgstr ""
+
+msgctxt "menu.file.new_db"
+msgid "&New database…"
+msgstr ""
+
+msgctxt "menu.file.create_nextcloud"
+msgid "Create database in Nextcloud…"
+msgstr ""
+
+msgctxt "android.new_database_menu"
+msgid "Create new database…"
+msgstr ""
+
+msgctxt "android.switch_database_menu"
+msgid "Open / switch database…"
+msgstr ""
+
+msgctxt "android.database_section"
+msgid "Database"
+msgstr ""
+
+msgctxt "onboarding.welcome_title"
+msgid "Welcome to Kalita"
+msgstr ""
+
+msgctxt "onboarding.welcome_subtitle"
+msgid "Family budget · compatible with X-Cash (Data.mdb)"
+msgstr ""
+
+msgctxt "onboarding.language_label"
+msgid "Language"
+msgstr ""
+
+msgctxt "onboarding.language_default_hint"
+msgid "Default: system language"
+msgstr ""
+
+msgctxt "onboarding.language_unknown_fallback"
+msgid "Unknown → EN"
+msgstr ""
+
+msgctxt "onboarding.language_other_po"
+msgid "Other translation (.po)…"
+msgstr ""
+
+msgctxt "onboarding.language_affects_db_short"
+msgid "Affects both the interface and starter accounts/categories when creating a new database."
+msgstr ""
+
+msgctxt "onboarding.section_local_db"
+msgid "Local database"
+msgstr ""
+
+msgctxt "onboarding.section_nextcloud"
+msgid "Cloud · Nextcloud"
+msgstr ""
+
+msgctxt "onboarding.plugin_active"
+msgid "Plugin active"
+msgstr ""
+
+msgctxt "onboarding.action_create_title"
+msgid "Create new database"
+msgstr ""
+
+msgctxt "onboarding.action_create_desc"
+msgid "Clean or with starter accounts and categories. Created in a separate folder without overwriting existing files."
+msgstr ""
+
+msgctxt "onboarding.action_open_title"
+msgid "Open existing database…"
+msgstr ""
+
+msgctxt "onboarding.action_open_desc"
+msgid "Select a Data.mdb file (including an existing X-Cash database)."
+msgstr ""
+
+msgctxt "onboarding.action_nc_open_title"
+msgid "Open database from Nextcloud…"
+msgstr ""
+
+msgctxt "onboarding.action_nc_open_desc"
+msgid "Connect to an existing database on your Nextcloud server with sync."
+msgstr ""
+
+msgctxt "onboarding.action_nc_create_title"
+msgid "Create database in Nextcloud…"
+msgstr ""
+
+msgctxt "onboarding.action_nc_create_desc"
+msgid "Create a new database and place it in Nextcloud right away."
+msgstr ""
+
+msgctxt "onboarding.safety_note"
+msgid "A new database is saved in a separate timestamped subfolder — your previous database is not overwritten."
+msgstr ""
+
+msgctxt "onboarding.footer_hint"
+msgid "You can always return to these actions later from the File menu."
+msgstr ""
+
+msgctxt "create_db.title"
+msgid "New database"
+msgstr ""
+
+msgctxt "create_db.change_lang"
+msgid "Change…"
+msgstr ""
+
+msgctxt "create_db.lang_info"
+msgid "The selected language affects not only the app interface, but also starter accounts, budget categories, and default base currency. Everything can be edited after creation."
+msgstr ""
+
+msgctxt "create_db.template_section"
+msgid "Database contents"
+msgstr ""
+
+msgctxt "create_db.recommended_title"
+msgid "Recommended database"
+msgstr ""
+
+msgctxt "create_db.recommended_badge"
+msgid "Quick start"
+msgstr ""
+
+msgctxt "create_db.recommended_desc"
+msgid "Starter accounts, currencies, and budget categories modeled on X-Cash (adapted for the selected language)."
+msgstr ""
+
+msgctxt "create_db.preview_currencies"
+msgid "Currencies"
+msgstr ""
+
+msgctxt "create_db.preview_accounts"
+msgid "Accounts"
+msgstr ""
+
+msgctxt "create_db.preview_budget_items"
+msgid "Budget items"
+msgstr ""
+
+msgctxt "create_db.preview_income"
+msgid "Income"
+msgstr ""
+
+msgctxt "create_db.preview_expense"
+msgid "Expense"
+msgstr ""
+
+msgctxt "create_db.base_tag"
+msgid "base"
+msgstr ""
+
+msgctxt "create_db.clean_title"
+msgid "Clean database"
+msgstr ""
+
+msgctxt "create_db.clean_desc"
+msgid "No sample accounts or categories — only system operation types (Income, Expense, Transfer) and base currency."
+msgstr ""
+
+msgctxt "create_db.location_section"
+msgid "Location (without overwriting existing database)"
+msgstr ""
+
+msgctxt "create_db.folder_label"
+msgid "Folder:"
+msgstr ""
+
+msgctxt "create_db.browse"
+msgid "Browse…"
+msgstr ""
+
+msgctxt "create_db.subfolder_hint"
+msgid "Subfolder for the new database (Data.mdb filename is fixed for X-Cash):"
+msgstr ""
+
+msgctxt "create_db.safe_note_desktop"
+msgid "Saved in a timestamped subfolder — your previous Data.mdb stays intact. Switch back anytime via File → Recent."
+msgstr ""
+
+msgctxt "create_db.safe_note_android"
+msgid "Your previous Data.mdb stays intact. Switch back anytime via Menu → Open / switch database."
+msgstr ""
+
+msgctxt "create_db.create_button"
+msgid "Create and open"
+msgstr ""
+
+msgctxt "nextcloud.connect_title"
+msgid "Connect to Nextcloud"
+msgstr ""
+
+msgctxt "nextcloud.mode_open"
+msgid "Open existing database"
+msgstr ""
+
+msgctxt "nextcloud.mode_create"
+msgid "Create new database in cloud"
+msgstr ""
+
+msgctxt "nextcloud.mode_move"
+msgid "Move current database to cloud"
+msgstr ""
+
+msgctxt "nextcloud.server_hint"
+msgid "Kalita will open the sign-in page in your browser (Login Flow v2). The app password is saved securely."
+msgstr ""
+
+msgctxt "nextcloud.sign_in_browser"
+msgid "Sign in via browser"
+msgstr ""
+
+msgctxt "nextcloud.wait_details"
+msgid "Sign in to your Nextcloud account and grant access. Kalita will continue automatically once confirmed."
+msgstr ""
+
+msgctxt "nextcloud.waiting_status"
+msgid "Waiting for confirmation…"
+msgstr ""
+
+msgctxt "nextcloud.reopen_browser"
+msgid "Open sign-in page again"
+msgstr ""
+
+msgctxt "nextcloud.change_server"
+msgid "Change server"
+msgstr ""
+
+msgctxt "nextcloud.new_folder"
+msgid "+ New folder"
+msgstr ""
+
+msgctxt "nextcloud.new_folder_prompt"
+msgid "Folder name:"
+msgstr ""
+
+msgctxt "nextcloud.safe_subfolder_note"
+msgid "Data.mdb already exists in this folder — a timestamped subfolder is suggested to avoid overwriting it."
+msgstr ""
+
+msgctxt "nextcloud.next_choose_template"
+msgid "Next: choose template"
+msgstr ""
+
+msgctxt "nextcloud.open_selected"
+msgid "Open database"
+msgstr ""
+
+msgctxt "nextcloud.upload_move"
+msgid "Move here"
+msgstr ""
+
+msgctxt "nextcloud.new_path_label"
+msgid "New database path on server:"
+msgstr ""
+
+msgctxt "android.db_switcher_title"
+msgid "My databases"
+msgstr ""
+
+msgctxt "android.db_current_badge"
+msgid "current"
+msgstr ""
+
+msgctxt "android.db_root_label"
+msgid "Main database (Data.mdb)"
+msgstr ""
+
+msgctxt "android.db_import_file"
+msgid "Import .mdb file from device…"
+msgstr ""
+
+msgctxt "create_db.step_badge"
+msgid "Step {step} of {total}"
+msgstr ""
+
+msgctxt "create_db.lang_header"
+msgid "New database language: {language}"
+msgstr ""
+
+msgctxt "create_db.preview_header"
+msgid "Will be created for \"{language}\":"
+msgstr ""
+
+msgctxt "create_db.target_file_label"
+msgid "Target file: {path}"
+msgstr ""
+
+msgctxt "create_db.safe_note_cloud"
+msgid "Will be created in Nextcloud at {path} without overwriting existing files."
+msgstr ""
+
+msgctxt "create_db.failed"
+msgid "Failed to create database: {reason}"
+msgstr ""
+
+msgctxt "android.db_count_badge"
+msgid "{count} local"
+msgstr ""

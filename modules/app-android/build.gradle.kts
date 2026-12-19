@@ -52,6 +52,7 @@ dependencies {
     // same lock/backups/history (DataDirectory.kt) as the desktop app and agent-api, and
     // presentation for the same JournalPresenter/JournalRowFormatter the desktop grid itself uses.
     implementation(project(":modules:storage-local"))
+    implementation(project(":modules:storage-mdb"))
     implementation(project(":modules:sync"))
     implementation(project(":modules:i18n"))
     implementation(project(":modules:presentation"))

@@ -15,7 +15,7 @@ import java.security.MessageDigest
 
 private const val NEXTCLOUD_CACHE_HASH_LENGTH = 32
 
-private fun AppController.nextcloudCacheDirectory(
+internal fun AppController.nextcloudCacheDirectoryFor(
     server: String,
     remotePath: String,
 ): File {
@@ -40,7 +40,7 @@ private fun AppController.rememberNextcloudLocation(location: DbLocation.Nextclo
     settings.lastLocationIsNextcloud = true
 }
 
-private fun AppController.openNextcloudLocation(location: DbLocation.Nextcloud): OpenResult {
+internal fun AppController.openNextcloudLocation(location: DbLocation.Nextcloud): OpenResult {
     closeDatabase()
     return try {
         val sess = NextcloudStorageProvider.open(location)
@@ -86,7 +86,7 @@ fun AppController.moveToNextcloud(
                     credentials.loginName,
                     credentials.appPassword,
                     remotePath,
-                    nextcloudCacheDirectory(credentials.server, remotePath),
+                    nextcloudCacheDirectoryFor(credentials.server, remotePath),
                 )
             when (val move = NextcloudStorageProvider.moveLocalDatabaseToNextcloud(currentFile, location)) {
                 is NextcloudStorageProvider.MoveResult.Moved -> openNextcloudLocation(location)
@@ -109,7 +109,7 @@ fun AppController.openFromNextcloud(
                 credentials.loginName,
                 credentials.appPassword,
                 remotePath,
-                nextcloudCacheDirectory(credentials.server, remotePath),
+                nextcloudCacheDirectoryFor(credentials.server, remotePath),
             )
         openNextcloudLocation(location)
     }
@@ -132,7 +132,7 @@ fun AppController.tryAutoOpenLastNextcloud(): OpenResult? =
                     loginName,
                     password,
                     remotePath,
-                    nextcloudCacheDirectory(server, remotePath),
+                    nextcloudCacheDirectoryFor(server, remotePath),
                 ),
             )
         }

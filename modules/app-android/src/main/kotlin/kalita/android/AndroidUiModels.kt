@@ -33,7 +33,15 @@ enum class DictionaryKind(
 enum class DuplicateSessionResult { APPLIED, LATER, CANCELLED }
 
 /** Which action this screen's Nextcloud setup dialog is walking the user through. */
-enum class NextcloudSetupMode { MoveToNextcloud, OpenFromNextcloud }
+enum class NextcloudSetupMode { MoveToNextcloud, OpenFromNextcloud, CreateInNextcloud }
+
+/** One locally stored `Data.mdb` inside Android app storage (`filesDir` or `filesDir/databases/<stamp>`). */
+data class LocalDatabaseEntry(
+    val file: java.io.File,
+    val relativePath: String,
+    val isRoot: Boolean,
+    val isCurrent: Boolean,
+)
 
 internal data class PeriodAccountLine(
     val accountId: Long,

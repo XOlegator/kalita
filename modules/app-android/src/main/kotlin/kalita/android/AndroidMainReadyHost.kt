@@ -103,13 +103,14 @@ internal fun KalitaReadyHost(
                     syncing = env.syncing,
                     pendingInboxCount = ui.pendingInboxCount,
                     scrollToOperationId = ui.scrollToOperationId,
+                    localDatabaseCount = controller.listLocalDatabases().size,
                 ),
             actions = actions,
         )
     }
 
-    ReadyContentBody(ReadyScreenParams(controller, state, ui, nav, capture, env.snoozedReceipts), journalContent)
-    ReadyOverlayDialogs(controller, state, ui, onNextReceipt = { capturing = true })
+    ReadyContentBody(ReadyScreenParams(controller, state, ui, nav, capture, env.snoozedReceipts), env, journalContent)
+    ReadyOverlayDialogs(controller, state, ui, env, onNextReceipt = { capturing = true })
 }
 
 @Composable
@@ -186,7 +187,12 @@ private fun rememberJournalActions(
         onOpenDuplicateCheck = { ui.showingDuplicateCheck = true },
         onMoveToNextcloud = { ui.nextcloudSetup = NextcloudSetupMode.MoveToNextcloud },
         onOpenFromNextcloud = { ui.nextcloudSetup = NextcloudSetupMode.OpenFromNextcloud },
-        onOpenOtherDatabase = { controller.closeDatabase() },
+        onCreateInNextcloud = { ui.nextcloudSetup = NextcloudSetupMode.CreateInNextcloud },
+        onCreateNewDatabase = {
+            ui.pendingCloudCreate = null
+            ui.showingCreateDb = true
+        },
+        onOpenOtherDatabase = { ui.showingDbSwitcher = true },
         onOpenLanguage = env.onOpenLanguage,
         onScrolledToOperation = { ui.scrollToOperationId = null },
     )
@@ -240,11 +246,16 @@ private fun ReadySubScreenBackHandlers(
     BackHandler(enabled = nav.showingMappings) { nav.showingMappings = false }
     BackHandler(enabled = nav.showingReceiptRules) { nav.showingReceiptRules = false }
     BackHandler(enabled = ui.showingDuplicateCheck) { ui.showingDuplicateCheck = false }
+    BackHandler(enabled = ui.showingCreateDb) {
+        ui.showingCreateDb = false
+        ui.pendingCloudCreate = null
+    }
 }
 
 @Composable
 private fun ReadyContentBody(
     params: ReadyScreenParams,
+    env: ReadyHostEnv,
     journalContent: @Composable () -> Unit,
 ) {
     val controller = params.controller
@@ -252,6 +263,37 @@ private fun ReadyContentBody(
     val ui = params.ui
     val nav = params.nav
     val capture = params.capture
+    val scope = rememberCoroutineScope()
+    if (ui.showingCreateDb) {
+        val cloudTarget = ui.pendingCloudCreate
+        val proposedLabel =
+            cloudTarget?.second
+                ?: controller.proposeNewLocalDatabaseFile().toRelativeString(controller.filesDir).replace('\\', '/')
+        CreateDatabaseScreen(
+            proposedPathLabel = proposedLabel,
+            isCloudTarget = cloudTarget != null,
+            callbacks =
+                CreateDatabaseCallbacks(
+                    onBack = {
+                        ui.showingCreateDb = false
+                        ui.pendingCloudCreate = null
+                    },
+                    onChangeLanguage = env.onOpenLanguage,
+                    onCreate = { template, lang ->
+                        ui.showingCreateDb = false
+                        ui.pendingCloudCreate = null
+                        if (cloudTarget != null) {
+                            scope.launch {
+                                controller.createInNextcloud(cloudTarget.first, cloudTarget.second, template, lang)
+                            }
+                        } else {
+                            controller.createLocalDatabase(template, lang)
+                        }
+                    },
+                ),
+        )
+        return
+    }
     if (renderReadyToolScreen(controller, state, ui, nav)) return
     val wide = isWideScreen()
     val mode = ui.formMode
@@ -318,9 +360,9 @@ private fun ReadyOverlayDialogs(
     controller: AndroidAppController,
     state: AndroidAppState.Ready,
     ui: ReadyUiState,
+    env: ReadyHostEnv,
     onNextReceipt: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
     if (ui.askNextReceipt) {
         AlertDialog(
             onDismissRequest = { ui.askNextReceipt = false },
@@ -352,15 +394,44 @@ private fun ReadyOverlayDialogs(
             confirmButton = { TextButton(onClick = { ui.duplicatePreview = null }) { Text("OK") } },
         )
     }
+    ReadyDatabaseDialogs(controller, ui, env)
+}
+
+@Composable
+private fun ReadyDatabaseDialogs(
+    controller: AndroidAppController,
+    ui: ReadyUiState,
+    env: ReadyHostEnv,
+) {
+    val scope = rememberCoroutineScope()
+    if (ui.showingDbSwitcher) {
+        LocalDatabaseSwitcherDialog(
+            databases = controller.listLocalDatabases(),
+            onSelectLocal = { file ->
+                ui.showingDbSwitcher = false
+                controller.switchLocalDatabase(file)
+            },
+            onImportFile = {
+                ui.showingDbSwitcher = false
+                env.launchers.openDatabase()
+            },
+            onDismiss = { ui.showingDbSwitcher = false },
+        )
+    }
     ui.nextcloudSetup?.let { setupMode ->
         NextcloudSetupDialog(
+            initialMode = setupMode,
             onDismiss = { ui.nextcloudSetup = null },
-            onReady = { credentials, remotePath ->
+            onReady = { credentials, remotePath, chosenMode ->
                 ui.nextcloudSetup = null
-                scope.launch {
-                    when (setupMode) {
-                        NextcloudSetupMode.MoveToNextcloud -> controller.moveToNextcloud(credentials, remotePath)
-                        NextcloudSetupMode.OpenFromNextcloud -> controller.openFromNextcloud(credentials, remotePath)
+                when (chosenMode) {
+                    NextcloudSetupMode.MoveToNextcloud ->
+                        scope.launch { controller.moveToNextcloud(credentials, remotePath) }
+                    NextcloudSetupMode.OpenFromNextcloud ->
+                        scope.launch { controller.openFromNextcloud(credentials, remotePath) }
+                    NextcloudSetupMode.CreateInNextcloud -> {
+                        ui.pendingCloudCreate = credentials to remotePath
+                        ui.showingCreateDb = true
                     }
                 }
             },

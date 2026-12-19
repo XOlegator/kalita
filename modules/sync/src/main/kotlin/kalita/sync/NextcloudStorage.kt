@@ -12,7 +12,10 @@ import kalita.storage.api.SubmitResult
 import kalita.storage.api.SyncStatus
 import kalita.storage.mdb.CommitResult
 import kalita.storage.mdb.MdbSnapshotReader
+import kalita.storage.mdb.NewDatabaseGenerator
+import kalita.storage.mdb.NewDatabaseTemplate
 import java.io.File
+import java.nio.file.Files
 
 /**
  * Queue + rebase-onto-latest protocol, merge, conflicts (dev_plan.md §10), Этап 9.
@@ -62,6 +65,14 @@ object NextcloudStorageProvider : StorageProvider {
         location: DbLocation.Nextcloud,
     ): MoveResult {
         val client = NextcloudClient(location.server, location.loginName, location.appPassword)
+        val parentFolder = location.remotePath.trim('/').substringBeforeLast('/', "")
+        if (parentFolder.isNotEmpty()) {
+            try {
+                client.ensureFolder(parentFolder)
+            } catch (e: java.io.IOException) {
+                return MoveResult.Failed(e.message ?: e.javaClass.simpleName)
+            }
+        }
         return when (val result = client.putIfAbsent(location.remotePath, localFile.readBytes())) {
             is NextcloudPutResult.Applied -> {
                 NextcloudDatabase.seedCache(localFile, result.etag, location.dataDirectory)
@@ -69,6 +80,29 @@ object NextcloudStorageProvider : StorageProvider {
             }
             is NextcloudPutResult.PreconditionFailed -> MoveResult.AlreadyExistsOnServer
             is NextcloudPutResult.Failed -> MoveResult.Failed("HTTP ${result.code}: ${result.message}")
+        }
+    }
+
+    /**
+     * Generates a brand-new X-Cash-compatible `Data.mdb` using [template] and [languageCode],
+     * creates any missing parent folders on Nextcloud, uploads it with `If-None-Match: *`
+     * (refusing to overwrite an existing server file), and seeds [location]'s local cache.
+     */
+    fun createDatabaseInNextcloud(
+        location: DbLocation.Nextcloud,
+        template: NewDatabaseTemplate,
+        languageCode: String,
+    ): MoveResult {
+        val tempDir = Files.createTempDirectory("kalita-nc-new-").toFile()
+        val tempFile = File(tempDir, "Data.mdb")
+        return try {
+            NewDatabaseGenerator.create(tempFile, template, languageCode)
+            moveLocalDatabaseToNextcloud(tempFile, location)
+        } catch (e: java.io.IOException) {
+            MoveResult.Failed(e.message ?: e.javaClass.simpleName)
+        } finally {
+            tempFile.delete()
+            tempDir.delete()
         }
     }
 }

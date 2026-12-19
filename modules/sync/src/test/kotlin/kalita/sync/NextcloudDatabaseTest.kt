@@ -13,6 +13,9 @@ import kalita.storage.api.Table
 import kalita.storage.api.TempKey
 import kalita.storage.mdb.CommitResult
 import kalita.storage.mdb.MdbSnapshotReader
+import kalita.storage.mdb.NewDatabaseTemplate
+import kalita.storage.mdb.XCashCompat
+import kalita.storage.mdb.XCashCompatReport
 import kalita.storage.mdb.createDemoFixture
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -231,5 +234,46 @@ class NextcloudDatabaseTest {
                 location.copy(dataDirectory = tempDir.resolve("cache2").toFile()),
             )
         second.shouldBeInstanceOf<NextcloudStorageProvider.MoveResult.AlreadyExistsOnServer>()
+    }
+
+    @Test
+    fun `createDatabaseInNextcloud creates nested folders, uploads valid X-Cash mdb, and refuses overwrite`(
+        @TempDir tempDir: Path,
+    ) {
+        val cloudPath = "Kalita/2026-04-17_14-30/Data.mdb"
+        val location =
+            kalita.storage.api.DbLocation.Nextcloud(
+                server.baseUrl,
+                server.loginName,
+                "app-password",
+                cloudPath,
+                tempDir.resolve("cache-create").toFile(),
+            )
+
+        val created =
+            NextcloudStorageProvider.createDatabaseInNextcloud(
+                location,
+                NewDatabaseTemplate.RECOMMENDED,
+                "ru",
+            )
+        created.shouldBeInstanceOf<NextcloudStorageProvider.MoveResult.Moved>()
+
+        val cached = File(location.dataDirectory, "server-copy.mdb")
+        XCashCompat.check(cached) shouldBe XCashCompatReport.Compatible
+
+        val session = NextcloudStorageProvider.open(location)
+        try {
+            session.snapshot.rows(Table.Accounts).isNotEmpty() shouldBe true
+        } finally {
+            session.close()
+        }
+
+        val duplicate =
+            NextcloudStorageProvider.createDatabaseInNextcloud(
+                location.copy(dataDirectory = tempDir.resolve("cache-dup").toFile()),
+                NewDatabaseTemplate.CLEAN,
+                "en",
+            )
+        duplicate.shouldBeInstanceOf<NextcloudStorageProvider.MoveResult.AlreadyExistsOnServer>()
     }
 }

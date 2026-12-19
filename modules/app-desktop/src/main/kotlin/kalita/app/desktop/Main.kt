@@ -8,7 +8,6 @@ import io.qt.gui.QGuiApplication
 import io.qt.gui.QIcon
 import io.qt.gui.QPixmap
 import io.qt.widgets.QApplication
-import io.qt.widgets.QFileDialog
 import io.qt.widgets.QMessageBox
 import kalita.i18n.ExternalTranslations
 import kalita.i18n.I18n
@@ -154,7 +153,7 @@ fun main(args: Array<String>) {
                 AppStrings.lastDbNotFound(lastPath),
             )
         }
-        promptOpen(window)
+        promptWindowFirstLaunch(window, controller, settings)
     }
 
     window.show()
@@ -184,20 +183,6 @@ private fun loadAppIcon(): QIcon? {
 }
 
 private const val SELF_TEST_EXPECTED_OPS = 9
-
-private fun promptOpen(window: MainWindow) {
-    val dialogResult =
-        QFileDialog.getOpenFileName(
-            window,
-            AppStrings.OPEN_DB_DIALOG_TITLE,
-            System.getProperty("user.home"),
-            AppStrings.MDB_FILE_FILTER,
-        )
-    val path = dialogResult?.result
-    if (!path.isNullOrEmpty()) {
-        window.openFile(File(path))
-    }
-}
 
 /**
  * `--self-test` (dev_plan.md §13.3): generates a fixture, opens it through the full stack

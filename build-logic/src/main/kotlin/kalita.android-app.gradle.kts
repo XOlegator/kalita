@@ -61,10 +61,67 @@ android {
         compose = true
     }
 
+    // F-Droid rejects AGP's encrypted Google Play dependency metadata block, and including it
+    // breaks byte-for-byte reproducible builds (dev_plan.md §13.4, stage 11).
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
+    val releaseKeystorePath = providers.environmentVariable("KALITA_ANDROID_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
+    val releaseKeystorePassword = providers.environmentVariable("KALITA_ANDROID_KEYSTORE_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+    val releaseKeyAlias = providers.environmentVariable("KALITA_ANDROID_KEY_ALIAS").orNull?.takeIf { it.isNotBlank() }
+    val releaseKeyPassword = providers.environmentVariable("KALITA_ANDROID_KEY_PASSWORD").orNull?.takeIf { it.isNotBlank() }
+    val releaseSigningConfigured =
+        releaseKeystorePath != null &&
+            releaseKeystorePassword != null &&
+            releaseKeyAlias != null &&
+            releaseKeyPassword != null
+
+    if (releaseSigningConfigured) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            // Exclude META-INF/version-control-info.textproto so builds from different git states
+            // or checkout paths remain byte-for-byte reproducible for F-Droid.
+            vcsInfo {
+                include = false
+            }
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
     lint {
         checkReleaseBuilds = false
         warningsAsErrors = true
         abortOnError = true
+    }
+}
+
+// Single source of truth for F-Droid UpdateCheckMode: HTTP (reads versionCode/versionName from
+// the release asset uploaded alongside the signed APK).
+tasks.register("writeAndroidVersionInfo") {
+    val outputFile = layout.buildDirectory.file("outputs/version/android-version.txt")
+    val versionCodeValue = appVersionCode
+    val versionNameValue = appVersionName
+    inputs.property("versionCode", versionCodeValue)
+    inputs.property("versionName", versionNameValue)
+    outputs.file(outputFile)
+    doLast {
+        val file = outputFile.get().asFile
+        file.parentFile.mkdirs()
+        file.writeText("versionCode=$versionCodeValue\nversionName=$versionNameValue\n")
     }
 }
 

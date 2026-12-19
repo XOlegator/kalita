@@ -36,6 +36,9 @@ path = [
   "modules/app-desktop/packaging/debian/changelog",
   "modules/app-desktop/packaging/debian/copyright",
   "modules/app-desktop/packaging/debian/source/format",
+  # Fastlane metadata for F-Droid: plain-text descriptions are displayed verbatim in store
+  # listings (cannot contain SPDX comments), and icon/feature graphic/screenshots are PNGs.
+  "fastlane/metadata/android/**",
 ]
 SPDX-FileCopyrightText = "2026 Oleg Ekhlakov <o.ekhlakov@protonmail.com>"
 SPDX-License-Identifier = "GPL-3.0-only"

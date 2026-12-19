@@ -1,0 +1,16 @@
+Kalita is a free, open-source personal and family budgeting application (GPL-3.0-only) designed as a modern replacement for X-Cash 2.1. It reads and writes existing Data.mdb (Jet 4 / Access 2000) databases in place without conversion, so your data stays compatible with both desktop and mobile workflows.
+
+Features:
+- Full compatibility with X-Cash 2.1 Data.mdb files: income, expenses, transfers, multi-currency accounts, exchange rates, counterparties, and hierarchical budget categories.
+- Account balances with automatic conversion into a chosen display currency.
+- Fast journal search, sorting, and filtering by date period, type, account, category, currency, counterparty, and text.
+- Offline-first Nextcloud sync (WebDAV + Login Flow v2) with atomic change sets and conflict detection for shared family budgeting across desktop and Android.
+- Bank statement import (CSV and OFX/QFX) with reconciliation against existing journal entries and automatic duplicate detection.
+- Optional receipt photo capture and itemization via a user-configured vision AI API (OpenAI-compatible or Anthropic) or manual copy/share workflow.
+- Optional exchange rate updates from the Central Bank of Russia.
+- Multi-language interface: English, Russian, and Serbian (Cyrillic and Latin).
+- Material 3 interface with light and dark themes, adaptive layout for phones and tablets, and built-in calculator.
+
+Privacy & Freedom:
+- No tracking, no telemetry, no Google Play Services, and no ads.
+- Network access is used only when you explicitly configure Nextcloud sync, download exchange rates, or use receipt recognition.

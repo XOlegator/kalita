@@ -428,9 +428,9 @@ jobs:
           mkdir -p "$fdroid_dir/metadata" "$fdroid_dir/config"
           printf 'sdk_path: %s\n' "$ANDROID_HOME" > "$fdroid_dir/config.yml"
           cat > "$fdroid_dir/config/categories.yml" <<'EOF'
-          Money:
+          Finance Manager:
             name:
-              en-US: Money
+              en-US: Finance Manager
           EOF
           cat > "$fdroid_dir/config/antiFeatures.yml" <<'EOF'
           NonFreeNet:

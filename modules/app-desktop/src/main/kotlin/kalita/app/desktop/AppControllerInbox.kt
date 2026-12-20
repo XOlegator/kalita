@@ -14,6 +14,8 @@ import kalita.presentation.AppStrings
 import kalita.storage.api.SyncStatus
 import kalita.storage.local.toDataset
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 fun AppController.agentInbox(): JsonObject = withAgentSession { ListInboxTool(it).execute() }
 
@@ -45,11 +47,15 @@ fun AppController.approveAgentInbox(
     ids: List<String>,
     plan: DuplicatePlan = DuplicatePlan(inserts = ids.indices.toSet()),
     matchedRowsByIndex: Map<Int, List<Long>> = emptyMap(),
-): JsonObject =
-    withAgentSession { agent ->
+): JsonObject {
+    val candidates = collectCloudCandidatesForEntryIds(ids)
+    var succeeded = false
+    return withAgentSession { agent ->
         check(!agent.readOnly) { AppStrings.READ_ONLY_SESSION }
         try {
-            ApproveInboxTool(agent).executeBatch(ids, plan, matchedRowsByIndex)
+            val result = ApproveInboxTool(agent).executeBatch(ids, plan, matchedRowsByIndex)
+            succeeded = result["ok"]?.jsonPrimitive?.booleanOrNull == true
+            result
         } finally {
             synchronized(this) {
                 val sess = session
@@ -60,8 +66,10 @@ fun AppController.approveAgentInbox(
                     mutableState.value = current.copy(readOnly = sess.status is SyncStatus.ReadOnly, dataset = dataset)
                 }
             }
+            if (succeeded) autoProcessCompletedCloudTargets(candidates)
         }
     }
+}
 
 /** Updates a pending «Входящие» draft [id] in `inbox.jsonl` without touching `Data.mdb`. */
 fun AppController.updateAgentInboxDraft(
@@ -73,10 +81,20 @@ fun AppController.rejectAgentInbox(
     id: String,
     reason: String? = null,
     ignoreBankTransactions: Boolean = false,
-): JsonObject = withAgentSession { RejectInboxTool(it).execute(id, reason, ignoreBankTransactions) }
+): JsonObject {
+    val candidates = collectCloudCandidatesForEntryIds(listOf(id))
+    val result = withAgentSession { RejectInboxTool(it).execute(id, reason, ignoreBankTransactions) }
+    if (result["ok"]?.jsonPrimitive?.booleanOrNull == true) autoProcessCompletedCloudTargets(candidates)
+    return result
+}
 
 fun AppController.rejectAgentInbox(
     ids: List<String>,
     reason: String? = null,
     ignoreBankTransactions: Boolean = false,
-): JsonObject = withAgentSession { RejectInboxTool(it).executeBatch(ids, reason, ignoreBankTransactions) }
+): JsonObject {
+    val candidates = collectCloudCandidatesForEntryIds(ids)
+    val result = withAgentSession { RejectInboxTool(it).executeBatch(ids, reason, ignoreBankTransactions) }
+    if (result["ok"]?.jsonPrimitive?.booleanOrNull == true) autoProcessCompletedCloudTargets(candidates)
+    return result
+}

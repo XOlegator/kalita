@@ -28,11 +28,13 @@ data class ReceiptProposalInput(
     val note: String?,
     val imagePath: String?,
     val lines: List<ReceiptLine>,
+    val cloudReceiptId: String? = null,
 ) {
     companion object {
         /**
          * Shared by the CLI and MCP:
-         * `{merchant, date, currencyId, accountFromId, total, note, imagePath, lines:[{text, amount, budgetItemId}]}`.
+         * `{merchant, date, currencyId, accountFromId, total, note, imagePath, cloudReceiptId,
+         * lines:[{text, amount, budgetItemId}]}`.
          */
         fun fromJson(o: JsonObject) =
             ReceiptProposalInput(
@@ -52,6 +54,7 @@ data class ReceiptProposalInput(
                             l["budgetItemId"]?.jsonPrimitive?.longOrNull,
                         )
                     },
+                cloudReceiptId = o["cloudReceiptId"]?.jsonPrimitive?.contentOrNull,
             )
     }
 }
@@ -90,6 +93,11 @@ class ProposeReceiptTool(
             input.lines.mapIndexed { i, line ->
                 line.copy(budgetItemId = line.budgetItemId ?: hints[i].budgetItemId)
             }
+        val resolvedCloudId =
+            input.cloudReceiptId?.trim()?.ifEmpty { null }
+                ?: input.imagePath?.let { path ->
+                    CloudReceiptService.fromSession(session)?.groupIdFromCachePath(path)
+                }
         val proposal =
             store.add(
                 ReceiptProposal(
@@ -107,6 +115,7 @@ class ProposeReceiptTool(
                     lines = lines,
                     status = RECEIPT_STATUS_PENDING,
                     resolution = null,
+                    cloudReceiptId = resolvedCloudId,
                 ),
                 dataset = dataset,
             )

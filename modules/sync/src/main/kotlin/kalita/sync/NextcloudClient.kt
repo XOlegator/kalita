@@ -8,13 +8,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.w3c.dom.Document
-import org.w3c.dom.Element
-import org.w3c.dom.Node
 import java.io.IOException
-import java.net.URLDecoder
-import javax.xml.parsers.DocumentBuilderFactory
-import javax.xml.parsers.ParserConfigurationException
 
 /** One WebDAV entry from [NextcloudClient.list] — a file or folder under the probed path. */
 data class NextcloudEntry(
@@ -62,13 +56,7 @@ class NextcloudHttpException(
 /**
  * Plain WebDAV client for one Nextcloud account (dev_plan.md §10.1/§10.2): `PROPFIND` to poll an
  * ETag without downloading, `GET` to download, `PUT` with `If-Match`/`If-None-Match` for the
- * optimistic-concurrency write. Every behaviour here was checked live against a real Nextcloud
- * server first (not assumed from documentation): a stale `If-Match` returns `412` with the
- * server's current ETag already in the response header (so a retry needs no extra `PROPFIND`);
- * `GET` carries the ETag and an `OC-Checksum: SHA1:...` header; an unconditional `PUT` silently
- * overwrites, which is exactly why every write here always sends one of the two conditions —
- * never a bare `PUT`; `If-None-Match: *` on an existing file returns `412`, which is what
- * [putIfAbsent] relies on for FR-S1's "never silently clobber a file already there."
+ * optimistic-concurrency write, plus `MOVE` and `DELETE` for cloud receipt management.
  */
 class NextcloudClient(
     server: String,
@@ -80,7 +68,7 @@ class NextcloudClient(
     private val auth = Credentials.basic(loginName, appPassword)
 
     private fun request(path: String) =
-        Request.Builder().url(davBase + normalizePath(path)).header("Authorization", auth)
+        Request.Builder().url(davBase + NextcloudDavXml.normalizePath(path)).header("Authorization", auth)
 
     /** `PROPFIND Depth: 0` — just the ETag/size, for the §10.2 polling loop. `null` if the path doesn't exist. */
     fun stat(path: String): NextcloudFileInfo? {
@@ -88,11 +76,7 @@ class NextcloudClient(
         return http.newCall(req).execute().use { resp ->
             when (resp.code) {
                 HTTP_NOT_FOUND -> null
-                HTTP_MULTI_STATUS -> {
-                    val doc = parseXml(resp.body.string())
-                    val size = firstText(doc, "getcontentlength")?.toLongOrNull() ?: 0
-                    firstText(doc, "getetag")?.let(::unquote)?.let { NextcloudFileInfo(it, size) }
-                }
+                HTTP_MULTI_STATUS -> NextcloudDavXml.parseStatInfo(resp.body.string())
                 else -> throw NextcloudHttpException(resp.code, resp.body.string())
             }
         }
@@ -105,7 +89,7 @@ class NextcloudClient(
             if (resp.code == HTTP_NOT_FOUND) return null
             if (!resp.isSuccessful) throw NextcloudHttpException(resp.code, resp.body.string())
             val etag =
-                resp.header("ETag")?.let(::unquote)
+                resp.header("ETag")?.let(NextcloudDavXml::unquote)
                     ?: throw NextcloudHttpException(resp.code, "no ETag in GET response")
             val checksum = resp.header("OC-Checksum")?.substringAfter("SHA1:", "")?.ifEmpty { null }
             return NextcloudFile(resp.body.bytes(), etag, checksum)
@@ -118,7 +102,9 @@ class NextcloudClient(
         bytes: ByteArray,
         ifMatchEtag: String,
     ): NextcloudPutResult =
-        executePut(request(path).put(bytes.toRequestBody(OCTET_STREAM)).header("If-Match", quote(ifMatchEtag)))
+        executePut(
+            request(path).put(bytes.toRequestBody(OCTET_STREAM)).header("If-Match", NextcloudDavXml.quote(ifMatchEtag)),
+        )
 
     /** `PUT` with `If-None-Match: *` — the very first upload only (FR-S1 "Переместить базу в Nextcloud"). */
     fun putIfAbsent(
@@ -131,10 +117,10 @@ class NextcloudClient(
         http.newCall(builder.build()).execute().use { resp ->
             return when {
                 resp.code == HTTP_PRECONDITION_FAILED ->
-                    NextcloudPutResult.PreconditionFailed(resp.header("ETag")?.let(::unquote))
+                    NextcloudPutResult.PreconditionFailed(resp.header("ETag")?.let(NextcloudDavXml::unquote))
                 resp.isSuccessful ->
                     NextcloudPutResult.Applied(
-                        resp.header("ETag")?.let(::unquote)
+                        resp.header("ETag")?.let(NextcloudDavXml::unquote)
                             ?: throw NextcloudHttpException(resp.code, "no ETag in PUT response"),
                     )
                 else -> NextcloudPutResult.Failed(resp.code, resp.body.string())
@@ -170,43 +156,55 @@ class NextcloudClient(
         val req = request(folderPath).method("PROPFIND", PROPFIND_BASIC_BODY).header("Depth", "1").build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) throw NextcloudHttpException(resp.code, resp.body.string())
-            val doc = parseXml(resp.body.string())
-            val responses = doc.getElementsByTagNameNS("*", "response")
-            val selfPath = folderPath.trim('/')
-            return (0 until responses.length).mapNotNull { i ->
-                parseEntry(responses.item(i) as Element, selfPath)
+            return NextcloudDavXml.parseListResponse(resp.body.string(), folderPath, loginName)
+        }
+    }
+
+    /**
+     * WebDAV `MOVE` from [fromPath] to [toPath]. Returns `true` on `201`/`204`, `false` when the
+     * source is missing (`404`) or destination already exists with `overwrite = false` (`412`).
+     */
+    fun move(
+        fromPath: String,
+        toPath: String,
+        overwrite: Boolean = false,
+    ): Boolean {
+        val destination = davBase + NextcloudDavXml.encodeDavPath(NextcloudDavXml.normalizePath(toPath))
+        val req =
+            request(fromPath)
+                .method("MOVE", EMPTY_BODY)
+                .header("Destination", destination)
+                .header("Overwrite", if (overwrite) "T" else "F")
+                .build()
+        http.newCall(req).execute().use { resp ->
+            return when (resp.code) {
+                HTTP_CREATED, HTTP_NO_CONTENT -> true
+                HTTP_NOT_FOUND, HTTP_PRECONDITION_FAILED -> false
+                else -> throw NextcloudHttpException(resp.code, resp.body.string())
             }
         }
     }
 
-    private fun parseEntry(
-        node: Element,
-        selfPath: String,
-    ): NextcloudEntry? =
-        firstText(node, "href")?.let { href ->
-            // No leading slash, matching every other path in this client's API (stat/get/put/putIfAbsent).
-            val relPath =
-                URLDecoder
-                    .decode(href, Charsets.UTF_8)
-                    .substringAfter("/remote.php/dav/files/$loginName")
-                    .trim('/')
-            if (relPath == selfPath) {
-                null // the folder itself, not a child
-            } else {
-                val isFolder = node.getElementsByTagNameNS("*", "collection").length > 0
-                val etag = firstText(node, "getetag")?.let(::unquote)
-                val size = firstText(node, "getcontentlength")?.toLongOrNull()
-                NextcloudEntry(relPath, isFolder, etag, size)
+    /** WebDAV `DELETE` on a file or folder. Returns `true` if deleted (`200`/`204`), `false` if absent (`404`). */
+    fun delete(path: String): Boolean {
+        val req = request(path).delete().build()
+        http.newCall(req).execute().use { resp ->
+            return when (resp.code) {
+                HTTP_OK, HTTP_NO_CONTENT -> true
+                HTTP_NOT_FOUND -> false
+                else -> throw NextcloudHttpException(resp.code, resp.body.string())
             }
         }
+    }
 
     companion object {
+        private const val HTTP_OK = 200
         private const val HTTP_CREATED = 201
+        private const val HTTP_NO_CONTENT = 204
         private const val HTTP_MULTI_STATUS = 207
-        private const val HTTP_NOT_FOUND = 404
+        internal const val HTTP_NOT_FOUND = 404
         private const val HTTP_METHOD_NOT_ALLOWED = 405
         private const val HTTP_PRECONDITION_FAILED = 412
-        private const val QUOTE = '"'
         private val EMPTY_BODY = ByteArray(0).toRequestBody(null)
         private val XML_MEDIA_TYPE = "application/xml".toMediaType()
         private val OCTET_STREAM = "application/octet-stream".toMediaType()
@@ -217,66 +215,13 @@ class NextcloudClient(
                     """<d:getetag/><d:getcontentlength/><d:resourcetype/>""" +
                     """</d:prop></d:propfind>"""
             ).toRequestBody(XML_MEDIA_TYPE)
-
-        private fun normalizePath(path: String): String = if (path.startsWith("/")) path else "/$path"
-
-        private fun unquote(etag: String): String =
-            etag
-                .trim()
-                .removePrefix("W/")
-                .removePrefix(QUOTE.toString())
-                .removeSuffix(QUOTE.toString())
-
-        private fun quote(etag: String): String {
-            val clean = etag.trim().removePrefix(QUOTE.toString()).removeSuffix(QUOTE.toString())
-            return "$QUOTE$clean$QUOTE"
-        }
-
-        private fun parseXml(text: String): Document {
-            val factory = DocumentBuilderFactory.newInstance()
-            factory.isNamespaceAware = true
-            // Untrusted server-returned XML: no external entities/DTDs, same posture as any XML
-            // parser fed network input. Each feature is set defensively, not assumed universal —
-            // found live, on a real Android device: Android's bundled JAXP implementation doesn't
-            // recognize Xerces' own "disallow-doctype-decl" at all (throws
-            // ParserConfigurationException merely for asking), breaking every `list()`/`stat()`
-            // call on Android outright, even though the desktop JVM's bundled Xerces supports it
-            // fine — one implementation's quirk must not take down parsing on the other.
-            setFeatureIfSupported(factory, "http://apache.org/xml/features/disallow-doctype-decl", true)
-            setFeatureIfSupported(factory, "http://xml.org/sax/features/external-general-entities", false)
-            setFeatureIfSupported(factory, "http://xml.org/sax/features/external-parameter-entities", false)
-            setFeatureIfSupported(factory, "http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-            factory.isExpandEntityReferences = false
-            return factory.newDocumentBuilder().parse(text.byteInputStream())
-        }
-
-        private fun setFeatureIfSupported(
-            factory: DocumentBuilderFactory,
-            feature: String,
-            value: Boolean,
-        ) {
-            try {
-                factory.setFeature(feature, value)
-            } catch (_: ParserConfigurationException) {
-                // Not recognized by this JAXP implementation — nothing to harden with it here.
-            }
-        }
-
-        /**
-         * First `*:localName` text content under [scope] —
-         * tolerant of whatever prefix a server binds to `DAV:`/`oc:`.
-         */
-        private fun firstText(
-            scope: Node,
-            localName: String,
-        ): String? {
-            val list =
-                when (scope) {
-                    is Document -> scope.getElementsByTagNameNS("*", localName)
-                    is Element -> scope.getElementsByTagNameNS("*", localName)
-                    else -> return null
-                }
-            return if (list.length > 0) (list.item(0) as Element).textContent else null
-        }
     }
 }
+
+/** `PROPFIND Depth: 1` — the folder's immediate children, or empty list if the folder does not exist (`404`). */
+fun NextcloudClient.listOrEmpty(folderPath: String): List<NextcloudEntry> =
+    try {
+        list(folderPath)
+    } catch (e: NextcloudHttpException) {
+        if (e.code == NextcloudClient.HTTP_NOT_FOUND) emptyList() else throw e
+    }

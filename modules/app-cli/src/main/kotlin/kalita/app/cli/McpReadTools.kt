@@ -65,12 +65,13 @@ private fun registerGetContextAndResolveTools(
         name = "get_context",
         description =
             "Today's date, base currency, live dictionaries (accounts, currencies, counterparties, " +
-                "budget tree, operation types).",
+                "budget tree, operation types), and cloudReceiptInbox status when Nextcloud companion " +
+                "mode is active.",
         inputSchema = ToolSchema(),
         toolAnnotations = ToolAnnotations(readOnlyHint = true),
     ) { _ ->
         session.refresh()
-        GetContextTool(session.dataset).execute().toCallToolResult()
+        GetContextTool.forSession(session).execute().toCallToolResult()
     }
 
     server.addTool(

@@ -43,7 +43,11 @@ suspend fun AndroidAppController.syncNow(): SyncStatus? =
         when {
             sess == null -> null
             sess.status is SyncStatus.Local || sess.status is SyncStatus.ReadOnly -> sess.status
-            else ->
+            else -> {
+                runCatching {
+                    flushCloudReceiptQueue()
+                    syncCloudReceiptSettings()
+                }.onFailure { if (it is CancellationException) throw it }
                 runCatching { sess.refresh() }.fold(
                     onSuccess = { changed ->
                         if (changed) publish(sess) else setSyncStatus(sess.status)
@@ -56,6 +60,7 @@ suspend fun AndroidAppController.syncNow(): SyncStatus? =
                         offline
                     },
                 )
+            }
         }
     }
 
@@ -127,6 +132,7 @@ internal fun AndroidAppController.openNextcloudLocation(location: DbLocation.Nex
             val sess = NextcloudStorageProvider.open(location)
             session = sess
             agentDataDirectory = location.dataDirectory
+            activeNextcloudLocation = location
             publish(sess)
             rememberNextcloudLocation(location)
         }.onFailure { err ->

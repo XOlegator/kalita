@@ -86,6 +86,8 @@ class McpServerTest {
                         "list_inbox",
                         "get_receipt_hints",
                         "get_receipt_proposal",
+                        "list_cloud_receipts",
+                        "fetch_cloud_receipt",
                     )
 
                 val writeClient = connectedClient(buildMcpServer(session, WriteMode.Write, WriteLimits(), "agent:test"))
@@ -107,6 +109,10 @@ class McpServerTest {
                         "get_receipt_hints",
                         "get_receipt_proposal",
                         "propose_receipt",
+                        "list_cloud_receipts",
+                        "fetch_cloud_receipt",
+                        "mark_cloud_receipt_processed",
+                        "cleanup_cloud_receipts",
                         "update_operation",
                         "delete_operation",
                         "restore_operation",
@@ -483,7 +489,13 @@ class McpServerTest {
                     .prompts
                     .map { it.name }
                     .toSet() shouldBe
-                    setOf("log_daily_spending", "process_receipt", "monthly_summary", "spending_on")
+                    setOf(
+                        "log_daily_spending",
+                        "process_receipt",
+                        "process_cloud_receipts",
+                        "monthly_summary",
+                        "spending_on",
+                    )
 
                 val result =
                     client.getPrompt(

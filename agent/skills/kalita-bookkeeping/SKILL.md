@@ -140,6 +140,27 @@ in `receipt-learning.jsonl` next to the database, outside `Data.mdb`; that is wh
 If the receipt is only a few spoken items ("coffee 350, taxi 600") use `add_operations` as usual.
 `reference/dialogs.md` has a worked example of both.
 
+### Reviewing Nextcloud cloud receipts (companion mode)
+
+When the user uses Android + Nextcloud companion mode, `get_context` includes a `cloudReceiptInbox`
+object (`enabled`, `online`, `pendingCount`, `pendingDates`, `retentionPolicy`). Pending photos live
+in `receipt-inbox/YYYY-MM-DD/` on Nextcloud (never inside `Data.mdb`):
+
+1. `list_cloud_receipts` (CLI: `kalita cloud-receipts list --json`) returns pending groups with page
+   filenames (`HH-MM-SS_r01_p1.jpg`, `_p2.jpg`, … — multiple frames of the same receipt) and
+   `.meta.json` hints (`accountHint`, `note`, `device`).
+2. `fetch_cloud_receipt` (CLI: `kalita cloud-receipts fetch <groupId> --json`) downloads a group's
+   frames into the local cache (`files`, `imagePath`). Inspect **all** frames of the group together.
+3. Resolve the hinted payment account and categories (`resolve`, `get_receipt_hints`) and call
+   `propose_receipt` with `imagePath` and `cloudReceiptId` (`groupId`).
+4. When the user confirms or rejects the receipt in desktop Kalita, the photos automatically move
+   to `receipt-inbox/processed/YYYY-MM-DD/` (or are deleted if policy is `delete_immediately`).
+   If working purely through chat/CLI without desktop review, call `mark_cloud_receipt_processed`
+   after confirmation.
+5. **Cleanup safety:** `cleanup_cloud_receipts` deletes **only** already-processed files inside
+   `receipt-inbox/processed/` (`--older-than-days` or `--all`); never delete pending photos on your
+   own.
+
 ## Checking balances and summaries
 
 `get_balances` (CLI: `kalita balance --json`) for the current balance per account/currency plus the
@@ -161,10 +182,10 @@ are not implemented yet (they wait for release 1.5's `insights` plugin) — do n
 ## MCP-only extras
 
 If connected over `kalita mcp`, the same data is also reachable as resources (`kalita://context`,
-`kalita://dictionaries/{name}`, `kalita://operations`) and four ready-made prompts
-(`log_daily_spending`, `process_receipt`, `monthly_summary`, `spending_on`) that a client may surface
-directly to the human instead of them typing the equivalent request — the prompts describe the same
-workflow this skill does.
+`kalita://dictionaries/{name}`, `kalita://operations`) and five ready-made prompts
+(`log_daily_spending`, `process_receipt`, `process_cloud_receipts`, `monthly_summary`,
+`spending_on`) that a client may surface directly to the human instead of them typing the
+equivalent request — the prompts describe the same workflow this skill does.
 
 ## Reference
 

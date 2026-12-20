@@ -120,4 +120,29 @@ class NextcloudClientTest {
         val children = client.list("Kalita")
         children.map { it.path to it.isFolder }.shouldContainExactlyInAnyOrder("Kalita/2026-04-17_14-30" to true)
     }
+
+    @Test
+    fun `move transfers a file and respects overwrite flag`() {
+        server.seedFolder("Inbox")
+        server.seedFolder("Processed")
+        server.seedFile("Inbox/receipt.jpg", "photo".toByteArray())
+        server.seedFile("Processed/existing.jpg", "old".toByteArray())
+
+        client.move("Inbox/receipt.jpg", "Processed/existing.jpg", overwrite = false) shouldBe false
+        client.get("Inbox/receipt.jpg")!!.bytes shouldBe "photo".toByteArray()
+
+        client.move("Inbox/receipt.jpg", "Processed/receipt.jpg", overwrite = false) shouldBe true
+        client.get("Inbox/receipt.jpg") shouldBe null
+        client.get("Processed/receipt.jpg")!!.bytes shouldBe "photo".toByteArray()
+    }
+
+    @Test
+    fun `delete removes files and handles missing paths cleanly`() {
+        server.seedFolder("Inbox")
+        server.seedFile("Inbox/temp.jpg", "temp".toByteArray())
+
+        client.delete("Inbox/temp.jpg") shouldBe true
+        client.delete("Inbox/temp.jpg") shouldBe false
+        client.get("Inbox/temp.jpg") shouldBe null
+    }
 }

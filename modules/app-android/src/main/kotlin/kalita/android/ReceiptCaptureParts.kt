@@ -162,7 +162,7 @@ private fun ReceiptCaptureGuidanceSection(
 }
 
 @Composable
-private fun ReceiptCaptureFramesSection(
+internal fun ReceiptCaptureFramesSection(
     frames: List<String>,
     busy: Boolean,
     onRemove: (String) -> Unit,

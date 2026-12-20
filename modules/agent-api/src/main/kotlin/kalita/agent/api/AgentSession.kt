@@ -5,6 +5,8 @@ package kalita.agent.api
 
 import kalita.core.AuditStamp
 import kalita.core.Dataset
+import kalita.platform.NoopSecretStore
+import kalita.platform.SecretStore
 import kalita.storage.api.ChangeSetBuilder
 import kalita.storage.api.DbLocation
 import kalita.storage.api.StorageSession
@@ -28,6 +30,8 @@ class AgentSession private constructor(
     private val file: File?,
     val dataDirectory: File,
     private val ownsSession: Boolean = true,
+    val secretStore: SecretStore = NoopSecretStore,
+    val cloudCacheRoot: File = defaultCloudCacheRoot(dataDirectory),
 ) : AutoCloseable {
     /**
      * The data as the shells show it, the user's own base-currency choice
@@ -89,13 +93,38 @@ class AgentSession private constructor(
         fun borrow(
             session: StorageSession,
             dataDirectory: File,
-        ): AgentSession = AgentSession(session, null, dataDirectory, ownsSession = false)
+            secretStore: SecretStore = NoopSecretStore,
+            cloudCacheRoot: File = defaultCloudCacheRoot(dataDirectory),
+        ): AgentSession = AgentSession(session, null, dataDirectory, ownsSession = false, secretStore, cloudCacheRoot)
 
-        fun open(file: File): AgentSession {
+        fun open(
+            file: File,
+            secretStore: SecretStore = NoopSecretStore,
+            cloudCacheRoot: File? = null,
+        ): AgentSession {
             require(file.isFile) { "No such database: $file" }
-            val dataDirectory = defaultDataDirectory(file)
+            val dataDirectory = resolveSessionDataDirectory(file)
+            val resolvedCache = cloudCacheRoot ?: defaultCloudCacheRoot(dataDirectory)
             val session = LocalStorageProvider.openForAgent(DbLocation.Local(file, dataDirectory))
-            return AgentSession(session, file, dataDirectory)
+            return AgentSession(session, file, dataDirectory, ownsSession = true, secretStore, resolvedCache)
+        }
+
+        internal fun resolveSessionDataDirectory(file: File): File {
+            val parent = file.parentFile
+            val isNextcloudCache =
+                file.name == "server-copy.mdb" &&
+                    parent != null &&
+                    File(parent, "sync-state.json").isFile
+            return if (isNextcloudCache) parent else defaultDataDirectory(file)
+        }
+
+        fun defaultCloudCacheRoot(dataDirectory: File): File {
+            val parent = dataDirectory.parentFile
+            return if (parent != null && parent.name == "nextcloud-cache" && parent.parentFile != null) {
+                File(parent.parentFile, "cloud-receipts")
+            } else {
+                File(dataDirectory, "cloud-receipts")
+            }
         }
     }
 }

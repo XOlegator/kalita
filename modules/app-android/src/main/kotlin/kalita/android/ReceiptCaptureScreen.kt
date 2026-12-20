@@ -46,12 +46,25 @@ import kalita.presentation.AndroidUiStrings
 import kalita.presentation.AndroidWorkflowStrings
 import kalita.presentation.AppStrings
 import kalita.presentation.Strings
+import kalita.sync.CloudReceiptUploadFrame
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
 internal const val MAX_FRAMES = 10
+
+data class CloudCaptureHooks(
+    val context: CloudCaptureContext,
+    val initialMode: CloudCaptureMode,
+    val onSaveToCloud: suspend (
+        frames: List<CloudReceiptUploadFrame>,
+        accountId: Long?,
+        note: String?,
+    ) -> CloudSaveOutcome,
+    val onSavedClose: (CloudSaveOutcome) -> Unit,
+    val onOpenCloudReceipts: () -> Unit,
+)
 
 data class ReceiptCaptureCallbacks(
     val onSaveConfig: (RecognizerConfig) -> Unit,
@@ -61,19 +74,26 @@ data class ReceiptCaptureCallbacks(
     val onImportReply: suspend (String, List<ReceiptImage>) -> Result<ReceiptProposal>,
     val onSerbianQr: suspend (List<String>) -> Result<ReceiptProposal>,
     val onCancel: () -> Unit,
+    val cloudHooks: CloudCaptureHooks? = null,
 )
 
-private class CaptureScreenState(
+internal class CaptureScreenState(
     val frames: SnapshotStateList<String>,
+    initialMode: CloudCaptureMode,
 ) {
+    var mode by mutableStateOf(initialMode)
     var cameraTarget by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
+    var statusBanner by mutableStateOf<String?>(null)
+    var selectedAccountId by mutableStateOf<Long?>(null)
+    var note by mutableStateOf("")
     var showSettings by mutableStateOf(false)
 }
 
 /**
- * «Чек по фото»: take or pick one or several photos of one receipt, confirm, and recognize.
+ * «Чек по фото»: take or pick one or several photos of one receipt, confirm, and either upload to
+ * Nextcloud `receipt-inbox/` (companion mode) or recognize right on the device.
  */
 @Composable
 fun ReceiptCaptureScreen(
@@ -87,7 +107,8 @@ fun ReceiptCaptureScreen(
         rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
             mutableListOf<String>().toMutableStateList()
         }
-    val ui = remember(frames) { CaptureScreenState(frames) }
+    val initialMode = callbacks.cloudHooks?.initialMode ?: CloudCaptureMode.RECOGNIZE
+    val ui = remember(frames) { CaptureScreenState(frames, initialMode) }
     val takePicture =
         rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
             val target = ui.cameraTarget
@@ -113,29 +134,51 @@ fun ReceiptCaptureScreen(
             ui,
             callbacks,
         ) { CaptureBodyEnv(context, scope, dispatchers, ui, callbacks) }
-    Column(modifier = Modifier.fillMaxSize()) {
-        CaptureHeaderBar(ui.busy, onSettings = { ui.showSettings = true }, onCancel = callbacks.onCancel)
-        HorizontalDivider()
-        ReceiptCaptureBody(
-            body = ReceiptCaptureBodyState(config, frames, ui.busy, ui.error),
-            callbacks =
-                buildCaptureBodyCallbacks(
-                    env = env,
-                    onLaunchCamera = { launchCameraForReceipt(context, ui, takePicture::launch) },
-                    onPickGallery = {
-                        pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    },
-                ),
-            dispatchers = dispatchers,
-            modifier = Modifier.weight(1f),
-        )
-        HorizontalDivider()
-        CaptureRecognizeFooter(config, env)
+    val onLaunchCamera = { launchCameraForReceipt(context, ui, takePicture::launch) }
+    val onPickGallery = {
+        pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
+    ReceiptCaptureLayout(config, callbacks, env, onLaunchCamera, onPickGallery)
     if (ui.showSettings) {
         RecognizerSettingsDialog(config, { ui.showSettings = false }) {
             callbacks.onSaveConfig(it)
             ui.showSettings = false
+        }
+    }
+}
+
+@Composable
+private fun ReceiptCaptureLayout(
+    config: RecognizerConfig?,
+    callbacks: ReceiptCaptureCallbacks,
+    env: CaptureBodyEnv,
+    onLaunchCamera: () -> Unit,
+    onPickGallery: () -> Unit,
+) {
+    val ui = env.ui
+    val frames = ui.frames
+    Column(modifier = Modifier.fillMaxSize()) {
+        CaptureHeaderBar(ui.busy, onSettings = { ui.showSettings = true }, onCancel = callbacks.onCancel)
+        HorizontalDivider()
+        val hooks = callbacks.cloudHooks
+        if (hooks != null) {
+            CaptureModeToggleBar(ui.mode, ui.busy) {
+                ui.mode = it
+                ui.error = null
+                ui.statusBanner = null
+            }
+        }
+        if (hooks != null && ui.mode == CloudCaptureMode.CLOUD) {
+            CloudCaptureSection(hooks, env, onLaunchCamera, onPickGallery, Modifier.weight(1f))
+        } else {
+            ReceiptCaptureBody(
+                body = ReceiptCaptureBodyState(config, frames, ui.busy, ui.error),
+                callbacks = buildCaptureBodyCallbacks(env, onLaunchCamera, onPickGallery),
+                dispatchers = env.dispatchers,
+                modifier = Modifier.weight(1f),
+            )
+            HorizontalDivider()
+            CaptureRecognizeFooter(config, env)
         }
     }
 }
@@ -192,7 +235,7 @@ private fun CaptureRecognizeFooter(
     }
 }
 
-private data class CaptureBodyEnv(
+internal data class CaptureBodyEnv(
     val context: Context,
     val scope: CoroutineScope,
     val dispatchers: AppDispatchers,

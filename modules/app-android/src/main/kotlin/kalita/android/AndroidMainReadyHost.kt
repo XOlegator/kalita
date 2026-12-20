@@ -59,23 +59,16 @@ internal fun KalitaReadyHost(
     env: ReadyHostEnv,
 ) {
     check(LocalTranslationRevision.current >= 0L)
-    val journalState by controller.journal.state.collectAsState()
     val ui =
         remember(state) {
-            ReadyUiState(
-                controller,
-                state.dataset,
-                controller.pendingReceipts(),
-                controller.pendingInboxCount(),
-            )
+            ReadyUiState(controller, state.dataset, controller.pendingReceipts(), controller.pendingInboxCount())
         }
     val nav = remember { ReadyNavigationState() }
     var capturing by rememberSaveable { mutableStateOf(false) }
-    val visibleReceipts = ui.pendingReceipts.filter { it.id !in env.snoozedReceipts }
     val capture =
         CaptureHostState(
             capturing = capturing,
-            visibleReceipts = visibleReceipts,
+            visibleReceipts = ui.pendingReceipts.filter { it.id !in env.snoozedReceipts },
             onStopCapturing = { capturing = false },
             onCapturingDone = { proposalId ->
                 capturing = false
@@ -86,31 +79,37 @@ internal fun KalitaReadyHost(
                 ui.showingReceipts = true
             },
         )
-
     ReadyLaunchedEffects(controller, state, ui, capture, env)
     ReadyBackHandlers(ui, nav, env.snoozedReceipts, capture)
-
     val journalContent: @Composable () -> Unit = {
-        val actions = rememberJournalActions(controller, ui, nav, env) { capturing = true }
-        JournalScreen(
-            state =
-                JournalScreenState(
-                    dataset = state.dataset,
-                    journalState = journalState,
-                    chips = ui.chips,
-                    readOnly = state.readOnly,
-                    syncStatus = env.syncStatus,
-                    syncing = env.syncing,
-                    pendingInboxCount = ui.pendingInboxCount,
-                    scrollToOperationId = ui.scrollToOperationId,
-                    localDatabaseCount = controller.listLocalDatabases().size,
-                ),
-            actions = actions,
-        )
+        val actions =
+            rememberJournalActions(controller, ui, nav, env) {
+                launchReceiptCapture(controller, ui) {
+                    capturing =
+                        true
+                }
+            }
+        ReadyJournalPane(controller, state, ui, env, actions)
     }
-
     ReadyContentBody(ReadyScreenParams(controller, state, ui, nav, capture, env.snoozedReceipts), env, journalContent)
-    ReadyOverlayDialogs(controller, state, ui, env, onNextReceipt = { capturing = true })
+    ReadyOverlayDialogs(
+        controller,
+        state,
+        ui,
+        env,
+        ReadyOverlayCallbacks(
+            onNextReceipt = {
+                ui.captureInitialMode = controller.rememberedCloudCaptureMode() ?: CloudCaptureMode.RECOGNIZE
+                capturing = true
+            },
+            onSelectCloudMode = { mode, remember ->
+                if (remember) controller.setRememberedCloudCaptureMode(mode)
+                ui.showCloudModeSheet = false
+                ui.captureInitialMode = mode
+                capturing = true
+            },
+        ),
+    )
 }
 
 @Composable
@@ -181,6 +180,7 @@ private fun rememberJournalActions(
             nav.showingStatement = true
         },
         onOpenInbox = { nav.showingInbox = true },
+        onOpenCloudReceipts = { nav.showingCloudReceipts = true },
         onOpenRules = { nav.showingRules = true },
         onOpenMappings = { nav.showingMappings = true },
         onOpenReceiptRules = { nav.showingReceiptRules = true },
@@ -242,6 +242,7 @@ private fun ReadySubScreenBackHandlers(
     }
     BackHandler(enabled = nav.showingStatement) { nav.showingStatement = false }
     BackHandler(enabled = nav.showingInbox && !nav.showingStatement) { nav.showingInbox = false }
+    BackHandler(enabled = nav.showingCloudReceipts) { nav.showingCloudReceipts = false }
     BackHandler(enabled = nav.showingRules) { nav.showingRules = false }
     BackHandler(enabled = nav.showingMappings) { nav.showingMappings = false }
     BackHandler(enabled = nav.showingReceiptRules) { nav.showingReceiptRules = false }
@@ -262,45 +263,81 @@ private fun ReadyContentBody(
     val state = params.state
     val ui = params.ui
     val nav = params.nav
-    val capture = params.capture
     val scope = rememberCoroutineScope()
     if (ui.showingCreateDb) {
-        val cloudTarget = ui.pendingCloudCreate
-        val proposedLabel =
-            cloudTarget?.second
-                ?: controller.proposeNewLocalDatabaseFile().toRelativeString(controller.filesDir).replace('\\', '/')
-        CreateDatabaseScreen(
-            proposedPathLabel = proposedLabel,
-            isCloudTarget = cloudTarget != null,
-            callbacks =
-                CreateDatabaseCallbacks(
-                    onBack = {
-                        ui.showingCreateDb = false
-                        ui.pendingCloudCreate = null
-                    },
-                    onChangeLanguage = env.onOpenLanguage,
-                    onCreate = { template, lang ->
-                        ui.showingCreateDb = false
-                        ui.pendingCloudCreate = null
-                        if (cloudTarget != null) {
-                            scope.launch {
-                                controller.createInNextcloud(cloudTarget.first, cloudTarget.second, template, lang)
-                            }
-                        } else {
-                            controller.createLocalDatabase(template, lang)
-                        }
-                    },
-                ),
-        )
+        ReadyCreateDatabaseBody(controller, ui, env, scope)
         return
     }
     if (renderReadyToolScreen(controller, state, ui, nav)) return
+    ReadyJournalOrModalBody(params, journalContent)
+}
+
+@Composable
+private fun ReadyCreateDatabaseBody(
+    controller: AndroidAppController,
+    ui: ReadyUiState,
+    env: ReadyHostEnv,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    val cloudTarget = ui.pendingCloudCreate
+    val proposedLabel =
+        cloudTarget?.second
+            ?: controller.proposeNewLocalDatabaseFile().toRelativeString(controller.filesDir).replace('\\', '/')
+    CreateDatabaseScreen(
+        proposedPathLabel = proposedLabel,
+        isCloudTarget = cloudTarget != null,
+        callbacks =
+            CreateDatabaseCallbacks(
+                onBack = {
+                    ui.showingCreateDb = false
+                    ui.pendingCloudCreate = null
+                },
+                onChangeLanguage = env.onOpenLanguage,
+                onCreate = { template, lang ->
+                    ui.showingCreateDb = false
+                    ui.pendingCloudCreate = null
+                    if (cloudTarget != null) {
+                        scope.launch {
+                            controller.createInNextcloud(cloudTarget.first, cloudTarget.second, template, lang)
+                        }
+                    } else {
+                        controller.createLocalDatabase(template, lang)
+                    }
+                },
+            ),
+    )
+}
+
+@Composable
+private fun ReadyJournalOrModalBody(
+    params: ReadyScreenParams,
+    journalContent: @Composable () -> Unit,
+) {
+    val controller = params.controller
+    val state = params.state
+    val ui = params.ui
+    val nav = params.nav
+    val capture = params.capture
     val wide = isWideScreen()
     val mode = ui.formMode
     when {
         ui.showingReceipts && capture.visibleReceipts.isNotEmpty() ->
             ReadyReceiptReview(controller, state, ui, capture.visibleReceipts.first(), params.snoozedReceipts)
-        capture.capturing -> ReadyReceiptCapture(controller, capture.onStopCapturing, capture.onCapturingDone)
+        capture.capturing ->
+            ReadyReceiptCapture(
+                controller = controller,
+                dataset = state.dataset,
+                nav =
+                    ReadyCaptureNav(
+                        initialMode = ui.captureInitialMode,
+                        onCancel = capture.onStopCapturing,
+                        onRecognized = capture.onCapturingDone,
+                        onOpenCloudReceipts = {
+                            capture.onStopCapturing()
+                            nav.showingCloudReceipts = true
+                        },
+                    ),
+            )
         nav.showingDictionary -> ReadyDictionaryAndRates(controller, state, nav)
         ui.showingSaldo -> {
             val saldoState by controller.saldo.state.collectAsState()
@@ -344,6 +381,7 @@ private fun renderReadyToolScreen(
                     ui.pendingReceipts = controller.pendingReceipts()
                 },
             )
+        nav.showingCloudReceipts -> CloudReceiptsScreen(controller) { nav.showingCloudReceipts = false }
         nav.showingRules -> CategoryRulesScreen(state.dataset, controller) { nav.showingRules = false }
         nav.showingMappings -> BankMappingsScreen(state.dataset, controller) { nav.showingMappings = false }
         nav.showingReceiptRules ->
@@ -355,14 +393,26 @@ private fun renderReadyToolScreen(
     return true
 }
 
+private data class ReadyOverlayCallbacks(
+    val onNextReceipt: () -> Unit,
+    val onSelectCloudMode: (CloudCaptureMode, Boolean) -> Unit,
+)
+
 @Composable
 private fun ReadyOverlayDialogs(
     controller: AndroidAppController,
     state: AndroidAppState.Ready,
     ui: ReadyUiState,
     env: ReadyHostEnv,
-    onNextReceipt: () -> Unit,
+    callbacks: ReadyOverlayCallbacks,
 ) {
+    if (ui.showCloudModeSheet) {
+        CloudReceiptModeSheet(
+            config = controller.recognizerConfig(),
+            onSelect = callbacks.onSelectCloudMode,
+            onDismiss = { ui.showCloudModeSheet = false },
+        )
+    }
     if (ui.askNextReceipt) {
         AlertDialog(
             onDismissRequest = { ui.askNextReceipt = false },
@@ -370,7 +420,7 @@ private fun ReadyOverlayDialogs(
             confirmButton = {
                 TextButton(onClick = {
                     ui.askNextReceipt = false
-                    onNextReceipt()
+                    callbacks.onNextReceipt()
                 }) { Text("📷 ${AndroidUiStrings.CAPTURE_NEXT_RECEIPT}") }
             },
             dismissButton = { TextButton(onClick = { ui.askNextReceipt = false }) { Text(AppStrings.NO) } },

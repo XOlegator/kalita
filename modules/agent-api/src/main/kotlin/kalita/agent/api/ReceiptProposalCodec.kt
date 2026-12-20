@@ -32,6 +32,7 @@ internal object ReceiptProposalCodec {
             put("total", p.total?.toPlainString())
             put("note", p.note)
             put("imagePath", p.imagePath)
+            p.cloudReceiptId?.let { put("cloudReceiptId", it) }
             put("lines", encodeLines(p.lines))
             put("status", p.status)
             p.reviewDraft?.let { put("reviewDraft", encodeReviewDraft(it)) }
@@ -51,6 +52,7 @@ internal object ReceiptProposalCodec {
             total = o["total"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
             note = o["note"]?.jsonPrimitive?.contentOrNull,
             imagePath = o["imagePath"]?.jsonPrimitive?.contentOrNull,
+            cloudReceiptId = o["cloudReceiptId"]?.jsonPrimitive?.contentOrNull,
             lines = decodeLines(o.getValue("lines").jsonArray),
             status = o.getValue("status").jsonPrimitive.content,
             reviewDraft = o["reviewDraft"]?.takeIf { it !is JsonNull }?.jsonObject?.let(::decodeReviewDraft),

@@ -89,10 +89,12 @@ internal fun JsonObject.toCallToolResult(): CallToolResult =
  * whole process, mirroring dev_plan.md §12.14's "per-connection" setting.
  *
  * Which tools appear in `tools/list` is gated by [mode]:
- * - [WriteMode.ReadOnly] registers only read tools.
- * - [WriteMode.Draft] additionally registers `add_operations` and `propose_receipt`.
- * - [WriteMode.Write] registers everything, including `approve_inbox`, `reject_inbox`, and
- *   write-only tools.
+ * - [WriteMode.ReadOnly] registers only read tools (including `list_cloud_receipts` and
+ *   `fetch_cloud_receipt`).
+ * - [WriteMode.Draft] additionally registers `add_operations`, `propose_receipt`, and
+ *   `mark_cloud_receipt_processed`.
+ * - [WriteMode.Write] registers everything, including `approve_inbox`, `reject_inbox`,
+ *   `cleanup_cloud_receipts`, and write-only tools.
  *
  * Every handler calls [AgentSession.refresh] first so long-lived MCP processes observe live edits.
  */
@@ -120,14 +122,18 @@ internal fun buildMcpServer(
     registerReadTools(server, session)
     registerResources(server, session)
     registerPrompts(server)
+    registerCloudReceiptPrompt(server)
     registerReceiptReadTools(server, session)
+    registerCloudReceiptReadTools(server, session)
     if (mode != WriteMode.ReadOnly) {
         registerAddOperationsTool(server, session, mode, limits, device)
         registerProposeReceiptTool(server, session, mode, device)
+        registerCloudReceiptDraftTools(server, session)
     }
     if (mode == WriteMode.Write) {
         registerInboxWriteTools(server, session)
         registerWriteOnlyTools(server, session, device, rateLookup)
+        registerCloudReceiptWriteTools(server, session)
     }
     return server
 }

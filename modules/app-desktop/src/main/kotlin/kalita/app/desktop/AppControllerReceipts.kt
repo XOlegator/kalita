@@ -127,6 +127,7 @@ fun AppController.saveReceipt(
                             device = "desktop",
                         ),
                     )
+                    autoProcessCloudReceiptAfterReview(model.proposal)
                 }
                 result
             }
@@ -148,5 +149,6 @@ fun AppController.rejectReceipt(
             reason = reason?.trim()?.ifEmpty { null },
             ignoreBankTransactions = ignoreBankTransactions,
         )
+        autoProcessCloudReceiptAfterReview(proposal)
     }
 }

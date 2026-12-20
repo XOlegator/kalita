@@ -115,7 +115,13 @@ internal fun <T> AppController.withAgentSession(block: (AgentSession) -> T): T {
                     sess.submit(change)
                 }
         }
-    return AgentSession.borrow(guarded, dir).use(block)
+    return AgentSession
+        .borrow(
+            guarded,
+            dir,
+            secretStore = secretStore,
+            cloudCacheRoot = AgentSession.defaultCloudCacheRoot(dir),
+        ).use(block)
 }
 
 /** The currently-open database's agent connection settings, or `null` when no database is open. */

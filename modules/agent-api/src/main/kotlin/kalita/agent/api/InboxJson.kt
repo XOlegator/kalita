@@ -63,6 +63,7 @@ internal object InboxJson {
             put("total", g.total?.toPlainString())
             put("note", g.note)
             put("imagePath", g.imagePath)
+            g.cloudReceiptId?.let { put("cloudReceiptId", it) }
             put("mergeByItem", g.mergeByItem)
             put("duplicateWarning", g.duplicateWarning)
             put("lines", ReceiptProposalCodec.encodeLines(g.lines))
@@ -84,6 +85,7 @@ internal object InboxJson {
             total = o["total"]?.jsonPrimitive?.contentOrNull?.let(::BigDecimal),
             note = o["note"]?.jsonPrimitive?.contentOrNull,
             imagePath = o["imagePath"]?.jsonPrimitive?.contentOrNull,
+            cloudReceiptId = o["cloudReceiptId"]?.jsonPrimitive?.contentOrNull,
             mergeByItem = o["mergeByItem"]?.jsonPrimitive?.booleanOrNull ?: true,
             duplicateWarning = o["duplicateWarning"]?.jsonPrimitive?.contentOrNull,
             lines = ReceiptProposalCodec.decodeLines(o.getValue("lines").jsonArray),

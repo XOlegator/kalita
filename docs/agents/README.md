@@ -39,6 +39,20 @@ the app. With the app closed, the agent holds the write lock only for the durati
 If the app opens the database during that commit and reports it as read-only, reopen the database
 after the commit finishes.
 
+## Cloud receipts via Nextcloud (companion mode)
+
+When the user connects Android and Desktop via Nextcloud and uses Android's «To cloud (PC)» receipt
+mode, receipt photos are stored in `receipt-inbox/YYYY-MM-DD/` next to `Data.mdb` on Nextcloud.
+
+- Point `--db` at the Nextcloud local cache's `server-copy.mdb` (created automatically when the
+  desktop app opens the Nextcloud database, alongside `nextcloud-location.json`).
+- The installed `kalita mcp` / `kalita` CLI reads the Nextcloud app password from the desktop OS
+  keyring (`KALITA_NEXTCLOUD_PASSWORD` overrides/supplies it in headless environments).
+- Available tools: `list_cloud_receipts`, `fetch_cloud_receipt` (downloads photos into local cache),
+  `propose_receipt` (accepts `imagePath` + `cloudReceiptId`), `mark_cloud_receipt_processed`, and
+  `cleanup_cloud_receipts` (`processed/` only), plus the `process_cloud_receipts` MCP prompt and
+  `kalita cloud-receipts` CLI subcommands.
+
 ## Claude Desktop: `kalita.mcpb` (one-click, Linux)
 
 Every [GitHub Release](https://github.com/XOlegator/kalita/releases) carries a `kalita.mcpb` —

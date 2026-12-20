@@ -75,7 +75,12 @@ object NextcloudStorageProvider : StorageProvider {
         }
         return when (val result = client.putIfAbsent(location.remotePath, localFile.readBytes())) {
             is NextcloudPutResult.Applied -> {
-                NextcloudDatabase.seedCache(localFile, result.etag, location.dataDirectory)
+                NextcloudDatabase.seedCache(
+                    localFile,
+                    result.etag,
+                    location.dataDirectory,
+                    NextcloudLocationInfo(location.server, location.loginName, location.remotePath),
+                )
                 MoveResult.Moved
             }
             is NextcloudPutResult.PreconditionFailed -> MoveResult.AlreadyExistsOnServer

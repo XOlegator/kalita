@@ -63,6 +63,7 @@ internal data class JournalScreenState(
     val pendingInboxCount: Int,
     val scrollToOperationId: Long? = null,
     val localDatabaseCount: Int = 1,
+    val isNextcloud: Boolean = false,
 )
 
 internal data class JournalScreenActions(
@@ -82,6 +83,7 @@ internal data class JournalScreenActions(
     val onOpenDictionaries: () -> Unit,
     val onOpenStatement: () -> Unit,
     val onOpenInbox: () -> Unit,
+    val onOpenCloudReceipts: () -> Unit = {},
     val onOpenRules: () -> Unit,
     val onOpenMappings: () -> Unit,
     val onOpenReceiptRules: () -> Unit,

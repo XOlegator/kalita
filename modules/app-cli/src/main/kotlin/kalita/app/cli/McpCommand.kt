@@ -10,6 +10,8 @@ import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.required
 import io.modelcontextprotocol.kotlin.sdk.server.StdioServerTransport
 import kalita.agent.api.AgentSession
+import kalita.platform.NoopSecretStore
+import kalita.platform.SecretStore
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.asSink
@@ -25,6 +27,7 @@ import java.io.PrintStream
  */
 internal class McpCommand(
     private val err: PrintStream,
+    private val secretStore: SecretStore = NoopSecretStore,
 ) : CliktCommand(name = "mcp") {
     private val dbPath by option("--db").required()
     private val connection by option(
@@ -48,7 +51,7 @@ internal class McpCommand(
         System.setOut(err)
         try {
             val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
-            AgentSession.open(file).use { session ->
+            AgentSession.open(file, secretStore = secretStore).use { session ->
                 val access =
                     resolveAgentAccess(session.dataDirectory, connection, mode, maxAmount, maxDaily) ?: run {
                         err.println(agentAccessError(connection, mode))

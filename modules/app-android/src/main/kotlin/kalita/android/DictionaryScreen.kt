@@ -280,16 +280,16 @@ private fun DictionaryTopChrome(
     onSelectKind: (DictionaryKind) -> Unit,
     callbacks: DictionaryCallbacks,
 ) {
-    // Top app bar per the «Справочники · Счета» mockup: back zone, title, accent «Отмена».
+    // Top bar per the «Справочники · Счета» mockup: app-style 22sp title on one line with the
+    // accent «Отмена», both vertically centered (no back arrow — «Отмена» closes the screen).
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(52.dp).padding(start = 4.dp, end = 8.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = callbacks.onBack) { Text("←", style = MaterialTheme.typography.titleLarge) }
             Text(
                 AndroidScreenStrings.DICTIONARIES_TITLE,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = callbacks.onBack) { Text(Strings.CANCEL) }

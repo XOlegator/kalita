@@ -12,6 +12,8 @@ import io.qt.widgets.QMenuBar
 import io.qt.widgets.QMessageBox
 import kalita.i18n.I18n
 import kalita.presentation.AppStrings
+import kalita.presentation.CompanionDesktopStrings
+import kalita.presentation.CompanionStrings
 import kalita.presentation.LanguageStrings
 import kalita.presentation.OnboardingStrings
 import kalita.presentation.Strings
@@ -274,6 +276,23 @@ private fun buildAgentsAndHelpMenus(
                     } else {
                         InboxDialog(window, controller, onChanged = window::updateFromState).exec()
                         window.updateFromState()
+                    }
+                },
+            )
+        }
+    window.cloudReceiptsMenuAction =
+        agentsMenu.addAction(MaterialIcons.icon("cloud"), CompanionStrings.CLOUD_RECEIPTS_MENU)?.also { action ->
+            action.triggered.connect(
+                QMetaObject.Slot0 {
+                    if (!controller.isNextcloudSession() || controller.state.value !is AppState.Ready) {
+                        QMessageBox.information(
+                            window,
+                            CompanionDesktopStrings.DIALOG_TITLE,
+                            CompanionDesktopStrings.BANNER_EMPTY,
+                        )
+                    } else {
+                        CloudReceiptsDialog(window, controller, onChanged = window::updateCloudStatusIndicator).exec()
+                        window.updateCloudStatusIndicator()
                     }
                 },
             )

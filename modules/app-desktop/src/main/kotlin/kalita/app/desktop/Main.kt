@@ -38,6 +38,7 @@ private val CLI_SUBCOMMANDS =
         "dict",
         "undo",
         "receipt",
+        "cloud-receipts",
         "agent",
         "schema",
         "mcp",
@@ -107,7 +108,7 @@ internal fun launchOf(
  * (typically no args, or a Qt flag like `-platform`) falls through to the GUI exactly as before.
  */
 fun main(args: Array<String>) {
-    when (val launch = launchOf(args.toList()) { kalita.app.cli.run(it, System.out, System.err) }) {
+    when (val launch = launchOf(args.toList()) { kalita.app.cli.run(it, System.out, System.err, DesktopSecretStore) }) {
         is Launch.Cli -> exitProcess(launch.exitCode)
         is Launch.Refused -> {
             System.err.println(launch.message)

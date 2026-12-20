@@ -7,6 +7,8 @@ import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.core.subcommands
+import kalita.platform.NoopSecretStore
+import kalita.platform.SecretStore
 import java.io.PrintStream
 import kotlin.system.exitProcess
 
@@ -24,11 +26,12 @@ fun run(
     args: List<String>,
     out: PrintStream,
     err: PrintStream,
+    secretStore: SecretStore = NoopSecretStore,
 ): Int {
     val root =
         RootCommand(err).subcommands(
             VersionCommand(out),
-            ContextCommand(out, err),
+            ContextCommand(out, err, secretStore),
             ResolveCommand(out, err),
             OpCommand().subcommands(
                 OpListCommand(out, err),
@@ -51,6 +54,7 @@ fun run(
                 ReceiptGetCommand(out, err),
                 ReceiptHintsCommand(out, err),
             ),
+            buildCloudReceiptsCommand(out, err, secretStore),
             AgentCommand().subcommands(
                 AgentListCommand(out, err),
                 AgentAddCommand(out, err),
@@ -59,7 +63,7 @@ fun run(
             SchemaCommand(out),
             XCashCommand().subcommands(XCashCheckCommand(out, err), XCashUpgradeCommand(out, err)),
             RatesCommand().subcommands(RatesLoadCommand(out, err)),
-            McpCommand(err),
+            McpCommand(err, secretStore),
         )
     return try {
         root.parse(args)

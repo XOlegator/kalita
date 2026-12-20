@@ -3883,3 +3883,634 @@ msgstr "Није успело креирање базе података: {reaso
 msgctxt "android.db_count_badge"
 msgid "{count} local"
 msgstr "{count} лок."
+
+msgctxt "companion.policy.delete_immediately"
+msgid "Delete immediately after confirmation"
+msgstr "Обриши одмах након потврде у базу"
+
+msgctxt "companion.policy.7_days"
+msgid "Keep 7 days in processed/"
+msgstr "Чувај 7 дана у processed/"
+
+msgctxt "companion.policy.30_days"
+msgid "Keep 30 days in processed/ (recommended)"
+msgstr "Чувај 30 дана у processed/ (препоручено)"
+
+msgctxt "companion.policy.90_days"
+msgid "Keep 90 days in processed/"
+msgstr "Чувај 90 дана у processed/"
+
+msgctxt "companion.policy.manual_only"
+msgid "Do not delete automatically (manual only)"
+msgstr "Не бриши аутоматски (само ручно)"
+
+msgctxt "companion.policy_short.immediate"
+msgid "Immediate"
+msgstr "Одмах"
+
+msgctxt "companion.policy_short.7_days"
+msgid "7 days"
+msgstr "7 дана"
+
+msgctxt "companion.policy_short.30_days"
+msgid "30 days"
+msgstr "30 дана"
+
+msgctxt "companion.policy_short.90_days"
+msgid "90 days"
+msgstr "90 дана"
+
+msgctxt "companion.policy_short.manual"
+msgid "Manual"
+msgstr "Ручно"
+
+msgctxt "companion.unit.bytes"
+msgid "B"
+msgstr "B"
+
+msgctxt "companion.unit.kb"
+msgid "KB"
+msgstr "KB"
+
+msgctxt "companion.unit.mb"
+msgid "MB"
+msgstr "MB"
+
+msgctxt "companion.mode.title"
+msgid "How to process the receipt?"
+msgstr "Како обрадити рачун?"
+
+msgctxt "companion.mode.subtitle"
+msgid "Cloud database — save photos for an AI agent on your computer with zero API cost."
+msgstr "База у облаку — можете сачувати снимке за обраду ИИ агентом на рачунару без трошкова API-ја."
+
+msgctxt "companion.mode.cloud_title"
+msgid "Save to cloud"
+msgstr "Сачувај у облак"
+
+msgctxt "companion.mode.cloud_badge"
+msgid "0 API cost"
+msgstr "0 за API"
+
+msgctxt "companion.mode.cloud_desc"
+msgid "For parsing by your desktop AI agent under your subscription and review in desktop Kalita."
+msgstr "За обраду десктоп ИИ агентом по вашој претплати и проверу у десктоп верзији Kalita."
+
+msgctxt "companion.mode.recognize_title"
+msgid "Recognize now"
+msgstr "Препознај одмах"
+
+msgctxt "companion.mode.recognize_badge"
+msgid "API · QR · Chat"
+msgstr "API · QR · Ћаскање"
+
+msgctxt "companion.mode.recognize_desc"
+msgid "Take a photo and parse on phone via API key, Serbian QR code, or external chat."
+msgstr "Снимите фотографију и одмах обрадите на телефону преко API кључа, српског QR кода или спољног ћаскања."
+
+msgctxt "companion.mode.api_unset"
+msgid "API status: key not set (QR and chat available)"
+msgstr "Статус API-ја: кључ није подешен (доступни су QR и ћаскање)"
+
+msgctxt "companion.mode.remember"
+msgid "Remember choice (can change on capture screen)"
+msgstr "Запамти избор (може се променити на екрану снимања)"
+
+msgctxt "companion.capture.tab_cloud"
+msgid "To cloud (PC)"
+msgstr "У облак (PC)"
+
+msgctxt "companion.capture.tab_recognize"
+msgid "Recognize (API/QR)"
+msgstr "Препознај (API/QR)"
+
+msgctxt "companion.status.online"
+msgid "Online"
+msgstr "На мрежи"
+
+msgctxt "companion.status.offline"
+msgid "Offline"
+msgstr "Ван мреже"
+
+msgctxt "companion.capture.add_frame"
+msgid ""
+"Long receipt?\n"
+"Add frame"
+msgstr ""
+"Дугачак рачун?\n"
+"Још снимак"
+
+msgctxt "companion.capture.hint_title"
+msgid "Hint for agent (optional)"
+msgstr "Напомена за агента (опционо)"
+
+msgctxt "companion.capture.hint_account"
+msgid "Payment account (.meta.json):"
+msgstr "Рачун плаћања (.meta.json):"
+
+msgctxt "companion.capture.hint_none"
+msgid "Do not specify"
+msgstr "Не наводи"
+
+msgctxt "companion.capture.hint_note"
+msgid "Note:"
+msgstr "Белешка:"
+
+msgctxt "companion.capture.hint_note_placeholder"
+msgid "e.g. Weekend groceries + household"
+msgstr "Нпр.: Намирнице за викенд + кућна хемија"
+
+msgctxt "companion.capture.save_and_next"
+msgid "Save and take another receipt"
+msgstr "Сачувај и сними следећи рачун"
+
+msgctxt "companion.capture.saved"
+msgid "Saved to cloud receipt inbox"
+msgstr "Сачувано у облачну фасциклу рачуна"
+
+msgctxt "companion.capture.queued"
+msgid "Queued for upload when network is available"
+msgstr "Додато у ред за слање када мрежа буде доступна"
+
+msgctxt "companion.screen.title"
+msgid "Cloud receipts"
+msgstr "Облачни рачуни"
+
+msgctxt "companion.screen.menu"
+msgid "Cloud receipts…"
+msgstr "Облачни рачуни…"
+
+msgctxt "companion.queue.send"
+msgid "Send"
+msgstr "Пошаљи"
+
+msgctxt "companion.receipt.waiting_pc"
+msgid "Waiting for PC"
+msgstr "Чека PC"
+
+msgctxt "companion.receipt.qr_found"
+msgid "QR found"
+msgstr "QR пронађен"
+
+msgctxt "companion.receipt.in_cloud"
+msgid "In cloud"
+msgstr "У облаку"
+
+msgctxt "companion.receipt.queued"
+msgid "Queued"
+msgstr "У реду"
+
+msgctxt "companion.receipt.no_note"
+msgid "no note"
+msgstr "без белешке"
+
+msgctxt "companion.receipt.no_account"
+msgid "Account not specified"
+msgstr "Рачун није наведен"
+
+msgctxt "companion.screen.empty_pending"
+msgid "No pending cloud receipts"
+msgstr "Нема облачних рачуна на чекању"
+
+msgctxt "companion.screen.empty_processed"
+msgid "No processed cloud receipts"
+msgstr "Нема обрађених облачних рачуна"
+
+msgctxt "companion.delete.title"
+msgid "Delete cloud receipt?"
+msgstr "Обрисати облачни рачун?"
+
+msgctxt "companion.delete.body"
+msgid "All frames of this receipt will be deleted from Nextcloud before agent review."
+msgstr "Сви снимци овог рачуна биће обрисани из Nextcloud-а пре обраде агентом."
+
+msgctxt "companion.cleanup.title"
+msgid "Processed photos cleanup"
+msgstr "Чишћење обрађених снимака"
+
+msgctxt "companion.cleanup.auto_label"
+msgid "Auto-cleanup processed"
+msgstr "Аутоматско чишћење обрађених"
+
+msgctxt "companion.cleanup.confirm_all_title"
+msgid "Delete all processed photos?"
+msgstr "Обрисати све обрађене снимке?"
+
+msgctxt "companion.count.receipts"
+msgid "{count} receipt"
+msgid_plural "{count} receipts"
+msgstr[0] "{count} рачун"
+msgstr[1] "{count} рачуна"
+msgstr[2] "{count} рачуна"
+
+msgctxt "companion.count.frames"
+msgid "{count} frame"
+msgid_plural "{count} frames"
+msgstr[0] "{count} снимак"
+msgstr[1] "{count} снимка"
+msgstr[2] "{count} снимака"
+
+msgctxt "companion.count.days"
+msgid "{count} d."
+msgid_plural "{count} d."
+msgstr[0] "{count} д."
+msgstr[1] "{count} д."
+msgstr[2] "{count} д."
+
+msgctxt "companion.mode.offline_hint"
+msgid "{folder} · works offline too"
+msgstr "{folder} · ради и ван мреже"
+
+msgctxt "companion.mode.api_set"
+msgid "API status: key configured ({provider})"
+msgstr "Статус API-ја: кључ је подешен ({provider})"
+
+msgctxt "companion.capture.group"
+msgid "Photo group: {prefix} (one receipt)"
+msgstr "Група снимака: {prefix} (један рачун)"
+
+msgctxt "companion.capture.frames_header"
+msgid "Frames of this receipt: {count} of {max}"
+msgstr "Снимци овог рачуна: {count} од {max}"
+
+msgctxt "companion.capture.compressed"
+msgid "~{size} (compressed)"
+msgstr "~{size} (компримовано)"
+
+msgctxt "companion.capture.page_label"
+msgid "Page {index} · p{index}.{ext}"
+msgstr "Стр. {index} · p{index}.{ext}"
+
+msgctxt "companion.capture.pending_summary"
+msgid "Pending on PC: {count}"
+msgstr "Чекају обраду на PC-ју: {count}"
+
+msgctxt "companion.capture.processed_link"
+msgid "Processed: {count} ({size}) · Queue & cleanup"
+msgstr "Обрађено: {count} ({size}) · Ред и чишћење"
+
+msgctxt "companion.capture.save_cloud"
+msgid "Save to cloud ({frames})"
+msgstr "Сачувај у облак ({frames})"
+
+msgctxt "companion.capture.queue_offline"
+msgid "Queue for upload ({frames})"
+msgstr "У ред за слање ({frames})"
+
+msgctxt "companion.screen.tab_pending"
+msgid "Pending ({count})"
+msgstr "На чекању ({count})"
+
+msgctxt "companion.screen.tab_processed"
+msgid "Processed ({count})"
+msgstr "Обрађени ({count})"
+
+msgctxt "companion.queue.header"
+msgid "In upload queue ({count})"
+msgstr "У реду за слање ({count})"
+
+msgctxt "companion.queue.hint"
+msgid "Will upload to {folder} when network is available"
+msgstr "Отпремиће се у {folder} чим мрежа буде доступна"
+
+msgctxt "companion.cleanup.desc"
+msgid "Folder receipt-inbox/processed/ contains {count} processed receipts ({size}). Pending receipts are never touched."
+msgstr "Фасцикла receipt-inbox/processed/ садржи {count} обрађених ({size}). Рачуни на чекању се не дирају."
+
+msgctxt "companion.cleanup.older_btn"
+msgid "Delete older than {days} d. ({count} · {size})"
+msgstr "Обриши старије од {days} д. ({count} · {size})"
+
+msgctxt "companion.cleanup.all_btn"
+msgid "Delete all processed ({count} · {size})…"
+msgstr "Обриши све обрађене ({count} · {size})…"
+
+msgctxt "companion.cleanup.confirm_all_body"
+msgid "This deletes {count} ({size}) from receipt-inbox/processed/ and local cache. Pending receipts and Data.mdb are untouched."
+msgstr "Биће обрисано {count} ({size}) из receipt-inbox/processed/ и локалног кеша. Рачуни на чекању и Data.mdb остају нетакнути."
+
+msgctxt "companion.cleanup.done"
+msgid "Deleted {count} ({size})"
+msgstr "Обрисано: {count} ({size})"
+
+msgctxt "companion.desktop.banner_empty"
+msgid "Cloud receipt folder (Nextcloud · receipt-inbox/): no pending receipts"
+msgstr "Облачна фасцикла рачуна (Nextcloud · receipt-inbox/): нема нових рачуна"
+
+msgctxt "companion.desktop.copy_prompt_short"
+msgid "Agent prompt"
+msgstr "Упит за агента"
+
+msgctxt "companion.desktop.inbox_footer"
+msgid "After confirming a cloud receipt, its photos move automatically to receipt-inbox/processed/"
+msgstr "Након потврде рачуна из облака, његове слике се аутоматски премештају у receipt-inbox/processed/"
+
+msgctxt "companion.desktop.dialog_title"
+msgid "Cloud receipts (Nextcloud)"
+msgstr "Облачни рачуни (Nextcloud)"
+
+msgctxt "companion.desktop.tab_guide"
+msgid "Agent guide"
+msgstr "Упутство за агента"
+
+msgctxt "companion.desktop.date_folders"
+msgid "Folders by capture date (YYYY-MM-DD)"
+msgstr "Фасцикле по датуму снимања (YYYY-MM-DD)"
+
+msgctxt "companion.desktop.agent_tip_title"
+msgid "Tip for working with an agent"
+msgstr "Савет за рад са агентом"
+
+msgctxt "companion.desktop.agent_tip_body"
+msgid "Ask your agent: \"Review new cloud receipts\" — it will call list_cloud_receipts and create drafts."
+msgstr "Замолите агента: „Обради нове рачуне из облака“ — сам ће позвати list_cloud_receipts и направити нацрте."
+
+msgctxt "companion.desktop.cached"
+msgid "cached locally for agent"
+msgstr "локално кеширано за агента"
+
+msgctxt "companion.desktop.not_cached"
+msgid "not cached locally yet"
+msgstr "још није преузето у кеш"
+
+msgctxt "companion.desktop.waiting_agent"
+msgid "Awaiting agent review"
+msgstr "Чека обраду агента"
+
+msgctxt "companion.desktop.meta_title"
+msgid "Metadata (.meta.json)"
+msgstr "Метаподаци (.meta.json)"
+
+msgctxt "companion.desktop.meta_account"
+msgid "Account (hint)"
+msgstr "Рачун (напомена)"
+
+msgctxt "companion.desktop.meta_device"
+msgid "Device"
+msgstr "Уређај"
+
+msgctxt "companion.desktop.meta_note"
+msgid "Phone note"
+msgstr "Белешка са телефона"
+
+msgctxt "companion.desktop.meta_cache"
+msgid "Local cache"
+msgstr "Локални кеш"
+
+msgctxt "companion.desktop.copy_prompt"
+msgid "Copy prompt for agent"
+msgstr "Копирај упит за агента"
+
+msgctxt "companion.desktop.open_cache"
+msgid "Open cache folder"
+msgstr "Отвори фасциклу кеша"
+
+msgctxt "companion.desktop.mark_processed"
+msgid "Move to processed"
+msgstr "У обрађене"
+
+msgctxt "companion.desktop.prompt_preview"
+msgid "Prompt that will be copied for Claude / Codex / Gemini CLI:"
+msgstr "Шта ће се копирати за Claude / Codex / Gemini CLI:"
+
+msgctxt "companion.desktop.prompt_copied"
+msgid "Prompt copied to clipboard"
+msgstr "Упит је копиран у оставу"
+
+msgctxt "companion.desktop.cleanup_footer_label"
+msgid "Auto-cleanup processed (processed/):"
+msgstr "Аутоматско чишћење (processed/):"
+
+msgctxt "companion.desktop.cleanup_open_btn"
+msgid "Clean up processed…"
+msgstr "Очисти обрађене…"
+
+msgctxt "companion.desktop.processed_banner"
+msgid "Photos in receipt-inbox/processed/ are already saved to the database or rejected. They are skipped by agents and can be safely deleted to free Nextcloud space."
+msgstr "Снимци у receipt-inbox/processed/ су већ уписани у базу или одбијени. Агенти их прескачу и могу се безбедно обрисати ради ослобађања простора на Nextcloud-у."
+
+msgctxt "companion.desktop.col_date"
+msgid "Date"
+msgstr "Датум"
+
+msgctxt "companion.desktop.col_receipt"
+msgid "Receipt / Merchant"
+msgstr "Рачун / Продавница"
+
+msgctxt "companion.desktop.col_frames"
+msgid "Frames"
+msgstr "Снимци"
+
+msgctxt "companion.desktop.col_size"
+msgid "Size"
+msgstr "Величина"
+
+msgctxt "companion.desktop.col_db_status"
+msgid "DB status"
+msgstr "Статус у бази"
+
+msgctxt "companion.desktop.col_age"
+msgid "Age"
+msgstr "Старост"
+
+msgctxt "companion.desktop.status_saved_plain"
+msgid "✓ Saved"
+msgstr "✓ Уписан"
+
+msgctxt "companion.desktop.status_rejected"
+msgid "× Rejected"
+msgstr "× Одбијен"
+
+msgctxt "companion.desktop.status_unknown"
+msgid "—"
+msgstr "—"
+
+msgctxt "companion.desktop.stats_used"
+msgid "Used in receipt-inbox/processed/:"
+msgstr "Заузето у receipt-inbox/processed/:"
+
+msgctxt "companion.desktop.stats_cache"
+msgid "Local cache on this PC:"
+msgstr "Локални кеш на овом рачунару:"
+
+msgctxt "companion.desktop.policy_section"
+msgid "Auto-cleanup rule (synced across PC and Android)"
+msgstr "Правило аутоматског чишћења (синхр. PC и Android)"
+
+msgctxt "companion.desktop.clean_now"
+msgid "Clean up now"
+msgstr "Очисти одмах"
+
+msgctxt "companion.desktop.include_folders_cache"
+msgid "Delete empty date folders and local cache"
+msgstr "Обриши празне фасцикле датума и локални кеш"
+
+msgctxt "companion.desktop.safe_note"
+msgid "Safe: pending receipts in receipt-inbox/ and Data.mdb entries are never deleted."
+msgstr "Безбедно: рачуни на чекању у receipt-inbox/ и уноси у Data.mdb се никада не бришу."
+
+msgctxt "companion.desktop.last_cleanup_none"
+msgid "Last auto-cleanup: not run yet"
+msgstr "Последње аутоматско чишћење: још није покренуто"
+
+msgctxt "companion.desktop.mcp_badge"
+msgid "✓ MCP + Skill ready"
+msgstr "✓ MCP + Skill спремни"
+
+msgctxt "companion.desktop.banner_title"
+msgid "Cloud receipt folder (Nextcloud · receipt-inbox/): {count} from Android ({dates})"
+msgstr "Облачна фасцикла рачуна (Nextcloud · receipt-inbox/): {count} са Android-а ({dates})"
+
+msgctxt "companion.desktop.banner_sub"
+msgid "Processed in processed/: {count} ({size}) · auto-cleanup: {policy} · Parse with your subscribed AI agent at no API cost"
+msgstr "Обрађено у processed/: {count} ({size}) · чишћење: {policy} · Обрадите ИИ агентом без плаћања API-ја"
+
+msgctxt "companion.desktop.open_btn"
+msgid "Cloud receipts… ({count})"
+msgstr "Облачни рачуни… ({count})"
+
+msgctxt "companion.desktop.status_pending"
+msgid "{count} new receipt photos"
+msgstr "Нових снимака рачуна: {count}"
+
+msgctxt "companion.desktop.tab_processed"
+msgid "Processed ({count} · {size})"
+msgstr "Обрађени ({count} · {size})"
+
+msgctxt "companion.desktop.selected_title"
+msgid "Receipt {date} / {prefix}"
+msgstr "Рачун {date} / {prefix}"
+
+msgctxt "companion.desktop.selected_sub"
+msgid "{device} · {frames} · {size} · {cacheState}"
+msgstr "{device} · {frames} · {size} · {cacheState}"
+
+msgctxt "companion.desktop.cleanup_footer_stats"
+msgid "Processed: {count} ({size}){older}"
+msgstr "Обрађено: {count} ({size}){older}"
+
+msgctxt "companion.desktop.cleanup_older_suffix"
+msgid " · older than {days} d.: {count}"
+msgstr " · старије од {days} д.: {count}"
+
+msgctxt "companion.desktop.stats_ready"
+msgid "Older than {days} d. (ready to delete):"
+msgstr "Старије од {days} д. (спремно за брисање):"
+
+msgctxt "companion.guide.how_title"
+msgid "How companion mode works (Android ↔ Nextcloud ↔ Desktop + AI agent)"
+msgstr "Како ради режим пратиоца (Android ↔ Nextcloud ↔ Desktop + ИИ агент)"
+
+msgctxt "companion.guide.step1_title"
+msgid "1. Photo on Android"
+msgstr "1. Снимак на Android-у"
+
+msgctxt "companion.guide.step1_body"
+msgid "Tap \"Receipt\" → \"To cloud\". Zero API cost, works offline too."
+msgstr "Дугме „Рачун“ → „У облак“. Без трошкова API-ја, ради и ван мреже."
+
+msgctxt "companion.guide.step2_title"
+msgid "2. Nextcloud folder"
+msgstr "2. Nextcloud фасцикла"
+
+msgctxt "companion.guide.step2_body"
+msgid "receipt-inbox/YYYY-MM-DD/ + .meta.json (account, note)."
+msgstr "receipt-inbox/YYYY-MM-DD/ + .meta.json (рачун, белешка)."
+
+msgctxt "companion.guide.step3_title"
+msgid "3. AI agent on PC"
+msgstr "3. ИИ агент на PC-ју"
+
+msgctxt "companion.guide.step3_body"
+msgid "On request, parses photos under your subscription → propose_receipt."
+msgstr "На захтев обрађује снимке по вашој претплати → propose_receipt."
+
+msgctxt "companion.guide.step4_title"
+msgid "4. Review & cleanup"
+msgstr "4. Провера и чишћење"
+
+msgctxt "companion.guide.step4_body"
+msgid "Confirm in Kalita → move to processed/ and auto-cleanup."
+msgstr "Потврда у Kalita → премештање у processed/ и аутоматско чишћење."
+
+msgctxt "companion.guide.tree_title"
+msgid "Folder structure next to Data.mdb"
+msgstr "Структура фасцикли поред Data.mdb"
+
+msgctxt "companion.guide.tree_desc"
+msgid "The agent receives the path, structure, and pending count automatically from get_context / kalita://context and the kalita-bookkeeping skill."
+msgstr "Агент аутоматски добија путању, структуру и број нових рачуна преко get_context / kalita://context и вештине kalita-bookkeeping."
+
+msgctxt "companion.guide.tools_title"
+msgid "Tools for AI agent (MCP and CLI)"
+msgstr "Алати за ИИ агента (MCP и CLI)"
+
+msgctxt "companion.guide.tool_context"
+msgid "path, structure and pending receipt count"
+msgstr "путања, структура и број нових рачуна"
+
+msgctxt "companion.guide.tool_fetch"
+msgid "list and download photos to local cache"
+msgstr "листа и преузимање снимака у локални кеш"
+
+msgctxt "companion.guide.tool_mark"
+msgid "move photos to processed/ after review"
+msgstr "премештање снимака у processed/ након провере"
+
+msgctxt "companion.guide.tool_prompt"
+msgid "ready command in Claude / Cursor / CLI"
+msgstr "готова команда у Claude / Cursor / CLI"
+
+msgctxt "companion.guide.prompt_title"
+msgid "Prompt for your AI agent"
+msgstr "Упит за вашег ИИ агента"
+
+msgctxt "companion.guide.prompt_desc"
+msgid "Paste into Claude Desktop, Claude Code, Codex or Gemini CLI — the agent checks the cloud folder and creates receipt drafts:"
+msgstr "Налепите у Claude Desktop, Claude Code, Codex или Gemini CLI — агент ће сам проверити облачну фасциклу и направити нацрте:"
+
+msgctxt "companion.guide.open_skill"
+msgid "Open SKILL.md"
+msgstr "Отвори SKILL.md"
+
+msgctxt "companion.guide.locations_title"
+msgid "Locations and safety"
+msgstr "Локације и безбедност"
+
+msgctxt "companion.guide.safety_note"
+msgid "The agent never deletes pending photos on its own; processed/ cleanup follows your retention rule or runs manually."
+msgstr "Агент никада сам не брише необрађене снимке; чишћење processed/ иде по правилу или ручно."
+
+msgctxt "companion.guide.tip_footer"
+msgid "Tip: in Claude Desktop / Cursor you can launch the built-in MCP prompt \"process_cloud_receipts\" in 1 click."
+msgstr "Савет: у Claude Desktop / Cursor можете покренути уграђени MCP упит „process_cloud_receipts“ једним кликом."
+
+msgctxt "companion.desktop.status_saved"
+msgid "✓ Saved ({id})"
+msgstr "✓ Уписан ({id})"
+
+msgctxt "companion.desktop.candidates_legend"
+msgid "Highlighted in red: {count} older than {days} d. ({size}) — cleanup candidates under the current rule."
+msgstr "Црвено су означени {count} старији од {days} д. ({size}) — кандидати за чишћење по тренутном правилу."
+
+msgctxt "companion.desktop.last_cleanup"
+msgid "Last auto-cleanup: {date} (deleted {count} · {size})"
+msgstr "Последње аутоматско чишћење: {date} (обрисано {count} · {size})"
+
+msgctxt "companion.guide.prompt_body"
+msgid ""
+"Check Kalita's cloud receipt folder (receipt-inbox/){dates}.\n"
+"1. List pending photos (list_cloud_receipts) and fetch frames (fetch_cloud_receipt).\n"
+"2. Group pages of multi-page receipts (_rNN_p1, _p2) and respect hints in .meta.json (account and note).\n"
+"3. Recognize items, pick budget items via get_receipt_hints, and submit drafts via propose_receipt.\n"
+"4. After my confirmation, move processed photos to receipt-inbox/processed/."
+msgstr ""
+"Провери облачну фасциклу рачуна Kalita (receipt-inbox/){dates}.\n"
+"1. Узми листу необрађених снимака (list_cloud_receipts) и преузми кадрове (fetch_cloud_receipt).\n"
+"2. Групиши странице дугачких рачуна (_rNN_p1, _p2) и узми у обзир белешку/рачун из .meta.json.\n"
+"3. Препознај ставке, одабери категорије преко get_receipt_hints и пошаљи нацрте преко propose_receipt.\n"
+"4. Након моје потврде премести снимке у receipt-inbox/processed/."
+
+msgctxt "companion.guide.prompt_dates"
+msgid " for {dates}"
+msgstr " за {dates}"

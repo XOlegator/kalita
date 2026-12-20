@@ -92,6 +92,8 @@ class FakeNextcloudServer(
             "GET" -> handleGet(exchange, path)
             "PUT" -> handlePut(exchange, path)
             "MKCOL" -> handleMkcol(exchange, path)
+            "MOVE" -> handleMove(exchange, path)
+            "DELETE" -> handleDelete(exchange, path)
             else -> exchange.sendEmpty(405)
         }
     }
@@ -172,6 +174,72 @@ class FakeNextcloudServer(
         if (parent.isNotEmpty() && files[parent]?.isFolder != true) return exchange.sendEmpty(409)
         files[path] = StoredFile(ByteArray(0), "folder", isFolder = true)
         exchange.sendEmpty(201)
+    }
+
+    private fun handleMove(
+        exchange: HttpExchange,
+        path: String,
+    ) {
+        drainBody(exchange)
+        val source = files[path]
+        val destHeader = exchange.requestHeaders.getFirst("Destination")
+        val destPath =
+            destHeader?.let {
+                normalize(
+                    URLDecoder.decode(
+                        java.net
+                            .URI(it)
+                            .rawPath
+                            .removePrefix("/remote.php/dav/files/$loginName"),
+                        Charsets.UTF_8,
+                    ),
+                )
+            }
+        val overwrite = exchange.requestHeaders.getFirst("Overwrite") != "F"
+        val existed = destPath != null && files.containsKey(destPath)
+        val destParent = destPath?.substringBeforeLast('/', "")
+        val code =
+            when {
+                source == null -> 404
+                destPath == null -> 400
+                !overwrite && existed -> 412
+                !destParent.isNullOrEmpty() && files[destParent]?.isFolder != true -> 409
+                else -> {
+                    applyFakeMove(path, destPath, source)
+                    if (existed) 204 else 201
+                }
+            }
+        exchange.sendEmpty(code)
+    }
+
+    private fun applyFakeMove(
+        path: String,
+        destPath: String,
+        source: StoredFile,
+    ) {
+        files.remove(path)
+        files[destPath] = source
+        if (source.isFolder) {
+            val prefix = "$path/"
+            val children = files.entries.filter { it.key.startsWith(prefix) }.toList()
+            for ((k, v) in children) {
+                files.remove(k)
+                files["$destPath/${k.removePrefix(prefix)}"] = v
+            }
+        }
+    }
+
+    private fun handleDelete(
+        exchange: HttpExchange,
+        path: String,
+    ) {
+        drainBody(exchange)
+        val existing = files.remove(path) ?: return exchange.sendEmpty(404)
+        if (existing.isFolder) {
+            val prefix = "$path/"
+            files.keys.filter { it.startsWith(prefix) }.forEach { files.remove(it) }
+        }
+        exchange.sendEmpty(204)
     }
 
     private fun handleLoginStart(exchange: HttpExchange) {

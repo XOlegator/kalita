@@ -28,7 +28,7 @@ object ToolCatalog {
             ToolDescriptor(
                 "get_context",
                 "Today's date, base currency, live dictionaries (accounts, currencies, counterparties, " +
-                    "budget tree, operation types).",
+                    "budget tree, operation types), and cloud receipt inbox status when using Nextcloud.",
                 "read",
                 listOf("today (optional ISO date)"),
             ),
@@ -162,9 +162,36 @@ object ToolCatalog {
                     "total (as printed)",
                     "note",
                     "imagePath",
+                    "cloudReceiptId (optional YYYY-MM-DD/prefix from list_cloud_receipts)",
                     "lines (text, amount, budgetItemId)",
                     "clientRequestId",
                 ),
+            ),
+            ToolDescriptor(
+                "list_cloud_receipts",
+                "List receipt photo groups waiting in Nextcloud `receipt-inbox/` (and optionally `processed/`).",
+                "read",
+                listOf("includeProcessed (optional boolean)"),
+            ),
+            ToolDescriptor(
+                "fetch_cloud_receipt",
+                "Download one receipt photo group from Nextcloud `receipt-inbox/` into local cache and return " +
+                    "local image paths plus `.meta.json` hints.",
+                "read",
+                listOf("groupId"),
+            ),
+            ToolDescriptor(
+                "mark_cloud_receipt_processed",
+                "Move a processed receipt photo group from `receipt-inbox/YYYY-MM-DD/` to `processed/` " +
+                    "(or delete immediately per the synced retention policy).",
+                "draft/write",
+                listOf("groupId"),
+            ),
+            ToolDescriptor(
+                "cleanup_cloud_receipts",
+                "Delete old or all photos in `receipt-inbox/processed/` and local cache. Never touches pending photos.",
+                "write",
+                listOf("olderThanDays (optional)", "deleteAll (optional)", "removeEmptyFoldersAndCache (optional)"),
             ),
             ToolDescriptor(
                 "get_receipt_proposal",

@@ -91,8 +91,12 @@ class AppController(
 
     internal var session: StorageSession? = null
     internal var agentChannel: AgentChannelServer? = null
+    internal var activeNextcloudLocation: DbLocation.Nextcloud? = null
     internal val remoteChangePending = AtomicBoolean(false)
     internal val remoteFocusOperationId = AtomicReference<Long?>(null)
+    internal val cloudSummaryState = AtomicReference<CloudReceiptsDesktopSummary?>(null)
+    internal val cloudSummaryDirty = AtomicBoolean(false)
+    internal val lastCloudTaskThread = AtomicReference<Thread?>(null)
     internal var currentDataDirectory: File? = null
 
     val journal = JournalPresenter()
@@ -164,6 +168,10 @@ class AppController(
         agentChannel = null
         session?.close()
         session = null
+        activeNextcloudLocation = null
+        cloudSummaryState.set(null)
+        cloudSummaryDirty.set(true)
+        lastCloudTaskThread.set(null)
         currentDataDirectory = null
         mutableState.value = AppState.NoDatabase
     }

@@ -42,6 +42,7 @@ import kalita.core.Dataset
 import kalita.presentation.AndroidScreenStrings
 import kalita.presentation.AndroidUiStrings
 import kalita.presentation.AppStrings
+import kalita.presentation.CompanionStrings
 import kalita.presentation.Formatter
 import kalita.presentation.LanguageStrings
 import kalita.presentation.OnboardingStrings
@@ -160,6 +161,12 @@ private fun JournalNavigationMenuItems(
             Strings.INBOX_TITLE
         }
     DropdownMenuItem(text = { Text(inboxLabel) }, onClick = runAndClose(actions.onOpenInbox))
+    if (state.isNextcloud) {
+        DropdownMenuItem(
+            text = { Text("☁️ ${CompanionStrings.CLOUD_RECEIPTS_MENU}") },
+            onClick = runAndClose(actions.onOpenCloudReceipts),
+        )
+    }
     DropdownMenuItem(text = { Text(Strings.SALDO_TITLE) }, onClick = runAndClose(actions.onOpenSaldo))
     if (!state.readOnly) JournalWriteMenuItems(actions, runAndClose)
     DropdownMenuItem(

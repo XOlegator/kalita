@@ -21,6 +21,7 @@ import io.qt.widgets.QVBoxLayout
 import io.qt.widgets.QWidget
 import kalita.core.Dataset
 import kalita.core.OperationKind
+import kalita.presentation.CompanionDesktopStrings
 import kalita.presentation.DesktopStrings
 import kalita.presentation.InboxUiStrings
 import kalita.presentation.Strings
@@ -58,6 +59,15 @@ internal class InboxDialog(
     internal val approveButton = QPushButton(InboxUiStrings.INBOX_APPROVE)
     internal val checkDuplicatesButton = QPushButton(Strings.DUPLICATES_CHECK_BUTTON)
     internal val rejectButton = QPushButton(Strings.RECEIPT_REJECT)
+    internal val cloudFooterHint =
+        QLabel(CompanionDesktopStrings.INBOX_CLOUD_FOOTER_HINT).apply {
+            setStyleSheet("color: ${mutedTextColor()}; font-size: 11px;")
+        }
+    internal val companionBanner =
+        InboxCompanionBanner(this, controller, onAfterCloudChange = {
+            onChanged()
+            refresh()
+        })
 
     init {
         setWindowTitle(Strings.INBOX_TITLE)
@@ -66,6 +76,7 @@ internal class InboxDialog(
 
         val agentPage = QWidget()
         val agentLayout = QVBoxLayout(agentPage)
+        agentLayout.addWidget(companionBanner)
         val statusRow = QHBoxLayout()
         statusRow.addWidget(agentStatus, 1)
         reconcileButton.clicked.connect(
@@ -93,6 +104,8 @@ internal class InboxDialog(
         agentButtons.addWidget(checkDuplicatesButton)
         rejectButton.clicked.connect(QMetaObject.Slot0 { decideAgent(approve = false) })
         agentButtons.addWidget(rejectButton)
+        agentButtons.addStretch(1)
+        agentButtons.addWidget(cloudFooterHint)
         agentLayout.addLayout(agentButtons)
         tabs.addTab(agentPage, InboxUiStrings.INBOX_TAB_DRAFTS)
 
@@ -118,6 +131,8 @@ internal class InboxDialog(
     }
 
     internal fun refresh() {
+        companionBanner.refresh()
+        cloudFooterHint.setVisible(controller.isNextcloudSession())
         recovery.setRowCount(0)
         reconcileButton.setVisible(false)
         val ready = controller.state.value as? AppState.Ready

@@ -30,6 +30,7 @@ internal fun ReceiptProposal.toGroupMeta(): ReceiptGroupMeta =
         status = status,
         reviewDraft = reviewDraft,
         resolution = resolution,
+        cloudReceiptId = cloudReceiptId,
     )
 
 internal fun ReceiptGroupMeta.toProposal(): ReceiptProposal =
@@ -49,6 +50,7 @@ internal fun ReceiptGroupMeta.toProposal(): ReceiptProposal =
         status = status,
         resolution = resolution,
         reviewDraft = reviewDraft,
+        cloudReceiptId = cloudReceiptId,
     )
 
 internal fun ReceiptGroupMeta.toPendingEntries(

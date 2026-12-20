@@ -130,6 +130,7 @@ internal fun registerProposeReceiptTool(
                         put("total", typeSchema("string"))
                         put("note", typeSchema("string"))
                         put("imagePath", typeSchema("string"))
+                        put("cloudReceiptId", typeSchema("string"))
                         put("lines", receiptLinesSchema())
                         put("clientRequestId", typeSchema("string"))
                     },

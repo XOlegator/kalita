@@ -100,6 +100,7 @@ data class ReceiptProposal(
     val status: String,
     val resolution: ReceiptResolution?,
     val reviewDraft: ReceiptReviewDraft? = null,
+    val cloudReceiptId: String? = null,
 )
 
 /**

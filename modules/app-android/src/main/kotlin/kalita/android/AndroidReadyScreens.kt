@@ -3,7 +3,9 @@
 
 package kalita.android
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -13,8 +15,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import kalita.agent.api.ReceiptProposal
+import kalita.core.Dataset
 import kalita.core.DuplicateCheckMode
 import kalita.presentation.AndroidUiStrings
+import kalita.presentation.CompanionStrings
 import kalita.presentation.Strings
 import kalita.storage.api.SubmitResult
 import kotlinx.coroutines.withContext
@@ -158,14 +162,60 @@ internal fun ReadyReceiptReview(
     )
 }
 
+internal data class ReadyCaptureNav(
+    val initialMode: CloudCaptureMode?,
+    val onCancel: () -> Unit,
+    val onRecognized: (String) -> Unit,
+    val onOpenCloudReceipts: () -> Unit,
+)
+
+private data class CloudCaptureBuildArgs(
+    val dataset: Dataset,
+    val overview: CloudReceiptsOverview?,
+    val initialMode: CloudCaptureMode,
+    val onSavedClose: (CloudSaveOutcome) -> Unit,
+    val onOpenCloudReceipts: () -> Unit,
+)
+
 @Composable
 internal fun ReadyReceiptCapture(
     controller: AndroidAppController,
-    onCancel: () -> Unit,
-    onRecognized: (String) -> Unit,
+    dataset: Dataset,
+    nav: ReadyCaptureNav,
 ) {
     val context = LocalContext.current
     var recognizerConfig by remember { mutableStateOf(controller.recognizerConfig()) }
+    var overview by remember { mutableStateOf<CloudReceiptsOverview?>(null) }
+    val isNextcloud = controller.isNextcloudSession()
+    LaunchedEffect(isNextcloud) {
+        if (isNextcloud) {
+            overview = runCatching { controller.loadCloudReceiptsOverview() }.getOrNull()
+        }
+    }
+    val cloudHooks =
+        if (isNextcloud) {
+            buildCloudCaptureHooks(
+                controller = controller,
+                args =
+                    CloudCaptureBuildArgs(
+                        dataset = dataset,
+                        overview = overview,
+                        initialMode = nav.initialMode ?: CloudCaptureMode.CLOUD,
+                        onSavedClose = { outcome ->
+                            val msg =
+                                when (outcome) {
+                                    is CloudSaveOutcome.Uploaded -> CompanionStrings.CAPTURE_CLOUD_SAVED
+                                    is CloudSaveOutcome.Queued -> CompanionStrings.CAPTURE_CLOUD_QUEUED
+                                }
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            nav.onCancel()
+                        },
+                        onOpenCloudReceipts = nav.onOpenCloudReceipts,
+                    ),
+            )
+        } else {
+            null
+        }
     ReceiptCaptureScreen(
         config = recognizerConfig,
         callbacks =
@@ -175,30 +225,119 @@ internal fun ReadyReceiptCapture(
                     recognizerConfig = controller.recognizerConfig()
                 },
                 onRecognize = { images -> controller.recognizeReceipt(images) },
-                onRecognized = { proposal -> onRecognized(proposal.id) },
+                onRecognized = { proposal -> nav.onRecognized(proposal.id) },
                 onManualPrompt = { n -> controller.manualReceiptPrompt(n) },
                 onImportReply = { text, images -> controller.importRecognizedReply(text, images) },
-                onSerbianQr = { frames ->
-                    val prepared =
-                        withContext(controller.ioDispatcher) {
-                            runCatching {
-                                val uris = frames.map { it.toUri() }
-                                val url =
-                                    uris.firstNotNullOfOrNull { ReceiptQrDecoder.decode(context, it) }
-                                        ?: throw IllegalArgumentException(
-                                            AndroidUiStrings.QR_NOT_FOUND,
-                                        )
-                                url to uris.map { ReceiptImagePrep.prepare(context, it) }
-                            }
-                        }
-                    prepared.fold(
-                        onSuccess = { (url, images) -> controller.importSerbianQr(url, images) },
-                        onFailure = { Result.failure(it) },
-                    )
-                },
-                onCancel = onCancel,
+                onSerbianQr = { frames -> importSerbianQrFrames(controller, context, frames) },
+                onCancel = nav.onCancel,
+                cloudHooks = cloudHooks,
             ),
     )
+}
+
+private suspend fun importSerbianQrFrames(
+    controller: AndroidAppController,
+    context: android.content.Context,
+    frames: List<String>,
+): Result<ReceiptProposal> {
+    val prepared =
+        withContext(controller.ioDispatcher) {
+            runCatching {
+                val uris = frames.map { it.toUri() }
+                val url =
+                    uris.firstNotNullOfOrNull { ReceiptQrDecoder.decode(context, it) }
+                        ?: throw IllegalArgumentException(AndroidUiStrings.QR_NOT_FOUND)
+                url to uris.map { ReceiptImagePrep.prepare(context, it) }
+            }
+        }
+    return prepared.fold(
+        onSuccess = { (url, images) -> controller.importSerbianQr(url, images) },
+        onFailure = { Result.failure(it) },
+    )
+}
+
+@Composable
+private fun buildCloudCaptureHooks(
+    controller: AndroidAppController,
+    args: CloudCaptureBuildArgs,
+): CloudCaptureHooks {
+    val context = LocalContext.current
+    val remoteFolder =
+        args.overview?.remoteInboxFolder
+            ?: controller.activeNextcloudLocation
+                ?.remotePath
+                ?.trim('/')
+                ?.substringBeforeLast('/', "")
+                ?.let { if (it.isEmpty()) "/receipt-inbox" else "/$it/receipt-inbox" }
+            ?: "/receipt-inbox"
+    return CloudCaptureHooks(
+        context =
+            CloudCaptureContext(
+                remoteInboxFolder = remoteFolder,
+                online = args.overview?.online ?: false,
+                pendingOnServerCount = args.overview?.pending?.size ?: 0,
+                processedOnServerCount = args.overview?.processed?.size ?: 0,
+                processedBytes = args.overview?.processed?.sumOf { it.totalBytes } ?: 0L,
+                accounts = args.dataset.accounts,
+            ),
+        initialMode = args.initialMode,
+        onSaveToCloud = { frames, accountId, note ->
+            val accountHint = accountId?.let { args.dataset.account(it)?.name }
+            val outcome = controller.saveOrQueueCloudReceipt(frames, accountHint, accountId, note)
+            if (outcome is CloudSaveOutcome.Queued) {
+                CloudReceiptUploadJobService.schedule(context)
+            }
+            outcome
+        },
+        onSavedClose = args.onSavedClose,
+        onOpenCloudReceipts = args.onOpenCloudReceipts,
+    )
+}
+
+@Composable
+internal fun ReadyJournalPane(
+    controller: AndroidAppController,
+    state: AndroidAppState.Ready,
+    ui: ReadyUiState,
+    env: ReadyHostEnv,
+    actions: JournalScreenActions,
+) {
+    val journalState by controller.journal.state.collectAsState()
+    JournalScreen(
+        state =
+            JournalScreenState(
+                dataset = state.dataset,
+                journalState = journalState,
+                chips = ui.chips,
+                readOnly = state.readOnly,
+                syncStatus = env.syncStatus,
+                syncing = env.syncing,
+                pendingInboxCount = ui.pendingInboxCount,
+                scrollToOperationId = ui.scrollToOperationId,
+                localDatabaseCount = controller.listLocalDatabases().size,
+                isNextcloud = controller.isNextcloudSession(),
+            ),
+        actions = actions,
+    )
+}
+
+internal fun launchReceiptCapture(
+    controller: AndroidAppController,
+    ui: ReadyUiState,
+    startCapturing: () -> Unit,
+) {
+    if (!controller.isNextcloudSession()) {
+        ui.captureInitialMode = CloudCaptureMode.RECOGNIZE
+        startCapturing()
+    } else {
+        val remembered = controller.rememberedCloudCaptureMode()
+        if (remembered != null) {
+            ui.captureInitialMode = remembered
+            startCapturing()
+        } else {
+            ui.showCloudModeSheet = true
+        }
+    }
 }
 
 @Composable

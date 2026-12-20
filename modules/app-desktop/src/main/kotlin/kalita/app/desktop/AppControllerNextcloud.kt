@@ -6,6 +6,7 @@ package kalita.app.desktop
 import kalita.presentation.AppStrings
 import kalita.storage.api.DbLocation
 import kalita.storage.api.SyncStatus
+import kalita.storage.local.AgentChannelServer
 import kalita.storage.local.toDataset
 import kalita.sync.NextcloudCredentials
 import kalita.sync.NextcloudStorageProvider
@@ -46,11 +47,19 @@ internal fun AppController.openNextcloudLocation(location: DbLocation.Nextcloud)
         val sess = NextcloudStorageProvider.open(location)
         session = sess
         currentDataDirectory = location.dataDirectory
+        activeNextcloudLocation = location
         val readOnly = sess.status is SyncStatus.ReadOnly
+        if (!readOnly) {
+            agentChannel =
+                AgentChannelServer.start(File(location.dataDirectory, "server-copy.mdb")) { changeSet ->
+                    applyRemoteChangeSet(changeSet)
+                }
+        }
         val dataset = sess.snapshot.toDataset(currentDataDirectory)
         feedPresenters(dataset)
         mutableState.value = AppState.Ready(location.remotePath, readOnly, dataset)
         rememberNextcloudLocation(location)
+        refreshCloudSummaryAsync(runAutoCleanup = !readOnly)
         OpenResult.Success(readOnly)
     } catch (e: IOException) {
         recordNextcloudError(e)

@@ -21,6 +21,7 @@ import java.time.LocalDate
  */
 class GetContextTool(
     private val dataset: Dataset,
+    private val cloudReceiptInbox: JsonObject? = null,
 ) {
     fun execute(today: LocalDate = LocalDate.now()): JsonObject {
         val baseCurrencyId = dataset.detectBaseCurrency()
@@ -58,6 +59,16 @@ class GetContextTool(
                     },
                 ),
             )
+            cloudReceiptInbox?.let { put("cloudReceiptInbox", it) }
+        }
+    }
+
+    companion object {
+        fun forSession(session: AgentSession): GetContextTool {
+            val cloud =
+                CloudReceiptService.fromSession(session)?.contextJson()
+                    ?: buildJsonObject { put("enabled", false) }
+            return GetContextTool(session.dataset, cloud)
         }
     }
 }

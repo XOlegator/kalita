@@ -101,6 +101,7 @@ class AndroidAppController(
 
     internal var session: StorageSession? = null
     internal var agentDataDirectory: File? = null
+    internal var activeNextcloudLocation: kalita.storage.api.DbLocation.Nextcloud? = null
 
     /** Network seam of [recognizeReceipt]; tests replace it. */
     internal var visionTransport: VisionTransport = HttpVisionTransport
@@ -158,6 +159,7 @@ class AndroidAppController(
         session?.close()
         session = null
         agentDataDirectory = null
+        activeNextcloudLocation = null
         _syncStatus.value = null
         _state.value = nextState
     }

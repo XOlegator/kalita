@@ -46,8 +46,14 @@ kalita inbox reject <inboxId> --json --db Data.mdb
 
 # Receipt review window (SKILL.md, «Itemizing a receipt»)
 kalita receipt hints --text "Кофе капучино" --text "Хлеб" --merchant "Maxi" --json --db Data.mdb
-kalita receipt propose --file receipt.json --request-id <uuid> --json --db Data.mdb   # {merchant,date,currencyId,accountFromId,total,imagePath,lines:[{text,amount,budgetItemId}]}
+kalita receipt propose --file receipt.json --request-id <uuid> --json --db Data.mdb   # {merchant,date,currencyId,accountFromId,total,imagePath,cloudReceiptId,lines:[{text,amount,budgetItemId}]}
 kalita receipt get <proposalId> --wait 120 --json --db Data.mdb
+
+# Nextcloud cloud receipts (companion mode — SKILL.md, «Reviewing Nextcloud cloud receipts»)
+kalita cloud-receipts list --json --db Data.mdb
+kalita cloud-receipts fetch <groupId> --json --db Data.mdb
+kalita cloud-receipts mark-processed <groupId> --json --db Data.mdb
+kalita cloud-receipts cleanup --older-than-days 30 --json --db Data.mdb
 
 # Write-mode-only: edit/delete/restore one known operation by id, or add a dictionary item —
 # never as a side effect of op add, only on explicit request.

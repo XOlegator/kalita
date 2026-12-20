@@ -222,6 +222,10 @@ class NextcloudDatabase private constructor(
                     }
                 val db = NextcloudDatabase(cache, client, remotePath, lock, baseEtag)
                 if (!cache.stateFile.isFile) db.writeState()
+                NextcloudLocationInfoStore.write(
+                    dataDirectory,
+                    NextcloudLocationInfo(server, loginName, remotePath),
+                )
                 db.also { opened = it }
             } finally {
                 if (opened == null) lock.close()
@@ -236,6 +240,7 @@ class NextcloudDatabase private constructor(
             localFile: File,
             etag: String,
             dataDirectory: File,
+            locationInfo: NextcloudLocationInfo? = null,
         ) {
             dataDirectory.mkdirs()
             File(dataDirectory, "server-copy.mdb").writeBytes(localFile.readBytes())
@@ -243,6 +248,7 @@ class NextcloudDatabase private constructor(
                 dataDirectory,
                 "sync-state.json",
             ).writeText(buildJsonObject { put("baseEtag", etag) }.toString(), Charsets.UTF_8)
+            locationInfo?.let { NextcloudLocationInfoStore.write(dataDirectory, it) }
         }
 
         private fun readState(stateFile: File): String =

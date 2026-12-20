@@ -40,6 +40,8 @@ import kalita.agent.api.WriteLimits
 import kalita.agent.api.WriteMode
 import kalita.core.CurrencyCatalog
 import kalita.core.OperationKind
+import kalita.platform.NoopSecretStore
+import kalita.platform.SecretStore
 import kalita.presentation.AgentHistoryStrings
 import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
@@ -95,13 +97,17 @@ internal class VersionCommand(
 internal class ContextCommand(
     private val out: PrintStream,
     private val err: PrintStream,
+    private val secretStore: SecretStore = NoopSecretStore,
 ) : CliktCommand(name = "context") {
     private val dbPath by option("--db").required()
     private val asJson by option("--json").flag()
 
     override fun run() {
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
-        val result = AgentSession.open(file).use { session -> GetContextTool(session.dataset).execute() }
+        val result =
+            AgentSession.open(file, secretStore = secretStore).use { session ->
+                GetContextTool.forSession(session).execute()
+            }
         printResult(result, asJson, out) { r ->
             val base =
                 r["baseCurrency"]

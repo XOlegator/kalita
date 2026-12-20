@@ -59,6 +59,8 @@ internal class ReadyUiState(
     var showingReceipts by mutableStateOf(false)
     var recognizedId by mutableStateOf<String?>(null)
     var askNextReceipt by mutableStateOf(false)
+    var showCloudModeSheet by mutableStateOf(false)
+    var captureInitialMode by mutableStateOf<CloudCaptureMode?>(null)
     var scrollToOperationId by mutableStateOf<Long?>(null)
 
     /** Runs the duplicate control (in the mode's setting) and then [after]'s save;
@@ -107,6 +109,7 @@ internal class ReadyNavigationState {
     var showingRates by mutableStateOf(false)
     var showingStatement by mutableStateOf(false)
     var showingInbox by mutableStateOf(false)
+    var showingCloudReceipts by mutableStateOf(false)
     var statementPendingOnly by mutableStateOf(false)
     var showingRules by mutableStateOf(false)
     var showingMappings by mutableStateOf(false)

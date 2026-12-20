@@ -105,7 +105,7 @@ internal fun registerResources(
         mimeType = "application/json",
     ) { request ->
         session.refresh()
-        jsonResourceContents(request.uri, GetContextTool(session.dataset).execute())
+        jsonResourceContents(request.uri, GetContextTool.forSession(session).execute())
     }
 
     server.addResourceTemplate(

@@ -14,10 +14,13 @@ import io.qt.widgets.QLabel
 import io.qt.widgets.QMainWindow
 import io.qt.widgets.QMenu
 import io.qt.widgets.QMessageBox
+import io.qt.widgets.QPushButton
 import io.qt.widgets.QTabWidget
 import io.qt.widgets.QWidget
 import kalita.core.Dataset
 import kalita.presentation.AppStrings
+import kalita.presentation.CompanionDesktopStrings
+import kalita.presentation.CompanionStrings
 import kalita.presentation.Strings
 import java.io.File
 
@@ -89,6 +92,18 @@ class MainWindow(
     internal var lastNextcloudServer: String? = null
     internal val pluginsMenu = QMenu(Strings.PLUGINS_MENU)
     internal var inboxMenuAction: io.qt.gui.QAction? = null
+    internal var cloudReceiptsMenuAction: io.qt.gui.QAction? = null
+    internal val cloudStatusButton =
+        QPushButton(MaterialIcons.icon("cloud"), CompanionStrings.CLOUD_RECEIPTS_TITLE).apply {
+            setFlat(true)
+            setVisible(false)
+            clicked.connect(
+                QMetaObject.Slot0 {
+                    CloudReceiptsDialog(this@MainWindow, controller, onChanged = ::updateCloudStatusIndicator).exec()
+                    updateCloudStatusIndicator()
+                },
+            )
+        }
 
     private var receiptDialogOpen = false
     private val snoozedReceipts = HashSet<String>()
@@ -106,6 +121,7 @@ class MainWindow(
         journalGrid.onViewApplied = { saldoPanel.refreshData() }
         setupMainWindowMenuBar(this, controller, settings)
         statusBar()?.addWidget(statusLabel)
+        statusBar()?.addPermanentWidget(cloudStatusButton)
         setupMainWindowDocks(this)
         journalGrid.bindInformationPanel(
             isVisible = { dockWidgets[DockId.Information]?.let { !it.isHidden } ?: false },
@@ -124,6 +140,9 @@ class MainWindow(
             QMetaObject.Slot0 {
                 if (controller.consumeRemoteChange()) {
                     updateFromState(controller.remoteFocusOperationId.getAndSet(null))
+                }
+                if (controller.consumeCloudSummaryUpdated()) {
+                    updateCloudStatusIndicator()
                 }
                 showNextAgentDraft()
             },
@@ -219,6 +238,22 @@ class MainWindow(
                 is AppState.Error -> AppStrings.STATUS_ERROR
             },
         )
+        updateCloudStatusIndicator()
+    }
+
+    internal fun updateCloudStatusIndicator() {
+        val nextcloudOpen = controller.isNextcloudSession() && controller.state.value is AppState.Ready
+        cloudReceiptsMenuAction?.setEnabled(nextcloudOpen)
+        cloudStatusButton.setVisible(nextcloudOpen)
+        if (!nextcloudOpen) return
+        val summary = controller.cloudReceiptsSummary()
+        val label =
+            if (summary != null && summary.pendingCount > 0) {
+                CompanionDesktopStrings.statusPending(summary.pendingCount)
+            } else {
+                CompanionStrings.CLOUD_RECEIPTS_TITLE
+            }
+        cloudStatusButton.setText(label)
     }
 
     fun tryOpenLastNextcloud(): Boolean {

@@ -97,6 +97,7 @@ data class ReceiptGroupMeta(
     val status: String = RECEIPT_STATUS_PENDING,
     val reviewDraft: ReceiptReviewDraft? = null,
     val resolution: ReceiptResolution? = null,
+    val cloudReceiptId: String? = null,
 )
 
 /**

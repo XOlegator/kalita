@@ -108,7 +108,11 @@ private fun groupCells(
             .currency(node.currencyId)
             ?.name
             .orEmpty(),
-        ImportUiStrings.receiptGroupLabel(node.entries.size),
+        if (node.meta?.cloudReceiptId != null) {
+            "☁ ${ImportUiStrings.receiptGroupLabel(node.entries.size)}"
+        } else {
+            ImportUiStrings.receiptGroupLabel(node.entries.size)
+        },
         node.budgetItemSummary,
         node.merchant.orEmpty(),
         ctx.dataset

@@ -3,25 +3,30 @@
 
 package kalita.android
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SecondaryScrollableTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,6 +84,7 @@ private data class DictRowMeta(
     val readOnly: Boolean,
     val allowSublevel: Boolean,
     val note: String?,
+    val closedOn: LocalDate? = null,
     val baseAction: Pair<String, () -> Unit>?,
 )
 
@@ -274,13 +280,20 @@ private fun DictionaryTopChrome(
     onSelectKind: (DictionaryKind) -> Unit,
     callbacks: DictionaryCallbacks,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(AndroidScreenStrings.DICTIONARIES_TITLE, style = MaterialTheme.typography.titleLarge)
-        TextButton(onClick = callbacks.onBack) { Text(Strings.CANCEL) }
+    // Top app bar per the «Справочники · Счета» mockup: back zone, title, accent «Отмена».
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(52.dp).padding(start = 4.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = callbacks.onBack) { Text("←", style = MaterialTheme.typography.titleLarge) }
+            Text(
+                AndroidScreenStrings.DICTIONARIES_TITLE,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = callbacks.onBack) { Text(Strings.CANCEL) }
+        }
     }
     SecondaryScrollableTabRow(selectedTabIndex = kind.ordinal) {
         for (entry in DictionaryKind.entries) {
@@ -292,13 +305,23 @@ private fun DictionaryTopChrome(
         onValueChange = callbacks.onSearchChange,
         placeholder = { Text(Strings.SEARCH) },
         singleLine = true,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors =
+            OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                disabledBorderColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
     )
     FilterChip(
         selected = state.showDeleted,
         onClick = { callbacks.onShowDeletedChange(!state.showDeleted) },
         label = { Text(Strings.SHOW_DELETED) },
-        modifier = Modifier.padding(horizontal = 16.dp),
+        modifier = Modifier.padding(horizontal = 14.dp),
     )
     if (kind == DictionaryKind.Currencies) {
         Row(
@@ -314,7 +337,6 @@ private fun DictionaryTopChrome(
             )
         }
     }
-    HorizontalDivider()
 }
 
 @Composable
@@ -328,7 +350,11 @@ private fun DictionaryRowList(
     val (baseCurrencyId, baseCurrencyExplicit) = pane.baseCurrency
     val rows = rowsFor(kind, state)
     Column(Modifier.fillMaxSize()) {
-        LazyColumn(modifier = Modifier.weight(1f)) {
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             items(rows, key = { it.id }) { row ->
                 val isBase = kind == DictionaryKind.Currencies && row.id == baseCurrencyId
                 val baseAction =
@@ -340,12 +366,9 @@ private fun DictionaryRowList(
                         !isBase -> Strings.BASE_CURRENCY_SET to { listActions.onSetBaseCurrency(row.id) }
                         else -> null
                     }
-                val closedNote =
+                val closedOn =
                     if (kind == DictionaryKind.Accounts) {
-                        state.accounts
-                            .firstOrNull { it.id == row.id }
-                            ?.closedOn
-                            ?.let { Strings.accountClosedMark(Formatter.date(it)) }
+                        state.accounts.firstOrNull { it.id == row.id }?.closedOn
                     } else {
                         null
                     }
@@ -355,7 +378,8 @@ private fun DictionaryRowList(
                         DictRowMeta(
                             readOnly = readOnly,
                             allowSublevel = kind == DictionaryKind.BudgetItems,
-                            note = if (isBase) RateStrings.baseCurrencyMark(baseCurrencyExplicit) else closedNote,
+                            note = if (isBase) RateStrings.baseCurrencyMark(baseCurrencyExplicit) else null,
+                            closedOn = closedOn,
                             baseAction = baseAction,
                         ),
                     actions =
@@ -366,13 +390,13 @@ private fun DictionaryRowList(
                             onRestore = { listActions.onRestore(row) },
                         ),
                 )
-                HorizontalDivider()
             }
         }
         if (!readOnly) {
             Button(
                 onClick = listActions.onAddRoot,
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth().padding(14.dp),
             ) { Text(Strings.ADD) }
         }
     }
@@ -384,37 +408,56 @@ private fun DictRowItem(
     meta: DictRowMeta,
     actions: DictRowActions,
 ) {
-    val (readOnly, allowSublevel, note, baseAction) = meta
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(start = (16 + row.depth * 16).dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+    val (readOnly, allowSublevel, note, closedOn, baseAction) = meta
+    // Card row per the mockup: rounded container, name, optional badge, ⋮ menu.
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.padding(start = (row.depth * 12).dp),
     ) {
-        Box(
-            modifier =
-                Modifier.weight(1f).let {
-                    if (!readOnly && !row.deleted) it.clickable(onClick = actions.onTap) else it
-                },
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column {
-                Text(
-                    (row.name ?: "—") + if (row.deleted) DesktopStrings.DELETED_BADGE else "",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                note?.let {
+            Box(
+                modifier =
+                    Modifier.weight(1f).let {
+                        if (!readOnly && !row.deleted) it.clickable(onClick = actions.onTap) else it
+                    },
+            ) {
+                Column {
                     Text(
-                        it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        (row.name ?: "—") + if (row.deleted) DesktopStrings.DELETED_BADGE else "",
+                        style = MaterialTheme.typography.bodyLarge,
                     )
+                    note?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    closedOn?.let {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.padding(top = 4.dp),
+                        ) {
+                            Text(
+                                Strings.accountClosedMark(Formatter.date(it)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                 }
             }
-        }
-        if (!readOnly) {
-            DictRowMenu(row.deleted, allowSublevel, baseAction, actions)
+            if (!readOnly) {
+                DictRowMenu(row.deleted, allowSublevel, baseAction, actions)
+            }
         }
     }
 }

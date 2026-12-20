@@ -77,7 +77,9 @@ clients: the server already refreshes its own snapshot before every call, so thi
 - **Currency exchange is two operations, not one**: an Expense in the currency being sold (budget
   item "Обмен валюты", counterparty "Обменники" is the usual pattern, but check the live dictionary
   first) and an Income in the currency being bought — same date, linked only by being entered
-  together.
+  together. Both legs go through `add_operations` drafts, never through the receipt window (see
+  "Income documents are not receipts" below) — even when a paper slip (an exchange office
+  «ПОТВРДА», a money-transfer form) documents one of the legs.
 - **Opening balances** ("Ввод остатков"): one Income operation per account, under the budget item
   named "Ввод остатков" — this is how a fresh account gets its starting balance, not a special tool.
 - Every operation needs: date, amount, currency, budget item, and operation type. Account(s) are
@@ -139,6 +141,25 @@ in `receipt-learning.jsonl` next to the database, outside `Data.mdb`; that is wh
 
 If the receipt is only a few spoken items ("coffee 350, taxi 600") use `add_operations` as usual.
 `reference/dialogs.md` has a worked example of both.
+
+### Income documents are not receipts (the receipt window is expense-only)
+
+The receipt window (and `propose_receipt`) records a **purchase**: it always writes Expense
+operations from the paying account and only accepts Expense budget items. A document that records
+**money arriving** — a money-transfer payout form (Kwikpay/TransferNova, Western Union…), a
+bank/withdrawal slip, an exchange office's «ПОТВРДА» for the currency being bought — is not a
+receipt in this sense, even if it looks like one on paper.
+
+- Enter it as an **ordinary Income draft** with `add_operations` (`typeId` of Income, budget item
+  "Обмен валюты" for an exchange leg, the receiving account as `accountTo`, counterparty the
+  transfer/exchange operator) so it lands in «Входящие черновики» for the person to confirm in the
+  normal operation dialog.
+- Sending it through `propose_receipt` instead produces a draft whose budget item does not match
+  the operation type — the person sees «Статья не относится к выбранному типу операции» and the
+  only way out is to reject and delete it.
+- A same-day exchange pairs such an Income draft (currency bought) with the Expense receipt
+  (currency sold) documented by the exchange office's slip; that slip *is* a purchase-style
+  document and may go through `propose_receipt`.
 
 ### Reviewing Nextcloud cloud receipts (companion mode)
 

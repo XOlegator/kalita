@@ -42,6 +42,24 @@ SPDX-License-Identifier: GPL-3.0-only
    Вы переложили «Кофе в зёрнах» в «Кафе» — учту."
    If it is `rejected` with a reason, nothing was written: say so and ask what to change.
 
+## Money arriving on a paper slip: income draft, not the receipt window
+
+> User brings a Kwikpay payout form: «Renata получила EUR 500, вот бланк» (and later that day an
+> exchange office «ПОТВРДА» for EUR 500 → 58 700 RSD)
+
+1. The payout form records **money arriving** — it is not a purchase, so **not** `propose_receipt`.
+   The receipt window would try to write an Expense and reject the income budget item
+   («Статья не относится к выбранному типу операции»).
+2. `add_operations` draft: Income, `accountTo` = receiving account, budget item "Обмен валюты",
+   counterparty "Обменники", currency EUR, amount 500, date from the form, comment naming the
+   document. It lands in «Входящие черновики» and the person confirms it in the ordinary income
+   dialog.
+3. The exchange office's «ПОТВРДА» documents the **selling** side — that one is purchase-style and
+   may go through `propose_receipt` (Expense, budget item "Обмен валюты").
+4. The RSD bought enters as a second Income draft (58 700 RSD, "Обмен валюты") — the exchange is
+   two operations, linked only by date and comment (see SKILL.md, "Income documents are not
+   receipts").
+
 ## Handling an ambiguous name
 
 > User: "Добавь перевод 5000 на вклад"

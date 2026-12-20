@@ -263,7 +263,7 @@ private fun CloudAgentHintCard(
                     enabled = !form.busy,
                     label = { Text(CompanionStrings.CAPTURE_HINT_NO_ACCOUNT) },
                 )
-                for (account in accounts.filter { !it.deleted }) {
+                for (account in accounts.filter { !it.deleted && it.closedOn == null }) {
                     FilterChip(
                         selected = form.selectedAccountId == account.id,
                         onClick = { callbacks.onSelectAccount(account.id) },

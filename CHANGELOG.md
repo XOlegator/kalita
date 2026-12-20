@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/XOlegator/kalita/compare/v0.30.0...v0.31.0) (2026-12-20)
+
+
+### Features
+
+* **android:** restyle dictionaries screen and fix receipt capture hints ([#209](https://github.com/XOlegator/kalita/issues/209)) ([a15b3fc](https://github.com/XOlegator/kalita/commit/a15b3fc24a09f38a08c4a469f82485fa4ed566a7))
+
 ## [0.30.0](https://github.com/XOlegator/kalita/compare/v0.29.0...v0.30.0) (2026-12-20)
 
 

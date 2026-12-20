@@ -4101,7 +4101,7 @@ msgid "{count} receipt"
 msgid_plural "{count} receipts"
 msgstr[0] "{count} чек"
 msgstr[1] "{count} чека"
-msgstr[2] "{count} чекова"
+msgstr[2] "{count} чеков"
 
 msgctxt "companion.count.frames"
 msgid "{count} frame"
@@ -4175,7 +4175,7 @@ msgstr "Загрузится в {folder} при появлении сети"
 
 msgctxt "companion.cleanup.desc"
 msgid "Folder receipt-inbox/processed/ contains {count} processed receipts ({size}). Pending receipts are never touched."
-msgstr "Папка receipt-inbox/processed/ содержит {count} уже занесённых ({size}). Ожидающие чеки не затрагиваются."
+msgstr "Папка receipt-inbox/processed/ содержит {count} ({size}). Ожидающие чеки не затрагиваются."
 
 msgctxt "companion.cleanup.older_btn"
 msgid "Delete older than {days} d. ({count} · {size})"

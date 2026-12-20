@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/XOlegator/kalita/compare/v0.29.0...v0.30.0) (2026-12-20)
+
+
+### Features
+
+* add Nextcloud companion cloud receipt inbox ([#207](https://github.com/XOlegator/kalita/issues/207)) ([cd63de1](https://github.com/XOlegator/kalita/commit/cd63de15475ac6e926a755d2e5c593db2c0e3511))
+
 ## [0.29.0](https://github.com/XOlegator/kalita/compare/v0.28.2...v0.29.0) (2026-12-19)
 
 

@@ -30,9 +30,13 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -277,13 +281,16 @@ private fun CloudAgentHintCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // The hint is a prompt for what to type: hide it as soon as the field is focused,
+            // not only once typing starts.
+            var noteFocused by remember { mutableStateOf(false) }
             OutlinedTextField(
                 value = form.note,
                 onValueChange = callbacks.onNoteChange,
                 enabled = !form.busy,
                 singleLine = true,
-                placeholder = { Text(CompanionStrings.CAPTURE_HINT_NOTE_PLACEHOLDER) },
-                modifier = Modifier.fillMaxWidth(),
+                placeholder = { if (!noteFocused) Text(CompanionStrings.CAPTURE_HINT_NOTE_PLACEHOLDER) },
+                modifier = Modifier.fillMaxWidth().onFocusChanged { noteFocused = it.isFocused },
             )
         }
     }

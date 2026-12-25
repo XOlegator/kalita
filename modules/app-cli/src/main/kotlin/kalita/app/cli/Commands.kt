@@ -47,9 +47,11 @@ import kalita.storage.api.SubmitResult
 import kalita.storage.api.Table
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -175,8 +177,36 @@ internal class OpCommand : CliktCommand(name = "op") {
     override fun run() = Unit
 }
 
+/** Page size used by `--all`; [ListOperationsTool] caps a single call at 500 rows. */
+private const val LIST_PAGE_SIZE = 500
+
+/** Mirrors the CLI's own `--limit` default, so `--all` can detect an explicit override. */
+private const val DEFAULT_LIST_LIMIT = 50
+
+private const val CSV_QUOTE = '"'
+
+/**
+ * One RFC 4180 field: quoted (and quote-doubled) only when the value itself demands it.
+ * The delimiter is a comma; a semicolon-friendly Excel export can convert downstream, or filter
+ * tools can pick fields by name — the header is always [OP_LIST_CSV_HEADER].
+ */
+internal fun csvField(value: String?): String {
+    if (value.isNullOrEmpty()) return ""
+    val quote = CSV_QUOTE.toString()
+    val needsQuoting =
+        value.any { it == ',' || it == CSV_QUOTE || it == '\n' || it == '\r' } ||
+            value != value.trim()
+    return if (needsQuoting) quote + value.replace(quote, quote + quote) + quote else value
+}
+
+/** Column order of `kalita op list --csv` — the keys of each row of `--json` output. */
+internal const val OP_LIST_CSV_HEADER =
+    "id,date,operationType,amount,currency,convertedAmount," +
+        "budgetItem,counterparty,accountFrom,accountTo,comment"
+
 /** `kalita op list [--from DATE] [--to DATE] [--category NAME] [--account NAME] [--type NAME]
- * [--currency NAME] [--text SUBSTR] [--sum] [--offset N] [--limit N] --json [--db <path>]`. */
+ * [--currency NAME] [--text SUBSTR] [--sum] [--offset N] [--limit N] [--all] --json|--csv
+ * [--db <path>]`. */
 internal class OpListCommand(
     private val out: PrintStream,
     private val err: PrintStream,
@@ -191,15 +221,87 @@ internal class OpListCommand(
     private val text by option("--text")
     private val sum by option("--sum").flag()
     private val offset by option("--offset").int().default(0)
-    private val limit by option("--limit").int().default(50)
+    private val limit by option("--limit").int().default(DEFAULT_LIST_LIMIT)
+    private val all by option("--all").flag()
     private val asJson by option("--json").flag()
+    private val asCsv by option("--csv").flag()
 
     override fun run() {
+        validateOptions()
         val file = requireDbFile(dbPath, err) ?: throw ProgramResult(2)
         AgentSession.open(file).use { session ->
-            val result = ListOperationsTool(session.dataset).execute(buildQuery(ResolveTool(session.dataset)))
-            printResult(result, asJson, out, ::formatListResult)
+            val tool = ListOperationsTool(session.dataset)
+            val result = fetchPages(tool, ResolveTool(session.dataset))
+            if (asCsv) {
+                out.println(OP_LIST_CSV_HEADER)
+                result.getValue("rows").jsonArray.forEach { row ->
+                    val o = row.jsonObject
+                    out.println(
+                        listOf(
+                            o["id"],
+                            o["date"],
+                            o["operationType"],
+                            o["amount"],
+                            o["currency"],
+                            o["convertedAmount"],
+                            o["budgetItem"],
+                            o["counterparty"],
+                            o["accountFrom"],
+                            o["accountTo"],
+                            o["comment"],
+                        ).joinToString(",") { v -> csvField(v?.jsonPrimitive?.contentOrNull) },
+                    )
+                }
+            } else {
+                printResult(result, asJson, out, ::formatListResult)
+            }
             throw ProgramResult(exitCodeFor(result))
+        }
+    }
+
+    /** Usage errors (exit 2) are checked before the database is even touched. */
+    private fun validateOptions() {
+        if (asJson && asCsv) {
+            err.println("options --json and --csv are mutually exclusive")
+            throw ProgramResult(2)
+        }
+        if (all && (offset != 0 || limit != DEFAULT_LIST_LIMIT)) {
+            err.println("--all cannot be combined with --offset or --limit")
+            throw ProgramResult(2)
+        }
+    }
+
+    /**
+     * One call, or — with `--all` — every page of the selection stitched into a single result,
+     * so `--json`/`--csv` see the whole range in one document (the aggregate of the first call
+     * already covers all matching rows, not just the page).
+     */
+    private fun fetchPages(
+        tool: ListOperationsTool,
+        resolveTool: ResolveTool,
+    ): JsonObject {
+        val first = tool.execute(buildQuery(resolveTool))
+        if (!all) return first
+        val totalCount = first.getValue("totalCount").jsonPrimitive.int
+        val rows = ArrayList<JsonElement>()
+        first.getValue("rows").jsonArray.forEach(rows::add)
+        var nextOffset = rows.size
+        while (nextOffset < totalCount) {
+            val page =
+                tool.execute(
+                    buildQuery(resolveTool).copy(offset = nextOffset, limit = LIST_PAGE_SIZE),
+                )
+            val pageRows = page.getValue("rows").jsonArray
+            if (pageRows.isEmpty()) break
+            pageRows.forEach(rows::add)
+            nextOffset += pageRows.size
+        }
+        return buildJsonObject {
+            put("totalCount", totalCount)
+            put("offset", 0)
+            put("limit", rows.size)
+            put("rows", JsonArray(rows))
+            put("aggregate", first.getValue("aggregate").jsonObject)
         }
     }
 

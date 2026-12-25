@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/XOlegator/kalita/compare/v0.31.0...v0.32.0) (2026-12-25)
+
+
+### Features
+
+* **cli:** op list --csv and --all for full journal export ([#211](https://github.com/XOlegator/kalita/issues/211)) ([f65989a](https://github.com/XOlegator/kalita/commit/f65989aaf18c8e5b6eeca87fb7199afe7b5e9149))
+
 ## [0.31.0](https://github.com/XOlegator/kalita/compare/v0.30.0...v0.31.0) (2026-12-20)
 
 

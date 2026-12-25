@@ -4,6 +4,7 @@
 package kalita.agent.api
 
 import kalita.core.AmountCondition
+import kalita.core.CurrencyCatalog
 import kalita.core.Dataset
 import kalita.core.DateBound
 import kalita.core.DateCondition
@@ -130,6 +131,10 @@ class ListOperationsTool(
                             putAmount("amount", row.values.signedAmount)
                             putAmount("convertedAmount", row.values.convertedAmount)
                             put("currency", dataset.currency(op.currencyId)?.name)
+                            put(
+                                "currencyCode",
+                                CurrencyCatalog.codeFor(dataset.currency(op.currencyId)?.name),
+                            )
                             put("budgetItem", dataset.budgetItem(op.budgetItemId)?.name)
                             put("operationType", dataset.operationType(op.typeId)?.name)
                             put("counterparty", dataset.counterparty(op.counterpartyId)?.name)

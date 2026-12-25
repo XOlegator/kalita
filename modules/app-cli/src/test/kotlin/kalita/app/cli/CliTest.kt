@@ -458,4 +458,89 @@ class CliTest {
             )
         r.code shouldBe 1
     }
+
+    private fun addOp(
+        db: String,
+        date: String,
+        comment: String,
+    ) = cli(
+        "op",
+        "add",
+        "--db",
+        db,
+        "--type",
+        "expense",
+        "--amount",
+        "350",
+        "--category",
+        "Кафе",
+        "--account",
+        "Карта",
+        "--date",
+        date,
+        "--comment",
+        comment,
+        "--mode",
+        "write",
+        "--request-id",
+        UUID.randomUUID().toString(),
+        "--json",
+    )
+
+    @Test
+    fun `op list --csv prints header and quotes fields that need it`(
+        @TempDir dir: Path,
+    ) {
+        val db = fixture(dir)
+        val r = addOp(db, "2026-01-05", "Кофе, с собой")
+        r.code shouldBe 0
+        val listed = cli("op", "list", "--db", db, "--csv")
+        listed.code shouldBe 0
+        val lines = listed.out.trim().lines()
+        lines.first() shouldBe OP_LIST_CSV_HEADER
+        lines.size shouldBe 2
+        lines[1] shouldContain "2026-01-05"
+        lines[1] shouldContain "\"Кофе, с собой\""
+        // The currency column is the ISO code (CurrencyCatalog), not the dictionary name.
+        lines[1] shouldContain ",RUB,"
+    }
+
+    @Test
+    fun `op list --csv and --json are mutually exclusive`(
+        @TempDir dir: Path,
+    ) {
+        val db = fixture(dir)
+        val r = cli("op", "list", "--db", db, "--csv", "--json")
+        r.code shouldBe 2
+        r.err shouldContain "mutually exclusive"
+    }
+
+    @Test
+    fun `op list --all ignores offset and limit and returns everything`(
+        @TempDir dir: Path,
+    ) {
+        val db = fixture(dir)
+        repeat(3) { i ->
+            addOp(db, "2026-01-0${i + 1}", "Чай $i").code shouldBe 0
+        }
+        val paged = cli("op", "list", "--db", db, "--limit", "2", "--json")
+        paged.out shouldContain "\"totalCount\": 3"
+        paged.out shouldContain "\"limit\": 2"
+        val all = cli("op", "list", "--db", db, "--all", "--csv")
+        all.code shouldBe 0
+        all.out
+            .trim()
+            .lines()
+            .size shouldBe 4
+    }
+
+    @Test
+    fun `op list --all with --offset exits with usage error`(
+        @TempDir dir: Path,
+    ) {
+        val db = fixture(dir)
+        val r = cli("op", "list", "--db", db, "--all", "--offset", "10")
+        r.code shouldBe 2
+        r.err shouldContain "--all cannot be combined"
+    }
 }

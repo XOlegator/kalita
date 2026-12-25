@@ -199,7 +199,9 @@ internal fun csvField(value: String?): String {
     return if (needsQuoting) quote + value.replace(quote, quote + quote) + quote else value
 }
 
-/** Column order of `kalita op list --csv` — the keys of each row of `--json` output. */
+/** Column order of `kalita op list --csv` — the keys of each row of `--json` output, except the
+ * currency column: it carries the ISO code ([kalita.core.CurrencyCatalog]) when the name maps to
+ * one, else the name itself. */
 internal const val OP_LIST_CSV_HEADER =
     "id,date,operationType,amount,currency,convertedAmount," +
         "budgetItem,counterparty,accountFrom,accountTo,comment"
@@ -237,19 +239,22 @@ internal class OpListCommand(
                 result.getValue("rows").jsonArray.forEach { row ->
                     val o = row.jsonObject
                     out.println(
+                        // The currency slot is the ISO code when one exists, else the name;
+                        // every other slot prints its own value verbatim (null as an empty field).
                         listOf(
-                            o["id"],
-                            o["date"],
-                            o["operationType"],
-                            o["amount"],
-                            o["currency"],
-                            o["convertedAmount"],
-                            o["budgetItem"],
-                            o["counterparty"],
-                            o["accountFrom"],
-                            o["accountTo"],
-                            o["comment"],
-                        ).joinToString(",") { v -> csvField(v?.jsonPrimitive?.contentOrNull) },
+                            o["id"]?.jsonPrimitive?.contentOrNull,
+                            o["date"]?.jsonPrimitive?.contentOrNull,
+                            o["operationType"]?.jsonPrimitive?.contentOrNull,
+                            o["amount"]?.jsonPrimitive?.contentOrNull,
+                            o["currencyCode"]?.jsonPrimitive?.contentOrNull
+                                ?: o["currency"]?.jsonPrimitive?.contentOrNull,
+                            o["convertedAmount"]?.jsonPrimitive?.contentOrNull,
+                            o["budgetItem"]?.jsonPrimitive?.contentOrNull,
+                            o["counterparty"]?.jsonPrimitive?.contentOrNull,
+                            o["accountFrom"]?.jsonPrimitive?.contentOrNull,
+                            o["accountTo"]?.jsonPrimitive?.contentOrNull,
+                            o["comment"]?.jsonPrimitive?.contentOrNull,
+                        ).joinToString(",") { csvField(it) },
                     )
                 }
             } else {

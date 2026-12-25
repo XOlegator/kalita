@@ -501,6 +501,8 @@ class CliTest {
         lines.size shouldBe 2
         lines[1] shouldContain "2026-01-05"
         lines[1] shouldContain "\"Кофе, с собой\""
+        // The currency column is the ISO code (CurrencyCatalog), not the dictionary name.
+        lines[1] shouldContain ",RUB,"
     }
 
     @Test

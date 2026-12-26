@@ -41,25 +41,22 @@ class UpdateOperationTool(
         mode: WriteMode,
         clientRequestId: String,
         device: String,
-    ): JsonObject {
-        val current = session.dataset.operations.firstOrNull { it.id == id && !it.deleted }
-        val merged =
-            current?.let { op ->
-                draft.copy(
-                    date = draft.date ?: op.date,
-                    amount = draft.amount ?: op.amount,
-                    currencyId = draft.currencyId ?: op.currencyId,
-                    budgetItemId = draft.budgetItemId ?: op.budgetItemId,
-                    typeId = draft.typeId ?: op.typeId,
-                    comment = draft.comment ?: op.comment,
-                    counterpartyId = draft.counterpartyId ?: op.counterpartyId,
-                    accountFrom = draft.accountFrom ?: op.accountFrom,
-                    accountTo = draft.accountTo ?: op.accountTo,
-                )
-            } ?: draft
+    ): JsonObject = execute(UpdateOperationRequest(id, draft, mode, clientRequestId, device))
+
+    /** [UpdateOperationRequest.replace] variant of [execute] — see that class. */
+    fun execute(request: UpdateOperationRequest): JsonObject {
+        val current = session.dataset.operations.firstOrNull { it.id == request.id && !it.deleted }
+        val merged = mergedDraft(request.draft, current, request.replace)
         return runExistingOpChange(
             session = session,
-            request = ExistingOpRequest(id, mode, clientRequestId, device, AgentHistoryStrings::updatedOperation),
+            request =
+                ExistingOpRequest(
+                    request.id,
+                    request.mode,
+                    request.clientRequestId,
+                    request.device,
+                    AgentHistoryStrings::updatedOperation,
+                ),
             precheck = { dataset ->
                 val errors = OperationRules(dataset).validate(merged)
                 if (errors.isEmpty()) {
@@ -72,10 +69,36 @@ class UpdateOperationTool(
                     }
                 }
             },
-            mutate = { builder -> builder.update(Table.Operations, id, draftToColumns(merged)) },
+            mutate = { builder -> builder.update(Table.Operations, request.id, draftToColumns(merged)) },
             extraFields = { dataset -> put("preview", previewOf(dataset, merged)) },
         )
     }
+
+    /**
+     * Null means "keep the current value" (§12.13), unless [replace] — the CLI `op update` builds a
+     * complete draft (omitted flags are backfilled from the stored row) and `--account-to ""` must
+     * be able to *clear* the field, so it asks for replace semantics instead.
+     */
+    private fun mergedDraft(
+        draft: OperationDraft,
+        current: kalita.core.Operation?,
+        replace: Boolean,
+    ): OperationDraft =
+        when {
+            replace || current == null -> draft
+            else ->
+                draft.copy(
+                    date = draft.date ?: current.date,
+                    amount = draft.amount ?: current.amount,
+                    currencyId = draft.currencyId ?: current.currencyId,
+                    budgetItemId = draft.budgetItemId ?: current.budgetItemId,
+                    typeId = draft.typeId ?: current.typeId,
+                    comment = draft.comment ?: current.comment,
+                    counterpartyId = draft.counterpartyId ?: current.counterpartyId,
+                    accountFrom = draft.accountFrom ?: current.accountFrom,
+                    accountTo = draft.accountTo ?: current.accountTo,
+                )
+        }
 }
 
 /**
@@ -125,6 +148,21 @@ private data class ExistingOpRequest(
     val clientRequestId: String,
     val device: String,
     val describe: (String) -> String,
+)
+
+/**
+ * One `update_operation` call. By default `null` fields of [draft] mean "keep the current value"
+ * (§12.13); [replace] switches to "the draft is complete, write it as-is" — the CLI `op update`
+ * backfills omitted flags from the stored row itself and needs `--account-to ""` to *clear* the
+ * destination account, which the keep-merge cannot express.
+ */
+data class UpdateOperationRequest(
+    val id: Long,
+    val draft: OperationDraft,
+    val mode: WriteMode,
+    val clientRequestId: String,
+    val device: String,
+    val replace: Boolean = false,
 )
 
 private fun runExistingOpChange(

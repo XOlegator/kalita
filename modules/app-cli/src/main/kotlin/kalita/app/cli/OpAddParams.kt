@@ -123,7 +123,8 @@ internal fun buildDraft(
     val budgetItemId = resolveIdOrExit(resolveTool, params.category, ResolveKind.BudgetItem, "category", output)
     val accountFromId = resolveIdOrExit(resolveTool, params.account, ResolveKind.Account, "account", output)
     val accountToId =
-        params.accountTo?.let {
+        // An empty --account-to is "clear the destination account" (op update): resolve nothing.
+        params.accountTo?.takeIf { it.isNotBlank() }?.let {
             resolveIdOrExit(resolveTool, it, ResolveKind.Account, "destination account", output)
         }
     val typeId = resolveOperationTypeOrExit(dataset, params.type, budgetItemId, output)

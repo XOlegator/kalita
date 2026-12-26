@@ -1,0 +1,33 @@
+modules/app-cli/src/main/kotlin/kalita/app/cli/Commands.kt
+  s_766a6214afccc1::t_5240b5cae7f73e 463-465
+  s_766a6214afccc1::t_7a02bf44eedf09 494-503
+modules/app-cli/src/test/kotlin/kalita/app/cli/CliTest.kt
+  s_766a6214afccc1::t_626e9e14946e01 455
+  s_766a6214afccc1::t_f593ab5c1f37b4 451-454,456-503
+  s_766a6214afccc1::t_08fd7d68b45271 29-63
+  s_766a6214afccc1::t_447d303833feb1 8-13,17
+  s_766a6214afccc1::t_0528294b41bbbd 450
+modules/agent-api/src/main/kotlin/kalita/agent/api/OperationWriteTools.kt
+  s_766a6214afccc1::t_aac7e007401101 76-101
+  s_766a6214afccc1::t_793fb2d6fa3ad4 72
+  s_766a6214afccc1::t_a0dd25cbf9fa9c 44-49,52-59
+  s_766a6214afccc1::t_111cd1ff8fc70b 153-167
+modules/app-cli/src/main/kotlin/kalita/app/cli/OpAddParams.kt
+  s_766a6214afccc1::t_d5baaa69f69ce3 126-127
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "44a2d857e881338c03d3732d019975620f31287a",
+  "prompts": {},
+  "sessions": {
+    "s_766a6214afccc1": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_ca80a2b1-79eb-42ec-ae9e-bceee3b81252",
+        "model": "glm-5.3"
+      },
+      "human_author": "Oleg Ekhlakov <o.ekhlakov@protonmail.com>"
+    }
+  }
+}

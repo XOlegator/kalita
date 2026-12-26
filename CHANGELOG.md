@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/XOlegator/kalita/compare/v0.32.0...v0.33.0) (2026-12-26)
+
+
+### Features
+
+* account-field validation, accountTo clearing and the receipt-review calculator ([#214](https://github.com/XOlegator/kalita/issues/214)) ([96a858f](https://github.com/XOlegator/kalita/commit/96a858f85f9b0c1b5a0cfc6f0eef71367287cd45))
+
 ## [0.32.0](https://github.com/XOlegator/kalita/compare/v0.31.0...v0.32.0) (2026-12-25)
 
 

@@ -1,0 +1,25 @@
+modules/core/src/test/kotlin/kalita/core/OperationRulesTest.kt
+  s_766a6214afccc1::t_6da8aaef71b932 101-114
+modules/presentation/src/main/kotlin/kalita/presentation/Strings.kt
+  s_766a6214afccc1::t_e3a2eb6147929a 95-96
+  s_766a6214afccc1::t_04f47d06679518 40-47
+modules/core/src/main/kotlin/kalita/core/OperationRules.kt
+  s_766a6214afccc1::t_f283820efdd851 50-53
+  s_766a6214afccc1::t_24252cbb69e691 146-147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7ce83e417783868e8799f90c24084785c004d2b9",
+  "prompts": {},
+  "sessions": {
+    "s_766a6214afccc1": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_ca80a2b1-79eb-42ec-ae9e-bceee3b81252",
+        "model": "glm-5.3"
+      },
+      "human_author": "Oleg Ekhlakov <o.ekhlakov@protonmail.com>"
+    }
+  }
+}

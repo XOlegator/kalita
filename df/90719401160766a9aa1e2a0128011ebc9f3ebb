@@ -1,0 +1,25 @@
+modules/app-desktop/src/test/kotlin/kalita/app/desktop/ReceiptReviewDialogTest.kt
+  s_766a6214afccc1::t_87973d37e8e42a 2-6,9,13-15,17-33,35-60,62-65,67-77,79-84,86-87,94-95,98-101,104-107,110-113,120-121
+  s_766a6214afccc1::t_3b48f6c529a8a5 1,8,34,90-91,116-119
+  s_766a6214afccc1::t_787455bd80b6a1 7,10-12,16,61,66,78,85,88-89,92-93,96-97,102-103,114-115
+  s_766a6214afccc1::t_48a8b75fda99a3 108-109
+modules/app-desktop/src/main/kotlin/kalita/app/desktop/ReceiptReviewDialog.kt
+  s_766a6214afccc1::t_fdeec55a16c8a0 242-245,247
+  s_766a6214afccc1::t_791d4603100635 466
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "df90719401160766a9aa1e2a0128011ebc9f3ebb",
+  "prompts": {},
+  "sessions": {
+    "s_766a6214afccc1": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_ca80a2b1-79eb-42ec-ae9e-bceee3b81252",
+        "model": "glm-5.3"
+      },
+      "human_author": "Oleg Ekhlakov <o.ekhlakov@protonmail.com>"
+    }
+  }
+}

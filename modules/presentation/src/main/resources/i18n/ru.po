@@ -86,6 +86,14 @@ msgctxt "validation.missing_account_to"
 msgid "Select a destination account"
 msgstr "Выберите счёт зачисления"
 
+msgctxt "validation.disallowed_account_from"
+msgid "Source account is only used in expenses and transfers"
+msgstr "Со счёта указывается только в расходах и перемещениях"
+
+msgctxt "validation.disallowed_account_to"
+msgid "Destination account is only used in transfers"
+msgstr "На счёт указывается только в перемещениях"
+
 msgctxt "validation.budget_item_outside_subtree"
 msgid "Category does not belong to this operation type"
 msgstr "Статья не относится к выбранному типу операции"

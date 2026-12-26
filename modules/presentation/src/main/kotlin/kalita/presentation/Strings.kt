@@ -37,6 +37,14 @@ object Strings {
     private val errMissingOpType by str("validation.missing_operation_type", "Select an operation type")
     private val errMissingAccFrom by str("validation.missing_account_from", "Select a source account")
     private val errMissingAccTo by str("validation.missing_account_to", "Select a destination account")
+    private val errDisallowedAccFrom by str(
+        "validation.disallowed_account_from",
+        "Source account is only used in expenses and transfers",
+    )
+    private val errDisallowedAccTo by str(
+        "validation.disallowed_account_to",
+        "Destination account is only used in transfers",
+    )
     private val errOutsideSubtree by str(
         "validation.budget_item_outside_subtree",
         "Category does not belong to this operation type",
@@ -84,6 +92,8 @@ object Strings {
             ValidationError.MissingOperationType -> errMissingOpType
             ValidationError.MissingAccountFrom -> errMissingAccFrom
             ValidationError.MissingAccountTo -> errMissingAccTo
+            ValidationError.DisallowedAccountFrom -> errDisallowedAccFrom
+            ValidationError.DisallowedAccountTo -> errDisallowedAccTo
             ValidationError.BudgetItemOutsideTypeSubtree -> errOutsideSubtree
         }
 

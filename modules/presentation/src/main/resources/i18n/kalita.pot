@@ -87,6 +87,14 @@ msgctxt "validation.missing_account_to"
 msgid "Select a destination account"
 msgstr ""
 
+msgctxt "validation.disallowed_account_from"
+msgid "Source account is only used in expenses and transfers"
+msgstr ""
+
+msgctxt "validation.disallowed_account_to"
+msgid "Destination account is only used in transfers"
+msgstr ""
+
 msgctxt "validation.budget_item_outside_subtree"
 msgid "Category does not belong to this operation type"
 msgstr ""

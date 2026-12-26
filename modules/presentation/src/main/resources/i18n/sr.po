@@ -86,6 +86,14 @@ msgctxt "validation.missing_account_to"
 msgid "Select a destination account"
 msgstr "Изаберите одредишни рачун"
 
+msgctxt "validation.disallowed_account_from"
+msgid "Source account is only used in expenses and transfers"
+msgstr "Рачун потрошње се наводи само у трошковима и преносима"
+
+msgctxt "validation.disallowed_account_to"
+msgid "Destination account is only used in transfers"
+msgstr "Рачун увіерања се наводи само у преносима"
+
 msgctxt "validation.budget_item_outside_subtree"
 msgid "Category does not belong to this operation type"
 msgstr "Категорија не припада изабраном типу операције"

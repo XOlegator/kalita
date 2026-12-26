@@ -99,6 +99,20 @@ class OperationRulesTest {
         }
 
         @Test
+        fun `expense with accountTo is rejected`() {
+            val draft = validExpenseDraft().copy(accountTo = DemoData.HUSBAND)
+            rules.validate(draft) shouldContain ValidationError.DisallowedAccountTo
+            rules.validate(draft) shouldNotContain ValidationError.MissingAccountFrom
+        }
+
+        @Test
+        fun `income with accountFrom is rejected`() {
+            val draft = validIncomeDraft().copy(accountFrom = DemoData.MAIN)
+            rules.validate(draft) shouldContain ValidationError.DisallowedAccountFrom
+            rules.validate(draft) shouldNotContain ValidationError.MissingAccountTo
+        }
+
+        @Test
         fun `transfer without accountFrom is rejected`() {
             val draft = validTransferDraft().copy(accountFrom = null)
             rules.validate(draft) shouldContain ValidationError.MissingAccountFrom

@@ -47,6 +47,10 @@ class OperationRules(
         val rules = accountRules(kind)
         if (rules.fromRequired && draft.accountFrom == null) errors += ValidationError.MissingAccountFrom
         if (rules.toRequired && draft.accountTo == null) errors += ValidationError.MissingAccountTo
+        // A filled field that is disabled for this kind is a data error (e.g. «На счёт» on an
+        // expense) — reject it instead of silently ignoring (§5.1).
+        if (!rules.fromEnabled && draft.accountFrom != null) errors += ValidationError.DisallowedAccountFrom
+        if (!rules.toEnabled && draft.accountTo != null) errors += ValidationError.DisallowedAccountTo
 
         if (draft.budgetItemId != null && draft.typeId != null) {
             val root = dataset.operationType(draft.typeId)?.budgetRootId
@@ -139,6 +143,8 @@ enum class ValidationError {
     MissingOperationType,
     MissingAccountFrom,
     MissingAccountTo,
+    DisallowedAccountFrom,
+    DisallowedAccountTo,
     BudgetItemOutsideTypeSubtree,
 }
 

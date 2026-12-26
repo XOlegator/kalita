@@ -35,6 +35,7 @@ import kalita.agent.api.ResolveTool
 import kalita.agent.api.RestoreOperationTool
 import kalita.agent.api.ToolCatalog
 import kalita.agent.api.UndoChangesTool
+import kalita.agent.api.UpdateOperationRequest
 import kalita.agent.api.UpdateOperationTool
 import kalita.agent.api.WriteLimits
 import kalita.agent.api.WriteMode
@@ -459,8 +460,9 @@ internal class OpAddCommand(
  * [--account-to ...] [--date ...] [--comment ...] --request-id ... --json [--db <path>]`.
  * Write mode only (dev_plan.md §12.14: "только если включено пользователем") — unlike `op add`,
  * there is no `--mode` flag. Every field flag is optional: an omitted one keeps the operation's
- * current value (the underlying tool merges with the stored row), so changing just the account
- * needs only `--account`. */
+ * current value (the flags are backfilled from the stored row before the tool validates), so
+ * changing just the account needs only `--account`. `--account-to ""` clears the destination
+ * account — the way to repair an expense that wrongly carries «На счёт». */
 internal class OpUpdateCommand(
     private val out: PrintStream,
     private val err: PrintStream,
@@ -489,11 +491,16 @@ internal class OpUpdateCommand(
             val draft = buildDraft(dataset, resolveTool, params, today, CliOutput(asJson, out, err))
             val result =
                 UpdateOperationTool(session).execute(
-                    id = id,
-                    draft = draft,
-                    mode = WriteMode.Write,
-                    clientRequestId = requestId,
-                    device = DEVICE,
+                    UpdateOperationRequest(
+                        id = id,
+                        draft = draft,
+                        mode = WriteMode.Write,
+                        clientRequestId = requestId,
+                        device = DEVICE,
+                        // The draft is complete (omitted flags backfilled from the row), so replace —
+                        // this also lets `--account-to ""` clear the destination account.
+                        replace = true,
+                    ),
                 )
             printResult(
                 result,

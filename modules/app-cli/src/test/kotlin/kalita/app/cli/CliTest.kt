@@ -5,9 +5,16 @@ package kalita.app.cli
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import kalita.storage.api.ChangeSet
+import kalita.storage.api.Op
+import kalita.storage.api.Table
+import kalita.storage.api.TempKey
+import kalita.storage.mdb.AtomicCommit
+import kalita.storage.mdb.CommitResult
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -18,6 +25,41 @@ class CliTest {
     private fun cli(vararg args: String): CliRunResult = runCli(*args)
 
     private fun fixture(dir: Path): String = createCliFixture(dir)
+
+    /** The shared fixture has no transfer type; add one with its own budget root. */
+    private fun addTransferType(db: String) {
+        val committed =
+            AtomicCommit.commit(
+                java.io.File(db),
+                listOf(
+                    ChangeSet(
+                        UUID.randomUUID(),
+                        "test",
+                        null,
+                        Instant.EPOCH,
+                        "test",
+                        listOf(
+                            Op.Insert(
+                                Table.BudgetItems,
+                                TempKey("transfers"),
+                                mapOf("Name" to "Переводы", "del" to false),
+                            ),
+                            Op.Insert(
+                                Table.OperationTypes,
+                                TempKey("transfer"),
+                                mapOf(
+                                    "Name" to "Перемещение",
+                                    "PlusMinus" to 0L,
+                                    "GroupBudget_ID" to TempKey("transfers"),
+                                    "del" to false,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        check(committed is CommitResult.Committed) { "transfer type setup failed: $committed" }
+    }
 
     @Test
     fun `context --json reports today and dictionaries`(
@@ -403,6 +445,60 @@ class CliTest {
         after.out shouldContain "350"
         after.out shouldContain "2026-01-05"
         after.out shouldContain "Кафе"
+    }
+
+    @Test
+    fun `op update clears accountTo with an empty --account-to when switching to expense`(
+        @TempDir dir: Path,
+    ) {
+        val db = fixture(dir)
+        addTransferType(db)
+        cli(
+            "op",
+            "add",
+            "--db",
+            db,
+            "--type",
+            "transfer",
+            "--amount",
+            "350",
+            "--category",
+            "Переводы",
+            "--account",
+            "Карта",
+            "--account-to",
+            "Кошелёк",
+            "--date",
+            "2026-01-05",
+            "--mode",
+            "write",
+            "--request-id",
+            UUID.randomUUID().toString(),
+            "--json",
+        ).code shouldBe 0
+        val listed = cli("op", "list", "--db", db, "--json")
+        val id = Regex(""""id": (\d+)""").find(listed.out)!!.groupValues[1]
+
+        val updated =
+            cli(
+                "op",
+                "update",
+                id,
+                "--db",
+                db,
+                "--type",
+                "expense",
+                "--account-to",
+                "",
+                "--request-id",
+                UUID.randomUUID().toString(),
+                "--json",
+            )
+        updated.code shouldBe 0
+
+        val after = cli("op", "list", "--db", db, "--json")
+        after.out shouldContain "\"accountTo\": null"
+        after.out shouldContain "Карта"
     }
 
     @Test

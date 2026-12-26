@@ -239,8 +239,12 @@ class ReceiptReviewDialog(
             text.textChanged.connect(QMetaObject.Slot1<String> { row.text = it })
             table.setCellWidget(i, 0, text)
 
-            val amount = QLineEdit(row.amount?.let { Formatter.amount(it) }.orEmpty())
+            // The same in-field calculator button as the operation form's «Сумма» ([AmountField]):
+            // the trailing icon opens [CalculatorPopup] below the cell; its live display mirror and
+            // "Ok" both land here as text, which the existing textChanged wiring already parses.
+            val amount = AmountField()
             amount.setAlignment(Qt.AlignmentFlag.AlignRight)
+            amount.setText(row.amount?.let { Formatter.amount(it) }.orEmpty())
             amount.textChanged.connect(
                 QMetaObject.Slot1<String> {
                     row.amount = parseReceiptAmount(it)
@@ -459,7 +463,7 @@ class ReceiptReviewDialog(
         const val RECEIPT_DIALOG_WIDTH = 900
         const val RECEIPT_DIALOG_HEIGHT = 560
         const val COL_TEXT_WIDTH = 300
-        const val COL_AMOUNT_WIDTH = 100
+        const val COL_AMOUNT_WIDTH = 120 // wide enough for the amount plus the calculator action icon
         const val COL_ITEM_WIDTH = 280
         const val COL_AGENT = 3
     }
